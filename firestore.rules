@@ -57,5 +57,23 @@ service cloud.firestore {
       allow update: if own(uid) && active(uid) && valid() && request.resource.data.revision == resource.data.revision + 1;
       allow list, delete: if false;
     }
+    // Public catalog is deliberately separate from private business records.
+    match /shops/{uid} {
+      allow get: if own(uid) || (resource.data.published == true && active(uid));
+      allow list: if false;
+      allow create, update: if own(uid) && active(uid)
+        && request.resource.data.keys().hasOnly(['published','name','description','phone','color','showStock','products','selected','delivery'])
+        && request.resource.data.published is bool
+        && request.resource.data.name is string && request.resource.data.name.size() <= 120
+        && request.resource.data.description is string && request.resource.data.description.size() <= 500
+        && request.resource.data.phone is string && request.resource.data.phone.matches('^[0-9]{8,15}$')
+        && request.resource.data.color is string && request.resource.data.color.matches('^#[0-9a-fA-F]{6}$')
+        && request.resource.data.showStock is bool
+        && request.resource.data.delivery is string && request.resource.data.delivery.size() <= 500
+        && request.resource.data.products is list && request.resource.data.products.size() <= 500
+        && request.resource.data.selected is list && request.resource.data.selected.size() <= 500;
+      allow delete: if own(uid);
+    }
+
   }
 }
