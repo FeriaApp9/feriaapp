@@ -42,7 +42,17 @@ html[data-theme="dark"] .theme-toggle .moon{display:none}html[data-theme="dark"]
 details#packing{border:1px solid #718b88;border-radius:10px;padding:12px;margin:12px 0}details#packing summary{cursor:pointer;font-weight:bold;margin-bottom:8px}
 .shop-select{max-height:300px;overflow:auto;margin:12px 0}.shop-select label{padding:8px;border-bottom:1px solid #718b88}#view input[type=checkbox]{width:auto;margin:8px}#view textarea{width:100%;min-height:80px;font:inherit;padding:10px;border-radius:8px}#view a{color:inherit}
 [hidden]{display:none!important}
-#options-editor summary{cursor:pointer;font-weight:600;margin:12px 0}#option-list section{padding:12px;margin:10px 0}#sale-options strong{width:100%}#sale-options button{overflow-wrap:anywhere;max-width:100%}</style><script>(function(){const root=document.documentElement,key="feriaapp-theme";let saved;try{saved=localStorage.getItem(key)}catch(e){}root.dataset.theme=saved==="dark"||saved==="light"?saved:(matchMedia("(prefers-color-scheme: dark)").matches?"dark":"light");document.addEventListener("DOMContentLoaded",function(){const b=document.getElementById("theme-toggle");function sync(){const dark=root.dataset.theme==="dark";b.querySelector("span").textContent=dark?"Claro":"Oscuro";b.setAttribute("aria-label",dark?"Cambiar a modo claro":"Cambiar a modo oscuro");b.setAttribute("aria-pressed",String(dark))}sync();b.addEventListener("click",function(){root.dataset.theme=root.dataset.theme==="dark"?"light":"dark";try{localStorage.setItem(key,root.dataset.theme)}catch(e){}sync()})})})();</script><header><div><h1>FeriaApp</h1><small id="brand"></small></div><div class="header-tools"><button type="button" class="theme-toggle" id="theme-toggle" aria-label="Cambiar tema"><svg class="moon" viewBox="0 0 24 24" aria-hidden="true"><path d="M20.9 13.3A9 9 0 0 1 10.7 3.1a9 9 0 1 0 10.2 10.2Z"/></svg><svg class="sun" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M2 12h2m16 0h2M5 5l1.5 1.5m11 11L19 19M5 19l1.5-1.5m11-11L19 5"/></svg><span>Oscuro</span></button><button type="button" id="header-logout" hidden>Cerrar sesión</button><small>Versión nube · 1.5 beta</small></div></header><main><section id="event-bar" hidden><div><small id="event-date"></small><strong id="event-place"></strong></div><button type="button" id="event-change">Cambiar / nueva feria</button></section><nav id="nav"></nav><div id="view"></div><footer style="text-align:center;padding:16px"><a style="color:inherit" href="privacidad.html">Privacidad</a> · <a style="color:inherit" href="terminos.html">Términos</a> · <a style="color:inherit" href="presentacion.html">Acerca de FeriaApp</a></footer></main><script type="module">
+#options-editor summary{cursor:pointer;font-weight:600;margin:12px 0}#option-list section{padding:12px;margin:10px 0}#sale-options strong{width:100%}#sale-options button{overflow-wrap:anywhere;max-width:100%}.stock-badge{display:inline-block;border-radius:10px;padding:3px 9px;font-size:13px;background:#d6f5e7;color:#105844}
+.stock-badge[data-status="Stock bajo"],#inventory [data-filter="Stock bajo"]{background:#fff0cc;color:#824609}
+.stock-badge[data-status="Agotado"],#inventory [data-filter="Agotado"]{background:#ffe3e3;color:#942626}
+#inventory summary{cursor:pointer;font-weight:bold;margin-top:14px}
+#inventory strong{font-size:22px}
+#stock-notice{width:min(90vw,420px);border:0;border-radius:16px;padding:24px;background:var(--panel,white);color:var(--ink);overflow-wrap:anywhere}
+html[data-theme=dark] #stock-notice{background:#23343b}
+#stock-notice::backdrop{background:#10282ac0}
+@media print{body:has(#restock[open]) :is(header,nav,footer,#event-bar,#view>*:not(#inventory),#inventory>.grid,#inventory>small,#restock summary,#restock .drive-tools,[data-replenish]){display:none!important}
+#inventory .scroll{overflow:visible}#inventory table{min-width:0;width:100%;font-size:11px}#inventory td{white-space:normal;overflow-wrap:anywhere}}
+</style><script>(function(){const root=document.documentElement,key="feriaapp-theme";let saved;try{saved=localStorage.getItem(key)}catch(e){}root.dataset.theme=saved==="dark"||saved==="light"?saved:(matchMedia("(prefers-color-scheme: dark)").matches?"dark":"light");document.addEventListener("DOMContentLoaded",function(){const b=document.getElementById("theme-toggle");function sync(){const dark=root.dataset.theme==="dark";b.querySelector("span").textContent=dark?"Claro":"Oscuro";b.setAttribute("aria-label",dark?"Cambiar a modo claro":"Cambiar a modo oscuro");b.setAttribute("aria-pressed",String(dark))}sync();b.addEventListener("click",function(){root.dataset.theme=root.dataset.theme==="dark"?"light":"dark";try{localStorage.setItem(key,root.dataset.theme)}catch(e){}sync()})})})();</script><header><div><h1>FeriaApp</h1><small id="brand"></small></div><div class="header-tools"><button type="button" class="theme-toggle" id="theme-toggle" aria-label="Cambiar tema"><svg class="moon" viewBox="0 0 24 24" aria-hidden="true"><path d="M20.9 13.3A9 9 0 0 1 10.7 3.1a9 9 0 1 0 10.2 10.2Z"/></svg><svg class="sun" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M2 12h2m16 0h2M5 5l1.5 1.5m11 11L19 19M5 19l1.5-1.5m11-11L19 5"/></svg><span>Oscuro</span></button><button type="button" id="header-logout" hidden>Cerrar sesión</button><small>Versión nube · 1.6 beta</small></div></header><main><section id="event-bar" hidden><div><small id="event-date"></small><strong id="event-place"></strong></div><button type="button" id="event-change">Cambiar / nueva feria</button></section><nav id="nav"></nav><div id="view"></div><footer style="text-align:center;padding:16px"><a style="color:inherit" href="privacidad.html">Privacidad</a> · <a style="color:inherit" href="terminos.html">Términos</a> · <a style="color:inherit" href="presentacion.html">Acerca de FeriaApp</a></footer></main><script type="module">
 import * as Drive from "./drive-photos.js";
 import {initializeApp} from "https://www.gstatic.com/firebasejs/10.12.5/firebase-app.js";
 import {getAuth,onAuthStateChanged,createUserWithEmailAndPassword,signInWithEmailAndPassword,signOut,sendPasswordResetEmail} from "https://www.gstatic.com/firebasejs/10.12.5/firebase-auth.js";
@@ -123,11 +133,71 @@ function publicOptions(p,visible){
   id:o.id,label:o.label,size:o.size,price:o.price,stock:visible?stockOf(p,o):Number(stockOf(p,o)>0)
  }))}
 }
-function productInfo(p){
- if(!p.options?.length)return '<span class="price">'+m(p.price)+'</span><small>Stock: '+p.stock+' · Costo: '+m(p.cost+p.extra)+'</small><small>Ganancia: '+m(p.price-p.cost-p.extra)+' · '+pct(p.price-p.cost-p.extra,p.cost+p.extra)+' sobre costo</small>'
- return '<strong>'+esc(p.axis)+' · Stock total '+p.stock+'</strong>'+p.options.map(o=>{
+// Firestore admite un conjunto fijo de campos en state. El valor general
+// vive en un producto privado, sin copiarlo a plantillas ni al catálogo público.
+const defaultLimit=()=>db.products.find(p=>p.defaultStockLimit!=null)?.defaultStockLimit??3
+function stockInput(value,global=false){
+ const title=global?"Avisar cuando queden (unidades)":"Aviso de stock mínimo (unidades)"
+ return '<label>'+title+'<input type="number" min="0" max="9007199254740991" step="1" class="stock-limit" '+
+  (global?'required id="stock-default"':'placeholder="General · '+defaultLimit()+'"')+
+  ' value="'+esc(value??"")+'"></label><small>'+(global?"Se aplica a los productos y variantes sin límite propio.":"Dejá vacío para usar el valor general.")+' Usá 0 para desactivar los avisos.</small>'
+}
+function stockState(x,base){
+ const limit=x.stockLimit??base
+ return {limit,status:x.stock===0?"Agotado":x.stock<=limit?"Stock bajo":"Disponible"}
+}
+function badge(x,base){
+ const {status}=stockState(x,base)
+ return '<span class="stock-badge" data-status="'+status+'">'+status+'</span>'
+}
+function stockList(state,base){
+ return state.products.flatMap(p=>(p.mode==="variants"?p.options:[p]).map(x=>({
+  id:p.id,key:JSON.stringify([p.id,x===p?null:x.id]),name:p.name,cat:p.cat||"General",
+  variant:x===p?"":x.label,stock:x.stock,...stockState(x,base)
+ })))
+}
+function stockNotice(before,after){
+ const base=defaultLimit(),old=new Map(stockList(before,base).map(x=>[x.key,x.stock]))
+ const alerts=stockList(after,base).filter(x=>x.limit>0&&x.stock<=x.limit&&
+  (old.get(x.key)>x.limit||(x.stock===0&&old.get(x.key)>0)))
+ if(!alerts.length)return
+ const dialog=document.createElement("dialog")
+ dialog.id="stock-notice"
+ dialog.setAttribute("aria-labelledby","notice-title")
+ dialog.innerHTML='<small>Venta registrada</small><h2 id="notice-title">Atención al stock</h2>'+
+ alerts.map(x=>'<p><strong>'+esc(x.name)+(x.variant?' · '+esc(x.variant):'')+'</strong><br>'+
+ (x.stock===0?"Agotado":x.stock===1?"Queda solo 1 unidad":"Quedan solo "+x.stock+" unidades")+'</p>').join("")+
+ '<form method="dialog"><button class="primary" autofocus>Entendido</button></form>'
+ dialog.onclose=()=>dialog.remove()
+ document.body.append(dialog);dialog.showModal()
+}
+function inventoryPanel(){
+ const items=stockList(db,defaultLimit()).filter(x=>x.status!=="Disponible").sort((a,b)=>a.stock-b.stock)
+ const count=status=>items.filter(x=>x.status===status).length
+ const panel=$("inventory")
+ panel.innerHTML='<div class="grid">'+["Stock bajo","Agotado"].map(s=>'<button data-filter="'+s+'">'+
+  '<strong>'+count(s)+'</strong> '+(s==="Agotado"?"Agotados":s)+'</button>').join("")+
+  '</div><small>Se cuenta cada variante por separado.</small><details id="restock"><summary>Lista de reposición</summary>'+
+  '<div class="drive-tools"><button data-filter="">Ver todo</button><button id="stock-csv">CSV para Excel</button>'+
+  '<button id="stock-print">Imprimir / PDF</button></div><div id="stock-rows"></div></details>'
+ const columns=["Producto","Variante","Categoría","Stock","Mínimo","Estado"]
+ function show(status){
+  const shown=items.filter(x=>!status||x.status===status)
+  const rows=shown.map(x=>[x.name,x.variant,x.cat,x.stock,x.limit||"Sin aviso",x.status])
+  $("stock-rows").innerHTML='<h3>'+esc(status||"Lista de reposición")+' · '+date()+'</h3>'+
+   (rows.length?table([...columns,""],rows.map((r,i)=>[...r.map(esc),'<button data-replenish="'+esc(shown[i].id)+'">Editar</button>'])):'<p>Sin artículos para reponer en esta selección.</p>')
+  panel.querySelectorAll("[data-replenish]").forEach(b=>b.onclick=()=>{edit=b.dataset.replenish;tab="Productos";render();window.scrollTo(0,0)})
+  $("stock-csv").onclick=()=>download("reposicion-"+date()+".csv","\uFEFF"+[columns,...rows].map(r=>r.map(csv).join(";")).join("\r\n"),"text/csv;charset=utf-8")
+ }
+ panel.querySelectorAll("[data-filter]").forEach(b=>b.onclick=()=>{show(b.dataset.filter);$("restock").open=true})
+ $("stock-print").onclick=()=>window.print()
+ show("")
+}
+function productInfo(p,base){
+ if(!p.options?.length)return badge(p,base)+'<span class="price">'+m(p.price)+'</span><small>Stock: '+p.stock+' · Costo: '+m(p.cost+p.extra)+'</small><small>Ganancia: '+m(p.price-p.cost-p.extra)+' · '+pct(p.price-p.cost-p.extra,p.cost+p.extra)+' sobre costo</small>'
+ return (p.mode==="packs"?badge(p,base):"")+'<strong>'+esc(p.axis)+' · Stock total '+p.stock+'</strong>'+p.options.map(o=>{
   const cost=p.mode==="packs"?(p.cost+p.extra)*o.size:o.cost+o.extra
-  return '<small>'+esc(o.label)+' · '+m(o.price)+' · '+stockOf(p,o)+' disponibles<br>Costo '+m(cost)+' · Ganancia '+m(o.price-cost)+'</small>'
+  return '<small>'+(p.mode==="variants"?badge(o,base)+' ':'')+esc(o.label)+' · '+m(o.price)+' · '+stockOf(p,o)+' disponibles<br>Costo '+m(cost)+' · Ganancia '+m(o.price-cost)+'</small>'
  }).join("")
 }
 function optionsEditor(p){
@@ -147,7 +217,10 @@ function optionsEditor(p){
  <datalist id="axes"><option>Talle</option><option>Tamaño</option><option>Modelo</option><option>Color</option><option>Material</option></datalist>
  <p id="stock-note"></p><div id="option-list"></div><button type="button" id="add-option">+ Agregar opción</button></div>`
  const list=$("option-list"),mode=$("mode")
- $("stock").closest("label").after($("options-box"))
+ const minimum=document.createElement("div")
+ minimum.innerHTML=stockInput(p.stockLimit)
+ const threshold=minimum.querySelector("input")
+ $("stock").closest("label").after(minimum,$("options-box"))
  let current="simple",counter=0
  const rows=()=>[...list.children]
  function stock(){return current==="variants"?sum(rows(),r=>Number(r.querySelector(".count").value)):Number($("stock").value)}
@@ -156,7 +229,7 @@ function optionsEditor(p){
   r.dataset.id=o.id||uid()
   const number=(label,k,v,step=".01",min=0)=>field(label,"opt-"+i+k,"number",v,'class="'+k+'" min="'+min+'" step="'+step+'"')
   r.innerHTML=(current==="variants"?field("Opción","opt-name"+i,"text",o.label||"",'class="label" maxlength="80" placeholder="Ej. 70×70"')+
-   '<div class="grid">'+number("Costo ($)","base",(o.cost||0)/100)+number("Adicional ($)","plus",(o.extra||0)/100)+number("Stock","count",o.stock||0,1)+'</div>':
+   '<div class="grid">'+number("Costo ($)","base",(o.cost||0)/100)+number("Adicional ($)","plus",(o.extra||0)/100)+number("Stock","count",o.stock||0,1)+'</div>'+stockInput(o.stockLimit):
    number("Unidades por promoción","size",o.size??"",1,1))+
    number(current==="packs"?"Precio total de la promoción ($)":"Precio de venta ($)","amount",o.price==null?"":o.price/100)+
    '<p></p><button type="button">Quitar opción</button>'
@@ -173,7 +246,7 @@ function optionsEditor(p){
    const size=Number(val("size"))
    return {id:r.dataset.id,size,label:size===1?"1 unidad":size+" unidades",price}
   }
-  return {id:r.dataset.id,size:1,label:val("label").trim(),price,stock:Number(val("count")),cost:Math.round(Number(val("base"))*100),extra:Math.round(Number(val("plus"))*100)}
+  return {id:r.dataset.id,size:1,stockLimit:val("stock-limit")===""?null:Number(val("stock-limit")),label:val("label").trim(),price,stock:Number(val("count")),cost:Math.round(Number(val("base"))*100),extra:Math.round(Number(val("plus"))*100)}
  }
  function preview(){
   if(current==="simple")return
@@ -190,6 +263,7 @@ function optionsEditor(p){
    const hide=variants||(!simple&&["price","markup"].includes(k))
    $(k).disabled=hide;$(k).closest("label").hidden=hide
   }
+  minimum.hidden=threshold.disabled=variants
   $("calc").hidden=!simple;$("options-box").hidden=simple
   $("axis-label").hidden=!variants;$("axis").required=variants;$("axis").value=axis||""
   list.replaceChildren()
@@ -203,6 +277,7 @@ function optionsEditor(p){
    for(const k of ["price","extra","cost"])$(k).value=source[k]/100
    $("stock").value=quantity
   }
+  threshold.value=source.stockLimit??""
   display(kind,(source.options||[]).map((o,i)=>copy?{...o,id:uid(),stock:i?0:quantity}:o),source.axis)
   if(copy)$("form").dispatchEvent(new Event("input"))
  }
@@ -256,6 +331,8 @@ function optionsEditor(p){
  }
  install(p,false)
  return (row,n)=>{
+  if(p.defaultStockLimit!=null)row.defaultStockLimit=p.defaultStockLimit
+  if(current!=="variants"&&threshold.value!=="")row.stockLimit=Number(threshold.value)
   if(p.templates)row.templates=structuredClone(p.templates)
   if(current!=="simple"){
    const options=rows().map(read),axis=current==="packs"?"Presentación":$("axis").value.trim()
@@ -278,7 +355,7 @@ function optionsEditor(p){
    const {cat,cost,extra,price}=row
    const options=(row.options||[]).map(({id,stock,...rest})=>rest)
    const host=templateId?n.products.find(x=>x.id===db.products.find(y=>y.templates?.some(t=>t.id===templateId))?.id):row
-   ;(host.templates??=[]).push({name,id:old?.id||uid(),cat,cost,extra,price,options,mode:current,axis:row.axis||""})
+   ;(host.templates??=[]).push({name,id:old?.id||uid(),cat,cost,extra,price,options,stockLimit:row.stockLimit??null,mode:current,axis:row.axis||""})
   }
   return true
  }
@@ -350,7 +427,8 @@ function wireSale(available,pack){
    p.stock-=count
    n.sales.push({...l,id:uid(),ticket,...(i?{}:{packaging}),pay:$("pay").value,event:db.event,date:date()})
   }
-  save(n)
+  const owner=user.uid,before=db
+  save(n).then(ok=>{if(ok&&user?.uid===owner)stockNotice(before,n)})
  }
  form.oninput=e=>{if(e.target!==product&&e.target!==$("sale-category"))total()}
  product.onchange=total
@@ -363,11 +441,11 @@ if(!locked()&&(!db.name.trim()||db.name==="Mi comercio")){
  $("nav").querySelectorAll("[data-tab]").forEach(b=>b.disabled=true);
  form('<h2>¡Bienvenido a FeriaApp!</h2><p>Para empezar, contanos cómo se llama tu negocio. Podés cambiar el nombre más adelante en Configuración.</p>'+field("Nombre del local o emprendimiento","welcome-name","text","","maxlength=120 placeholder='Ej. Artesanías del Sol'")+'<label>Feria, local o lugar de venta (opcional)<input id="welcome-event" maxlength="120" placeholder="Ej. Feria Plaza Martínez"></label>',()=>{const name=$("welcome-name").value.trim();if(!name||name==="Mi comercio"){alert("Ingresá el nombre de tu emprendimiento.");return}tab="Inicio";save({...db,name,event:($("welcome-event").value.trim()||"General")})},"Guardar y comenzar");return}
 if(tab==="Mi tienda online"){shopScreen();return}
-if(tab==="Inicio"){let sales=db.sales.filter(s=>s.date===date()),ex=db.expenses.filter(s=>s.date===date()),rev=sum(sales,s=>s.price*s.qty),cost=sum(sales,s=>saleCost(s)),expenses=sum(ex,s=>s.amount);let groups={};db.sales.forEach(s=>{let g=groups[JSON.stringify([s.pid,s.optionLabel||""])]||(groups[JSON.stringify([s.pid,s.optionLabel||""])]={name:titleOf(s),qty:0,profit:0,cost:0});g.qty+=unitsSold(s);g.cost+=saleCost(s);g.profit+=(s.price*s.qty-saleCost(s))});v.innerHTML='<h2>Hoy · '+date()+'</h2><div class="grid">'+tile("Ingresos",m(rev))+tile("Costo vendido",m(cost))+tile("Ganancia bruta",m(rev-cost))+tile("Ganancia sobre costo",pct(rev-cost,cost))+tile("Gastos",m(expenses))+tile("Resultado",m(rev-cost-expenses))+tile("Resultado sobre costos y gastos",pct(rev-cost-expenses,cost+expenses))+tile("Unidades",sum(sales,unitsSold))+'</div><section><h2>Cobros de hoy</h2>'+table(["Medio","Total"],["Efectivo","Tarjeta","Transferencia"].map(p=>[p,m(sum(sales.filter(s=>s.pay===p),s=>s.price*s.qty))]))+'</section><section><h2>Ventas por categoría · Hoy</h2>'+categoryReport(sales)+'</section><section><h2>Ventas por categoría · Histórico</h2>'+categoryReport(db.sales)+'</section><section><h2>Productos más vendidos · Histórico</h2>'+table(["Artículo","Unidades","Ganancia bruta","% sobre costo"],Object.values(groups).sort((a,b)=>b.qty-a.qty).map(g=>[esc(g.name),g.qty,m(g.profit),pct(g.profit,g.cost)]))+'</section>';return}
-if(tab==="Productos"){let p=db.products.find(x=>x.id===edit)||{},draftPhoto=p.photo||null;form('<h2>'+(edit?"Editar":"Nuevo")+' producto</h2>'+field("Nombre","name","text",p.name)+('<label>Categoría<select id="cat-select">'+categoryList().map(c=>'<option value="'+esc(c)+'" '+(c===(p.cat||"General")?"selected":"")+'>'+esc(c)+'</option>').join("")+'<option value="">＋ Agregar nueva categoría</option></select></label><label id="cat-new-label" hidden>Nueva categoría<input id="cat" maxlength="100" placeholder="Ej. Abanicos" value="'+esc(p.cat||"General")+'"></label>')+'<div id="options-editor"></div>'+field("Costo unitario ($)" ,"cost","number",(p.cost||0)/100,'min="0" step=".01"')+field("Costo adicional ($)","extra","number",(p.extra||0)/100,'min="0" step=".01"')+field("Precio de venta ($)","price","number",(p.price||0)/100,'min="0" step=".01"')+field("Stock disponible","stock","number",p.stock||0,'min="0" step="1"')+'<div class="drive-tools"><button type="button" id="pick-photo">Elegir / subir foto desde Drive</button><button type="button" id="remove-photo">Quitar foto</button></div><div id="photo-preview" class="drive-preview"></div><small id="photo-status" class="drive-status"></small><label>Ganancia deseada sobre costo (%)<input id="markup" type="number" step="any" min="-100" placeholder="Ej. 300"></label><p id="calc"></p>',async()=>{const owner=user;let row={id:edit||uid(),name:$("form").dataset.template||$("name").value.trim(),cat:$("cat").value.trim(),cost:num("cost"),extra:num("extra"),price:num("price"),stock:Number($("stock").value)};if(!row.name||!row.cat){alert("Ingresá nombre y categoría");return}row.cat=categoryList().find(c=>c.toLocaleLowerCase("es")===row.cat.toLocaleLowerCase("es"))||row.cat;if(draftPhoto){row.photo=draftPhoto;if(p.publicPhotoId===draftPhoto.id)row.publicPhotoId=p.publicPhotoId;if(p.cloudPhotoId===draftPhoto.id)row.cloudPhotoId=p.cloudPhotoId;}let n=structuredClone(db);try{if(!applyOptions(row,n))return}catch(e){alert(e.message);return}if($("form").dataset.template){await save(n);return}n.products=n.products.filter(x=>x.id!==row.id).concat(row);edit=null;if(await save(n)&&owner&&row.photo?.id&&!hasCopy(row))await storeProductPhoto(owner,row)},"Guardar producto");$("cat-select").onchange=()=>{const c=$("cat-select").value;$("cat-new-label").hidden=!!c;$("cat").value=c;$("cat").required=!c;if(!c)$("cat").focus()};function calc(source){const c=num("cost")+num("extra");if(source==="markup"&&c>0&&$("markup").value!==""&&$("markup").validity.valid){const target=Math.round(c*(1+Number($("markup").value)/100));if(Number.isSafeInteger(target)&&target>=0)$("price").value=target/100}const p=num("price"),g=p-c;if(source!=="markup")$("markup").value=c>0?String(Number((g/c*100).toFixed(6))):"";$("calc").textContent="Costo total: "+m(c)+" · Ganancia unitaria: "+m(g)+" · Ganancia sobre costo: "+pct(g,c)+" · Margen sobre venta: "+pct(g,p)}$("form").oninput=e=>calc(e.target.id);calc();
+if(tab==="Inicio"){let sales=db.sales.filter(s=>s.date===date()),ex=db.expenses.filter(s=>s.date===date()),rev=sum(sales,s=>s.price*s.qty),cost=sum(sales,s=>saleCost(s)),expenses=sum(ex,s=>s.amount);let groups={};db.sales.forEach(s=>{let g=groups[JSON.stringify([s.pid,s.optionLabel||""])]||(groups[JSON.stringify([s.pid,s.optionLabel||""])]={name:titleOf(s),qty:0,profit:0,cost:0});g.qty+=unitsSold(s);g.cost+=saleCost(s);g.profit+=(s.price*s.qty-saleCost(s))});v.innerHTML='<h2>Hoy · '+date()+'</h2><div class="grid">'+tile("Ingresos",m(rev))+tile("Costo vendido",m(cost))+tile("Ganancia bruta",m(rev-cost))+tile("Ganancia sobre costo",pct(rev-cost,cost))+tile("Gastos",m(expenses))+tile("Resultado",m(rev-cost-expenses))+tile("Resultado sobre costos y gastos",pct(rev-cost-expenses,cost+expenses))+tile("Unidades",sum(sales,unitsSold))+'</div><section id="inventory"></section><section><h2>Cobros de hoy</h2>'+table(["Medio","Total"],["Efectivo","Tarjeta","Transferencia"].map(p=>[p,m(sum(sales.filter(s=>s.pay===p),s=>s.price*s.qty))]))+'</section><section><h2>Ventas por categoría · Hoy</h2>'+categoryReport(sales)+'</section><section><h2>Ventas por categoría · Histórico</h2>'+categoryReport(db.sales)+'</section><section><h2>Productos más vendidos · Histórico</h2>'+table(["Artículo","Unidades","Ganancia bruta","% sobre costo"],Object.values(groups).sort((a,b)=>b.qty-a.qty).map(g=>[esc(g.name),g.qty,m(g.profit),pct(g.profit,g.cost)]))+'</section>';inventoryPanel();return}
+if(tab==="Productos"){const base=defaultLimit();let p=db.products.find(x=>x.id===edit)||{},draftPhoto=p.photo||null;form('<h2>'+(edit?"Editar":"Nuevo")+' producto</h2>'+field("Nombre","name","text",p.name)+('<label>Categoría<select id="cat-select">'+categoryList().map(c=>'<option value="'+esc(c)+'" '+(c===(p.cat||"General")?"selected":"")+'>'+esc(c)+'</option>').join("")+'<option value="">＋ Agregar nueva categoría</option></select></label><label id="cat-new-label" hidden>Nueva categoría<input id="cat" maxlength="100" placeholder="Ej. Abanicos" value="'+esc(p.cat||"General")+'"></label>')+'<div id="options-editor"></div>'+field("Costo unitario ($)" ,"cost","number",(p.cost||0)/100,'min="0" step=".01"')+field("Costo adicional ($)","extra","number",(p.extra||0)/100,'min="0" step=".01"')+field("Precio de venta ($)","price","number",(p.price||0)/100,'min="0" step=".01"')+field("Stock disponible","stock","number",p.stock||0,'min="0" step="1"')+'<div class="drive-tools"><button type="button" id="pick-photo">Elegir / subir foto desde Drive</button><button type="button" id="remove-photo">Quitar foto</button></div><div id="photo-preview" class="drive-preview"></div><small id="photo-status" class="drive-status"></small><label>Ganancia deseada sobre costo (%)<input id="markup" type="number" step="any" min="-100" placeholder="Ej. 300"></label><p id="calc"></p>',async()=>{const owner=user;let row={id:edit||uid(),name:$("form").dataset.template||$("name").value.trim(),cat:$("cat").value.trim(),cost:num("cost"),extra:num("extra"),price:num("price"),stock:Number($("stock").value)};if(!row.name||!row.cat){alert("Ingresá nombre y categoría");return}row.cat=categoryList().find(c=>c.toLocaleLowerCase("es")===row.cat.toLocaleLowerCase("es"))||row.cat;if(draftPhoto){row.photo=draftPhoto;if(p.publicPhotoId===draftPhoto.id)row.publicPhotoId=p.publicPhotoId;if(p.cloudPhotoId===draftPhoto.id)row.cloudPhotoId=p.cloudPhotoId;}let n=structuredClone(db);try{if(!applyOptions(row,n))return}catch(e){alert(e.message);return}if($("form").dataset.template){await save(n);return}n.products=n.products.filter(x=>x.id!==row.id).concat(row);edit=null;if(await save(n)&&owner&&row.photo?.id&&!hasCopy(row))await storeProductPhoto(owner,row)},"Guardar producto");$("cat-select").onchange=()=>{const c=$("cat-select").value;$("cat-new-label").hidden=!!c;$("cat").value=c;$("cat").required=!c;if(!c)$("cat").focus()};function calc(source){const c=num("cost")+num("extra");if(source==="markup"&&c>0&&$("markup").value!==""&&$("markup").validity.valid){const target=Math.round(c*(1+Number($("markup").value)/100));if(Number.isSafeInteger(target)&&target>=0)$("price").value=target/100}const p=num("price"),g=p-c;if(source!=="markup")$("markup").value=c>0?String(Number((g/c*100).toFixed(6))):"";$("calc").textContent="Costo total: "+m(c)+" · Ganancia unitaria: "+m(g)+" · Ganancia sobre costo: "+pct(g,c)+" · Margen sobre venta: "+pct(g,p)}$("form").oninput=e=>calc(e.target.id);calc();
  const applyOptions=optionsEditor(p);const photoForm=$("form");function showDraft(){if(!photoForm.isConnected)return;$("photo-preview").innerHTML=draftPhoto?photoMarkup({...p,photo:draftPhoto}):"";$("photo-status").textContent=draftPhoto?draftPhoto.name:"Sin fotografía (opcional)";hydratePhotos($("photo-preview"))}
  Drive.prepare().catch(()=>{});showDraft();$("pick-photo").onclick=async()=>{const btn=$("pick-photo"),u=user?.uid;btn.disabled=true;const submit=photoForm.querySelector('button.primary');if(submit)submit.disabled=true;try{const photo=await Drive.selectPhoto();if(photo&&photoForm.isConnected&&user?.uid===u&&!locked()){await Drive.imageURL(photo.id);if(!photoForm.isConnected||user?.uid!==u)return;draftPhoto=photo;showDraft();hydratePhotos(v)}}catch(e){if(photoForm.isConnected)$("photo-status").textContent=e.message}finally{btn.disabled=false;if(submit)submit.disabled=false}};$("remove-photo").onclick=()=>{draftPhoto=null;showDraft()};
- v.insertAdjacentHTML("beforeend",'<section><h2>Catálogo</h2><button type="button" data-connect-drive>Conectar Drive para ver fotos</button>'+(db.products.length?'<div class="product-grid">'+db.products.map(p=>'<article class="product-card">'+photoMarkup(p)+'<small>'+esc(p.cat)+'</small><strong>'+esc(p.name)+'</strong>'+productInfo(p)+'<button data-edit="'+esc(p.id)+'">Editar</button></article>').join("")+'</div>':'<p class="empty">Todavía no hay productos. Agregá el primero desde el formulario.</p>')+'</section>');v.querySelectorAll("[data-edit]").forEach(b=>b.onclick=()=>{edit=b.dataset.edit;render();window.scrollTo(0,0)});photoConnect(v);return}
+ v.insertAdjacentHTML("beforeend",'<section><h2>Catálogo</h2><button type="button" data-connect-drive>Conectar Drive para ver fotos</button>'+(db.products.length?'<div class="product-grid">'+db.products.map(p=>'<article class="product-card">'+photoMarkup(p)+'<small>'+esc(p.cat)+'</small><strong>'+esc(p.name)+'</strong>'+productInfo(p,base)+'<button data-edit="'+esc(p.id)+'">Editar</button></article>').join("")+'</div>':'<p class="empty">Todavía no hay productos. Agregá el primero desde el formulario.</p>')+'</section>');v.querySelectorAll("[data-edit]").forEach(b=>b.onclick=()=>{edit=b.dataset.edit;render();window.scrollTo(0,0)});photoConnect(v);return}
 if(tab==="Vender"){let available=db.products.filter(p=>p.options?p.options.some(o=>stockOf(p,o)>0):p.stock>0);const presets=[...new Map(db.sales.filter(s=>s.packaging?.name).map(s=>[s.packaging.name,s.packaging])).values()];if(!available.length){v.innerHTML="<section>Cargá productos con stock para empezar a vender.</section>";return}form('<h2>Nueva venta</h2><button type="button" data-connect-drive>Conectar Drive para ver fotos</button><label>Categoría<select id="sale-category"><option value="">Todas las categorías</option>'+ [...new Set(available.map(p=>p.cat||"General"))].sort((a,b)=>a.localeCompare(b,"es")).map(c=>'<option value="'+esc(c)+'">'+esc(c)+'</option>').join("")+'</select></label><div class="sale-photo-grid">'+available.map(p=>'<button type="button" data-sale-id="'+esc(p.id)+'" data-category="'+esc(p.cat||"General")+'" aria-pressed="false">'+photoMarkup(p)+'<strong>'+esc(p.name)+'</strong><small>'+priceOf(p)+'</small></button>').join("")+'</div><label>Artículo<select id="product">'+available.map(p=>'<option value="'+p.id+'">'+esc(p.name)+' · '+priceOf(p)+' · stock '+p.stock+'</option>').join("")+'</select></label>'+'<div id="sale-options" class="drive-tools"></div>'+field('<span id="qty-caption">Cantidad</span>',"qty" ,"number",1,'min="1" step="1"')+'<label>Medio de pago<select id="pay"><option>Efectivo</option><option>Tarjeta</option><option>Transferencia</option></select></label><details id="packing"><summary>Bolsa o embalaje de esta venta (opcional)</summary><label>Embalajes anteriores<select id="pack-preset"><option value="">Nuevo / sin embalaje</option>'+presets.map((x,i)=>'<option value="'+i+'">'+esc(x.name)+'</option>').join("")+'</select></label><label>Nombre<input id="pack-name" placeholder="Ej. Bolsa de papel" maxlength="100"></label><label>Unidades por paquete<input id="pack-units" type="number" min="1" step="1" value="1"></label><label>Precio del paquete ($)<input id="pack-price" type="number" min="0" step=".01" value="0"></label><label>Cantidad utilizada en esta venta<input id="pack-used" type="number" min="0" step="1" value="0"></label><p id="pack-unit"></p><small>No incluyas embalajes que ya forman parte del costo del producto.</small></details><p id="line-info"></p><button type="button" id="add-line">+ Agregar al carrito</button><div id="basket"></div><p id="total"></p>',()=>{},"Registrar venta");function pack(){const name=$("pack-name").value.trim(),units=Number($("pack-units").value),price=num("pack-price"),used=Number($("pack-used").value);if(!used)return {name:"",units:1,price:0,used:0,total:0};if(!name||!Number.isSafeInteger(units)||units<1||!Number.isSafeInteger(price)||price<0||!Number.isSafeInteger(used)||used<1)return null;const total=Math.round(price*used/units);if(!Number.isSafeInteger(total))return null;return {name,units,price,used,total}}
 $("pack-preset").onchange=()=>{const p=presets[Number($("pack-preset").value)];if($("pack-preset").value!==""&&p){$("pack-name").value=p.name;$("pack-units").value=p.units;$("pack-price").value=p.price/100;$("pack-used").value=1}else{$("pack-name").value="";$("pack-units").value=1;$("pack-price").value=0;$("pack-used").value=0}total()};
 const total=wireSale(available,pack);$("sale-category").onchange=()=>{const c=$("sale-category").value,items=available.filter(p=>!c||(p.cat||"General")===c);$("product").innerHTML=items.map(p=>'<option value="'+esc(p.id)+'">'+esc(p.name)+' · '+priceOf(p)+' · stock '+p.stock+'</option>').join("");v.querySelectorAll("[data-sale-id]").forEach(b=>{b.hidden=!!c&&b.dataset.category!==c;b.setAttribute("aria-pressed","false")});total()};v.querySelectorAll("[data-sale-id]").forEach(b=>b.onclick=()=>{$("product").value=b.dataset.saleId;total();v.querySelectorAll("[data-sale-id]").forEach(x=>x.setAttribute("aria-pressed",String(x===b)))});total();photoConnect(v);return}
@@ -377,7 +455,15 @@ if(tab==="Gastos"){
  form('<h2>Gastos del negocio o feria</h2><p>Registrá lo que pagás para trabajar, como el alquiler de un puesto o stand. Se descontará de tu resultado. No repitas costos que ya cargaste en tus productos.</p><label>Tipo de gasto<select id="expense-type" required><option value="">Elegí una categoría</option>'+types.map(t=>'<option>'+esc(t)+'</option>').join("")+'</select></label><label>Detalle (opcional, obligatorio para Otros)<input id="concept" type="text" maxlength="160" placeholder="Ej. Puesto feria del domingo"></label>'+field("Importe ($)","amount","number",0,'min=".01" step=".01"')+'<p><small>Evento actual: '+esc(db.event)+'</small></p>',()=>{const category=$("expense-type").value,detail=$("concept").value.trim(),amount=num("amount");if(!types.includes(category)||!Number.isSafeInteger(amount)||amount<=0)return;if(category==="Otros"&&!detail){alert("Ingresá un detalle del gasto.");return}let n=structuredClone(db);n.expenses.push({id:uid(),name:detail||category,category,amount,event:db.event,date:date()});save(n)},"Guardar gasto");
  v.insertAdjacentHTML("beforeend",'<section><h2>Gastos registrados</h2>'+table(["Fecha","Feria / sucursal","Tipo","Detalle","Importe"],db.expenses.slice().reverse().map(s=>[s.date,esc(s.event||"General"),esc(s.category||"Sin categoría"),esc(s.name),m(s.amount)]))+'</section>');return}
 
-form('<h2>Configuración</h2>'+field("Nombre del comercio","business","text",db.name)+field("Feria, evento o sucursal actual","event","text",db.event),()=>save({...db,name:$("business").value,event:$("event").value}),"Guardar");v.insertAdjacentHTML("beforeend",'<section><h2>Copia de seguridad</h2><p>Los datos se guardan en tu cuenta de Firebase. Descargá una copia de seguridad periódicamente.</p><button id="backup">Descargar respaldo JSON</button></section>');$("backup").onclick=()=>download("feriaapp-respaldo.json",JSON.stringify(db,null,2),"application/json")}
+form('<h2>Configuración</h2>'+field("Nombre del comercio","business","text",db.name)+field("Feria, evento o sucursal actual","event","text",db.event)+'<h3>Stock mínimo general</h3>'+(db.products.length?stockInput(defaultLimit(),true):'<small>El aviso inicial es de 3 unidades. Podés cambiarlo al cargar tu primer producto y ajustar el valor general después.</small>'),()=>{
+ const next=structuredClone(db)
+ next.name=$("business").value;next.event=$("event").value
+ if(next.products.length){
+  const host=next.products.find(p=>p.defaultStockLimit!=null)||next.products[0]
+  host.defaultStockLimit=Number($("stock-default").value)
+ }
+ save(next)
+},"Guardar");v.insertAdjacentHTML("beforeend",'<section><h2>Copia de seguridad</h2><p>Los datos se guardan en tu cuenta de Firebase. Descargá una copia de seguridad periódicamente.</p><button id="backup">Descargar respaldo JSON</button></section>');$("backup").onclick=()=>download("feriaapp-respaldo.json",JSON.stringify(db,null,2),"application/json")}
 function csv(x){let s=String(x);if(/^[=+@\-\t\r]/.test(s))s="'"+s;return '"'+s.replace(/"/g,'""')+'"'}function download(name,data,type){let a=document.createElement("a");a.href=URL.createObjectURL(new Blob([data],{type}));a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1000) }
 function loginScreen(){$("event-bar").hidden=true;
  $("brand").textContent="Acceso privado";$("nav").innerHTML="";$("view").innerHTML='<section><h2>Ingresar a FeriaApp</h2><form id="login"><label>Correo<input id="email" type="email" required autocomplete="email"></label><label>Contraseña<input id="password" type="password" required minlength="6" autocomplete="current-password"></label><button class="primary">Ingresar</button> <button type="button" id="register">Crear cuenta · 15 días de prueba</button> <button type="button" id="reset">Recuperar contraseña</button></form><p id="status" role="status"></p></section>';
@@ -398,5 +484,5 @@ async function load(u){
  }catch(e){if(seq!==epoch)return;$("view").textContent="No se pudo conectar con Firebase: "+(e.code||e.message);$("nav").innerHTML='<button id="retry">Reintentar</button><button id="exit">Salir</button>';$("retry").onclick=()=>load(u);$("exit").onclick=()=>signOut(auth)}
 }
 $("header-logout").onclick=async()=>{if(busy){alert("Hay una operación en curso. Intentá nuevamente cuando termine.");return}try{await signOut(auth)}catch(e){alert("No se pudo cerrar sesión: "+(e.code||e.message))}};
-onAuthStateChanged(auth,u=>{Drive.clearDrive();clearPrivatePhotos();photoReport="";shop=null;shopReady=false;if(stopSub){stopSub();stopSub=null}clearTimeout(expiryTimer);$("header-logout").hidden=!u;epoch++;user=u;db=initial();revision=0;sub=null;tab="Inicio";if(u)load(u);else loginScreen()});
+onAuthStateChanged(auth,u=>{$("stock-notice")?.remove();Drive.clearDrive();clearPrivatePhotos();photoReport="";shop=null;shopReady=false;if(stopSub){stopSub();stopSub=null}clearTimeout(expiryTimer);$("header-logout").hidden=!u;epoch++;user=u;db=initial();revision=0;sub=null;tab="Inicio";if(u)load(u);else loginScreen()});
 </script></html>
