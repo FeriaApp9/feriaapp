@@ -7,7 +7,7 @@ import {getFirestore,doc,collection,getDocFromServer,getDocsFromServer,runTransa
 const app=initializeApp({apiKey:"AIzaSyByODhVj4S3qApKK1CwubCBcWHY3zoD4w4",authDomain:"feriapp-35fc3.firebaseapp.com",projectId:"feriapp-35fc3",storageBucket:"feriapp-35fc3.firebasestorage.app",messagingSenderId:"347087703924",appId:"1:347087703924:web:1bc1e5c40433334b77a621"}),auth=getAuth(app),db=getFirestore(app),$=id=>document.getElementById(id),day=86400000;let rows=[],generation=0,busy=false;
 const notice=s=>$("notice").textContent=s;
 const esc=s=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
-const expiry=s=>s.paidUntil?.toMillis()??((s.createdAt?.toMillis()??0)+15*day);
+const expiry=s=>s.paidUntil?.toMillis()??((s.createdAt?.toMillis()??0)+30*day);
 const status=s=>s.blocked?"blocked":expiry(s)<=Date.now()?"expired":expiry(s)-Date.now()<=5*day?"soon":!s.paidUntil?"trial":"active";
 const labels={blocked:"Bloqueado",expired:"Vencido",soon:"Por vencer",trial:"En prueba",active:"Activo"};
 const fmt=t=>t?new Date(t).toLocaleString("es-AR",{dateStyle:"short",timeStyle:"short"}):"—";
