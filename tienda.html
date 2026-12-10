@@ -4,10 +4,66 @@ import {getFirestore,doc,getDocFromServer} from "https://www.gstatic.com/firebas
 const app=initializeApp({apiKey:"AIzaSyByODhVj4S3qApKK1CwubCBcWHY3zoD4w4",authDomain:"feriapp-35fc3.firebaseapp.com",projectId:"feriapp-35fc3",appId:"1:347087703924:web:1bc1e5c40433334b77a621"}),store=getFirestore(app),$=id=>document.getElementById(id),id=new URLSearchParams(location.search).get("local"),cart=new Map();let shop=null;
 const money=n=>(n/100).toLocaleString("es-AR",{style:"currency",currency:"ARS"});
 function el(tag,text,cls){const e=document.createElement(tag);e.textContent=text;if(cls)e.className=cls;return e}
-async function read(){if(!id||! /^[A-Za-z0-9_-]{1,128}$/.test(id))throw Error("Enlace inválido");const s=await getDocFromServer(doc(store,"shops",id));if(!s.exists()||!s.data().published)throw Error("Tienda no disponible");const d=s.data();if(!Array.isArray(d.products)||! /^[0-9]{8,15}$/.test(d.phone))throw Error("Tienda no disponible");return d}
-function draw(){const q=$("search").value.toLowerCase(),cat=$("category").value,grid=$("products");grid.replaceChildren();for(const p of shop.products.filter(p=>(!cat||p.cat===cat)&&String(p.name).toLowerCase().includes(q))){const a=el("article","");if(p.hasPhoto===true){const img=document.createElement("img");img.alt=p.name;img.loading="lazy";img.decoding="async";img.src="https://feriaapp-imagenes.feriaapp9.workers.dev/foto/"+encodeURIComponent(id)+"/"+encodeURIComponent(p.id);img.onerror=()=>img.remove();a.append(img)}a.append(el("small",p.cat),el("strong",p.name),el("span",money(p.price),"price"),el("small",p.stock>0?(shop.showStock?"Stock: "+p.stock:"Disponible"):"Agotado"));const b=el("button","Agregar al pedido");b.disabled=p.stock<=0;b.onclick=()=>{const n=(cart.get(p.id)||0)+1;if(n>(shop.showStock?p.stock:99))return;cart.set(p.id,n);drawCart()};a.append(b);grid.append(a)}if(!grid.children.length)grid.append(el("p","No hay productos para mostrar"))}
-function drawCart(){const c=$("cart");c.replaceChildren();let total=0;for(const [id,n] of cart){const p=shop.products.find(x=>x.id===id);if(!p)continue;total+=p.price*n;const row=el("div","","cartrow"),minus=el("button","−"),plus=el("button","+");minus.onclick=()=>{if(n===1)cart.delete(id);else cart.set(id,n-1);drawCart()};plus.onclick=()=>{if(n<(shop.showStock?p.stock:99))cart.set(id,n+1);drawCart()};row.append(el("span",p.name+" × "+n+" · "+money(p.price*n)),minus,plus);c.append(row)}if(!cart.size)c.append(el("p","Todavía no agregaste productos"));$("total").textContent="Total estimado: "+money(total);$("checkout").disabled=sending||!cart.size}
-function apply(d){shop=d;$("name").textContent=d.name;$("description").textContent=d.description;$("delivery").textContent=d.delivery;document.title=d.name+" | FeriaApp";if(/^#[0-9a-f]{6}$/i.test(d.color))document.documentElement.style.setProperty("--accent",d.color);const s=$("category"),prev=s.value;s.replaceChildren(new Option("Todas las categorías",""));for(const c of new Set(d.products.map(p=>p.cat)))s.add(new Option(c,c));s.value=prev;for(const [id,n] of cart){const p=d.products.find(x=>x.id===id);if(!p||p.stock<=0)cart.delete(id);else if(d.showStock&&n>p.stock)cart.set(id,p.stock)}draw();drawCart()}
+async function read(){if(!id||! /^[A-Za-z0-9_-]{1,128}$/.test(id))throw Error("Enlace inválido");const s=await getDocFromServer(doc(store,"shops",id));if(!s.exists()||!s.data().published)throw Error("Tienda no disponible");const d=s.data();if(!Array.isArray(d.products)||! /^[0-9]{8,15}$/.test(d.phone))throw Error("Tienda no disponible");return expand(d)}
+// Cada presentación conserva el identificador de la foto original.
+function expand(d){
+ d.products=d.products.flatMap(p=>Array.isArray(p.options)&&p.options.length?
+  p.options.map(o=>({...p,id:JSON.stringify([p.id,o.id]),photoId:p.id,baseName:p.name,label:o.label,name:p.name+" · "+o.label,
+   price:o.price,stock:o.stock,size:o.size,pool:p.mode==="packs"?p.stock:null})): [p])
+ return d
+}
+function limit(d,p){
+ if(!d.showStock)return p.stock>0?99:0
+ if(p.pool==null)return p.stock
+ let left=p.pool
+ for(const x of d.products)if(x.photoId===p.photoId&&x.id!==p.id)left-=(cart.get(x.id)||0)*x.size
+ return Math.max(0,Math.floor(left/p.size))
+}
+function draw(){
+ const q=$("search").value.toLowerCase(),cat=$("category").value,grid=$("products")
+ grid.replaceChildren()
+ const groups=new Map()
+ for(const p of shop.products){
+  if((cat&&p.cat!==cat)||!String(p.name).toLowerCase().includes(q))continue
+  const key=p.photoId||p.id
+  if(!groups.has(key))groups.set(key,[])
+  groups.get(key).push(p)
+ }
+ for(const [key,items] of groups){
+  const first=items[0],a=el("article","")
+  if(first.hasPhoto===true){
+   const img=document.createElement("img")
+   img.alt=first.baseName||first.name;img.loading="lazy";img.decoding="async"
+   img.src="https://feriaapp-imagenes.feriaapp9.workers.dev/foto/"+encodeURIComponent(id)+"/"+encodeURIComponent(key)
+   img.onerror=()=>img.remove();a.append(img)
+  }
+  a.append(el("small",first.cat),el("strong",first.baseName||first.name))
+  const select=el("select",""),price=el("span","","price"),status=el("small",""),b=el("button","Agregar al pedido")
+  if(first.photoId){
+   select.setAttribute("aria-label",first.axis||"Opción")
+   items.forEach((x,i)=>select.add(new Option(x.label+(x.stock>0?"":" · Agotado"),i)))
+   select.value=String(Math.max(0,items.findIndex(x=>x.stock>0)))
+   a.append(el("small",first.axis),select)
+  }
+  const current=()=>items[Number(select.value)]
+  function update(){
+   const p=current()
+   price.textContent=money(p.price)
+   status.textContent=p.stock>0?(shop.showStock?"Disponibles: "+p.stock:"Disponible"):"Agotado"
+   b.disabled=p.stock<=0
+  }
+  select.onchange=update;update()
+  b.onclick=()=>{
+   const p=current(),n=(cart.get(p.id)||0)+1
+   if(n>limit(shop,p))return alert("No hay más stock disponible para esta selección.")
+   cart.set(p.id,n);drawCart()
+  }
+  a.append(price,status,b);grid.append(a)
+ }
+ if(!grid.children.length)grid.append(el("p","No hay productos para mostrar"))
+}
+function drawCart(){const c=$("cart");c.replaceChildren();let total=0;for(const [id,n] of cart){const p=shop.products.find(x=>x.id===id);if(!p)continue;total+=p.price*n;const row=el("div","","cartrow"),minus=el("button","−"),plus=el("button","+");minus.onclick=()=>{if(n===1)cart.delete(id);else cart.set(id,n-1);drawCart()};plus.onclick=()=>{if(n<limit(shop,p))cart.set(id,n+1);drawCart()};plus.disabled=n>=limit(shop,p);row.append(el("span",p.name+" × "+n+" · "+money(p.price*n)),minus,plus);c.append(row)}if(!cart.size)c.append(el("p","Todavía no agregaste productos"));$("total").textContent="Total estimado: "+money(total);$("checkout").disabled=sending||!cart.size}
+function apply(d){shop=d;$("name").textContent=d.name;$("description").textContent=d.description;$("delivery").textContent=d.delivery;document.title=d.name+" | FeriaApp";if(/^#[0-9a-f]{6}$/i.test(d.color))document.documentElement.style.setProperty("--accent",d.color);const s=$("category"),prev=s.value;s.replaceChildren(new Option("Todas las categorías",""));for(const c of new Set(d.products.map(p=>p.cat)))s.add(new Option(c,c));s.value=prev;for(const [id,n] of cart){const p=d.products.find(x=>x.id===id);if(!p||p.stock<=0)cart.delete(id);else if(n>limit(d,p)){const max=limit(d,p);if(max)cart.set(id,max);else cart.delete(id)}}draw();drawCart()}
 function orderSnapshot(d){return JSON.stringify([d.phone,d.name,d.delivery,[...cart].sort(([a],[b])=>a.localeCompare(b)).map(([id,n])=>{const p=d.products.find(x=>x.id===id);return [id,n,p?.name,p?.price,!!(p&&p.stock>0),!!(p&&(!d.showStock||p.stock>=n))]})])}
 let sending=false;
 $("search").oninput=draw;$("category").onchange=draw;$("checkout").onclick=async()=>{if(sending||!cart.size)return;sending=true;const old=orderSnapshot(shop);$("checkout").disabled=true;try{const d=await read();apply(d);if(old!==orderSnapshot(d)){alert("El catálogo cambió. Revisá tu pedido antes de enviarlo.");return}if(!cart.size)return;let total=0;const lines=[];for(const [id,n] of cart){const p=shop.products.find(x=>x.id===id);total+=p.price*n;lines.push(p.name+" × "+n+" — "+money(p.price*n))}location.href="https://wa.me/"+shop.phone+"?text="+encodeURIComponent("Hola! Quiero consultar este pedido de "+shop.name+":\n"+lines.join("\n")+"\nTotal estimado: "+money(total)+"\n¿Me confirmás disponibilidad y entrega?")}catch(e){$("catalog").hidden=true;$("status").hidden=false;$("status").textContent="La tienda no está disponible en este momento."}finally{sending=false;$("checkout").disabled=!cart.size}};
