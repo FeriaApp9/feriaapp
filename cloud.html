@@ -58,6 +58,9 @@ html[data-theme=dark] #stock-notice{background:#23343b}
 #trash summary{font-weight:700;cursor:pointer}
 #stock-editor .stock-entry{display:grid;grid-template-columns:minmax(0,1fr) 6em;align-items:center;gap:12px;border-top:1px solid var(--line);padding:8px 0}
 .stock-entry strong,.stock-entry small{display:block;overflow-wrap:anywhere}
+#stock-editor .stock-product{display:flex;align-items:center;gap:8px;min-width:0}
+#stock-editor .stock-thumb{flex:0 0 52px;overflow-wrap:anywhere}
+#stock-editor .stock-thumb img{width:52px;height:52px;object-fit:cover;border-radius:6px}
 #stock-editor .stock-entry input{margin:0}
 .stock-save{position:sticky;bottom:0;background:var(--card,#fff);color:var(--ink);padding:10px;display:flex;align-items:center;gap:10px}
 html[data-theme="dark"] .stock-save{background:#23343b}
@@ -465,12 +468,14 @@ function wireSale(available,pack){
 function stockEditor(view){
  const rows=stockList(db,defaultLimit()).sort((a,b)=>a.cat.localeCompare(b.cat,"es")||a.name.localeCompare(b.name,"es"))
  const categories=[...new Set(rows.map(row=>row.cat))]
+ const photos=new Map(activeProducts().filter(p=>p.photo?.id).map(p=>[p.id,p]))
  const packs=new Set(activeProducts().filter(p=>p.mode==="packs").map(p=>p.id))
  const pending=new Map()
  const normalize=text=>text.toLocaleLowerCase("es").normalize("NFD").replace(/[\u0300-\u036f]/g,"")
  view.innerHTML=`<section id="stock-editor"><h2>Lista de stock</h2>
  <div class="grid"><label>Buscar producto o variante<input type="search" id="stock-search"></label>
  <label>Categoría<select id="stock-category"><option value="">Todas</option>${categories.map(cat=>'<option>'+esc(cat)+'</option>').join("")}</select></label></div>
+ ${photos.size?'<button type="button" data-connect-drive>Conectar Drive para ver fotos</button>':""}
  <p>Ingresá la cantidad que tenés de cada artículo.</p><div id="stock-items"></div>
  <p id="stock-empty" hidden>Sin productos para mostrar.</p>
  <div class="stock-save"><button id="bulk-save" class="primary">Guardar cambios</button>
@@ -487,7 +492,8 @@ function stockEditor(view){
   const label=document.createElement("label")
   label.className="stock-entry"
   const detail=row.variant||(packs.has(row.id)?"Unidades sueltas para todos los packs":"")
-  label.innerHTML='<span><strong>'+esc(row.name)+'</strong><small>'+esc(detail)+'</small></span>'+
+  const thumb=photos.has(row.id)?'<span class="stock-thumb">'+photoMarkup(photos.get(row.id))+'</span>':""
+  label.innerHTML='<span class="stock-product">'+thumb+'<span><strong>'+esc(row.name)+'</strong><small>'+esc(detail)+'</small></span></span>'+
    '<input type="number" inputmode="numeric" min="0" step="1" required value="'+esc(row.stock)+'">'
   const input=label.querySelector("input")
   input.oninput=()=>{
@@ -497,6 +503,7 @@ function stockEditor(view){
   }
   group.append(label)
  })
+ if(photos.size)photoConnect(view)
  const labels=[...items.querySelectorAll("label")]
  function filter(){
   const query=normalize($("stock-search").value.trim()),cat=$("stock-category").value
