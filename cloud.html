@@ -56,7 +56,12 @@ html[data-theme=dark] #stock-notice{background:#23343b}
 .product-actions button{flex:1;min-width:0;padding:10px 6px}
 .product-actions [data-trash]{background:#fff0ee;color:#9d2825;border:1px solid #e6b9b6}
 #trash summary{font-weight:700;cursor:pointer}
-</style><script>(function(){const root=document.documentElement,key="feriaapp-theme";let saved;try{saved=localStorage.getItem(key)}catch(e){}root.dataset.theme=saved==="dark"||saved==="light"?saved:(matchMedia("(prefers-color-scheme: dark)").matches?"dark":"light");document.addEventListener("DOMContentLoaded",function(){const b=document.getElementById("theme-toggle");function sync(){const dark=root.dataset.theme==="dark";b.querySelector("span").textContent=dark?"Claro":"Oscuro";b.setAttribute("aria-label",dark?"Cambiar a modo claro":"Cambiar a modo oscuro");b.setAttribute("aria-pressed",String(dark))}sync();b.addEventListener("click",function(){root.dataset.theme=root.dataset.theme==="dark"?"light":"dark";try{localStorage.setItem(key,root.dataset.theme)}catch(e){}sync()})})})();</script><header><div><h1>FeriaApp</h1><small id="brand"></small></div><div class="header-tools"><button type="button" class="theme-toggle" id="theme-toggle" aria-label="Cambiar tema"><svg class="moon" viewBox="0 0 24 24" aria-hidden="true"><path d="M20.9 13.3A9 9 0 0 1 10.7 3.1a9 9 0 1 0 10.2 10.2Z"/></svg><svg class="sun" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M2 12h2m16 0h2M5 5l1.5 1.5m11 11L19 19M5 19l1.5-1.5m11-11L19 5"/></svg><span>Oscuro</span></button><button type="button" id="header-logout" hidden>Cerrar sesión</button><small>Versión nube · 1.6.1 beta</small></div></header><main><section id="event-bar" hidden><div><small id="event-date"></small><strong id="event-place"></strong></div><button type="button" id="event-change">Cambiar / nueva feria</button></section><nav id="nav"></nav><div id="view"></div><footer style="text-align:center;padding:16px"><a style="color:inherit" href="privacidad.html">Privacidad</a> · <a style="color:inherit" href="terminos.html">Términos</a> · <a style="color:inherit" href="presentacion.html">Acerca de FeriaApp</a></footer></main><script type="module">
+#stock-editor .stock-entry{display:grid;grid-template-columns:minmax(0,1fr) 6em;align-items:center;gap:12px;border-top:1px solid var(--line);padding:8px 0}
+.stock-entry strong,.stock-entry small{display:block;overflow-wrap:anywhere}
+#stock-editor .stock-entry input{margin:0}
+.stock-save{position:sticky;bottom:0;background:var(--card,#fff);color:var(--ink);padding:10px;display:flex;align-items:center;gap:10px}
+html[data-theme="dark"] .stock-save{background:#23343b}
+</style><script>(function(){const root=document.documentElement,key="feriaapp-theme";let saved;try{saved=localStorage.getItem(key)}catch(e){}root.dataset.theme=saved==="dark"||saved==="light"?saved:(matchMedia("(prefers-color-scheme: dark)").matches?"dark":"light");document.addEventListener("DOMContentLoaded",function(){const b=document.getElementById("theme-toggle");function sync(){const dark=root.dataset.theme==="dark";b.querySelector("span").textContent=dark?"Claro":"Oscuro";b.setAttribute("aria-label",dark?"Cambiar a modo claro":"Cambiar a modo oscuro");b.setAttribute("aria-pressed",String(dark))}sync();b.addEventListener("click",function(){root.dataset.theme=root.dataset.theme==="dark"?"light":"dark";try{localStorage.setItem(key,root.dataset.theme)}catch(e){}sync()})})})();</script><header><div><h1>FeriaApp</h1><small id="brand"></small></div><div class="header-tools"><button type="button" class="theme-toggle" id="theme-toggle" aria-label="Cambiar tema"><svg class="moon" viewBox="0 0 24 24" aria-hidden="true"><path d="M20.9 13.3A9 9 0 0 1 10.7 3.1a9 9 0 1 0 10.2 10.2Z"/></svg><svg class="sun" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M2 12h2m16 0h2M5 5l1.5 1.5m11 11L19 19M5 19l1.5-1.5m11-11L19 5"/></svg><span>Oscuro</span></button><button type="button" id="header-logout" hidden>Cerrar sesión</button><small>Versión nube · 1.6.2 beta</small></div></header><main><section id="event-bar" hidden><div><small id="event-date"></small><strong id="event-place"></strong></div><button type="button" id="event-change">Cambiar / nueva feria</button></section><nav id="nav"></nav><div id="view"></div><footer style="text-align:center;padding:16px"><a style="color:inherit" href="privacidad.html">Privacidad</a> · <a style="color:inherit" href="terminos.html">Términos</a> · <a style="color:inherit" href="presentacion.html">Acerca de FeriaApp</a></footer></main><script type="module">
 import * as Drive from "./drive-photos.js";
 import {initializeApp} from "https://www.gstatic.com/firebasejs/10.12.5/firebase-app.js";
 import {getAuth,onAuthStateChanged,createUserWithEmailAndPassword,signInWithEmailAndPassword,signOut,sendPasswordResetEmail} from "https://www.gstatic.com/firebasejs/10.12.5/firebase-auth.js";
@@ -85,6 +90,7 @@ async function save(next,unpublishId=null){
 }
 function change(t){tab=t;edit=null;render()}function tile(k,v){return '<div class="tile"><small>'+k+'</small><strong>'+v+'</strong></div>'}function field(k,id,type="text",value="",attrs=""){return '<label>'+k+'<input id="'+id+'" type="'+type+'" value="'+esc(value)+'" '+attrs+' required></label>'}function table(head,rows){return '<div class="scroll"><table><thead><tr>'+head.map(x=>'<th>'+x+'</th>').join("")+'</tr></thead><tbody>'+rows.map(r=>'<tr>'+r.map(x=>'<td>'+x+'</td>').join("")+'</tr>').join("")+'</tbody></table></div>'}function form(html,fn,label){$("view").innerHTML='<section><form id="form">'+html+'<button class="primary">'+label+'</button></form></section>';$("form").onsubmit=e=>{e.preventDefault();fn()}}
 const navMeta={
+"Stock":["#e0f2ed","#087f72","<path d='M4 5h3v3H4zM4 12h3v3H4zM10 6h10M10 13h10M4 20h16'/>"],
 "Inicio":["#e0f2ed","#087f72","<path d='m3 10 9-7 9 7v11h-7v-7h-4v7H3z'/>"],
 "Productos":["#e8eaff","#5554aa","<path d='m3 7 9-4 9 4v10l-9 4-9-4zM3 7l9 5 9-5M12 12v9M7 5l10 5'/>"],
 "Vender":["#d9f5e4","#14774b","<path d='M4 3h2l2 12h11l2-9H7M9 21h.01M18 21h.01'/><circle cx='9' cy='20' r='1'/><circle cx='18' cy='20' r='1'/>"],
@@ -456,6 +462,81 @@ function wireSale(available,pack){
  total()
  return total
 }
+function stockEditor(view){
+ const rows=stockList(db,defaultLimit()).sort((a,b)=>a.cat.localeCompare(b.cat,"es")||a.name.localeCompare(b.name,"es"))
+ const categories=[...new Set(rows.map(row=>row.cat))]
+ const packs=new Set(activeProducts().filter(p=>p.mode==="packs").map(p=>p.id))
+ const pending=new Map()
+ const normalize=text=>text.toLocaleLowerCase("es").normalize("NFD").replace(/[\u0300-\u036f]/g,"")
+ view.innerHTML=`<section id="stock-editor"><h2>Lista de stock</h2>
+ <div class="grid"><label>Buscar producto o variante<input type="search" id="stock-search"></label>
+ <label>Categoría<select id="stock-category"><option value="">Todas</option>${categories.map(cat=>'<option>'+esc(cat)+'</option>').join("")}</select></label></div>
+ <p>Ingresá la cantidad que tenés de cada artículo.</p><div id="stock-items"></div>
+ <p id="stock-empty" hidden>Sin productos para mostrar.</p>
+ <div class="stock-save"><button id="bulk-save" class="primary">Guardar cambios</button>
+ <small id="bulk-status" role="status"></small></div></section>`
+ const items=$("stock-items")
+ let group,category
+ rows.forEach((row,i)=>{
+  if(row.cat!==category){
+   category=row.cat
+   group=document.createElement("section")
+   group.innerHTML='<h3>'+esc(category)+'</h3>'
+   items.append(group)
+  }
+  const label=document.createElement("label")
+  label.className="stock-entry"
+  const detail=row.variant||(packs.has(row.id)?"Unidades sueltas para todos los packs":"")
+  label.innerHTML='<span><strong>'+esc(row.name)+'</strong><small>'+esc(detail)+'</small></span>'+
+   '<input type="number" inputmode="numeric" min="0" step="1" required value="'+esc(row.stock)+'">'
+  const input=label.querySelector("input")
+  input.oninput=()=>{
+   if(input.value!==""&&input.valueAsNumber===row.stock)pending.delete(i)
+   else pending.set(i,input)
+   $("bulk-status").textContent=pending.size?pending.size+" por guardar":""
+  }
+  group.append(label)
+ })
+ const labels=[...items.querySelectorAll("label")]
+ function filter(){
+  const query=normalize($("stock-search").value.trim()),cat=$("stock-category").value
+  rows.forEach((row,i)=>{labels[i].hidden=!!cat&&cat!==row.cat||!normalize(row.name+" "+row.variant).includes(query)})
+  for(const section of items.children)section.hidden=!section.querySelector("label:not([hidden])")
+  $("stock-empty").hidden=labels.some(label=>!label.hidden)
+ }
+ $("stock-search").oninput=filter
+ $("stock-category").onchange=filter
+ filter()
+ $("bulk-save").onclick=async()=>{
+  if(busy)return
+  if(!pending.size){$("bulk-status").textContent="El stock ya está al día.";return}
+  const next=structuredClone(db)
+  const products=new Map(next.products.map(p=>[p.id,p]))
+  const changedVariants=new Set()
+  for(const [i,input] of pending){
+   const row=rows[i],qty=input.valueAsNumber
+   if(!input.validity.valid||!Number.isSafeInteger(qty)||qty<0){
+    $("stock-category").value="";$("stock-search").value="";filter()
+    input.focus();$("bulk-status").textContent="Ingresá una cantidad entera de cero en adelante.";return
+   }
+   const p=products.get(row.id)
+   if(p.mode==="variants"){
+    const [,optionId]=JSON.parse(row.key)
+    p.options.find(o=>o.id===optionId).stock=qty
+    changedVariants.add(p)
+   }else p.stock=qty
+  }
+  for(const p of changedVariants){
+   p.stock=sum(p.options,o=>o.stock)
+   if(!Number.isSafeInteger(p.stock)){alert("Revisá el stock total de "+p.name);return}
+  }
+  const owner=user.uid
+  items.inert=true
+  try{
+   if(await save(next)&&user?.uid===owner&&$("bulk-status"))$("bulk-status").textContent="Stock actualizado."
+  }finally{items.inert=false}
+ }
+}
 function activeProducts(state=db){return state.products.filter(p=>!p.trashed)}
 async function toggleTrash(id,restore){
  if(busy||!user||locked())return
@@ -492,11 +573,12 @@ function catalogPanel(v,base){
  v.querySelectorAll("[data-restore]").forEach(b=>b.onclick=()=>toggleTrash(b.dataset.restore,true))
  photoConnect(v)
 }
-function render(){updateEventBar(); $("brand").textContent=db.name+" · "+db.event;$("nav").innerHTML=["Inicio","Vender","Productos","Historial","Gastos","Mi tienda online","Configuración"].map(t=>'<button class="'+(t===tab?"primary":"")+'" data-tab="'+t+'" aria-current="'+(t===tab?'page':'false')+'">'+navIcon(t)+'<span>'+t+'</span></button>').join("");$("nav").querySelectorAll("button").forEach(b=>b.onclick=()=>change(b.dataset.tab));let v=$("view"); if(!user)return; const expiry=subscriptionEnd(); const remaining=Math.ceil((expiry-Date.now())/86400000); $("brand").textContent+=sub?.blocked||remaining<=0?" · Suscripción vencida o suspendida":" · "+remaining+" días restantes"; $("nav").insertAdjacentHTML("beforeend",'<button id="refresh">Actualizar</button><button id="logout">Cerrar sesión</button>'); $("refresh").onclick=()=>{if(!busy)load(user)}; $("logout").onclick=()=>{if(!busy)signOut(auth)};
+function render(){updateEventBar(); $("brand").textContent=db.name+" · "+db.event;$("nav").innerHTML=["Inicio","Vender","Productos","Stock","Historial","Gastos","Mi tienda online","Configuración"].map(t=>'<button class="'+(t===tab?"primary":"")+'" data-tab="'+t+'" aria-current="'+(t===tab?'page':'false')+'">'+navIcon(t)+'<span>'+t+'</span></button>').join("");$("nav").querySelectorAll("button").forEach(b=>b.onclick=()=>change(b.dataset.tab));let v=$("view"); if(!user)return; const expiry=subscriptionEnd(); const remaining=Math.ceil((expiry-Date.now())/86400000); $("brand").textContent+=sub?.blocked||remaining<=0?" · Suscripción vencida o suspendida":" · "+remaining+" días restantes"; $("nav").insertAdjacentHTML("beforeend",'<button id="refresh">Actualizar</button><button id="logout">Cerrar sesión</button>'); $("refresh").onclick=()=>{if(!busy)load(user)}; $("logout").onclick=()=>{if(!busy)signOut(auth)};
 if(locked()){const notice=document.createElement("section");notice.setAttribute("role","alert");notice.innerHTML="<h2>Suscripción no activa</h2><p>Tu cuenta está suspendida o vencida. Contactá al administrador para renovarla. Tus datos siguen guardados y podés consultar o exportar el historial.</p><button id='locked-backup'>Descargar respaldo</button>";if(!["Inicio","Historial"].includes(tab)){v.replaceChildren(notice);$("locked-backup").onclick=()=>download("feriaapp-respaldo.json",JSON.stringify(db,null,2),"application/json");return}if(tab==="Inicio"){v.replaceChildren(notice);$("locked-backup").onclick=()=>download("feriaapp-respaldo.json",JSON.stringify(db,null,2),"application/json");return}}
 if(!locked()&&(!db.name.trim()||db.name==="Mi comercio")){
  $("nav").querySelectorAll("[data-tab]").forEach(b=>b.disabled=true);
  form('<h2>¡Bienvenido a FeriaApp!</h2><p>Para empezar, contanos cómo se llama tu negocio. Podés cambiar el nombre más adelante en Configuración.</p>'+field("Nombre del local o emprendimiento","welcome-name","text","","maxlength=120 placeholder='Ej. Artesanías del Sol'")+'<label>Feria, local o lugar de venta (opcional)<input id="welcome-event" maxlength="120" placeholder="Ej. Feria Plaza Martínez"></label>',()=>{const name=$("welcome-name").value.trim();if(!name||name==="Mi comercio"){alert("Ingresá el nombre de tu emprendimiento.");return}tab="Inicio";save({...db,name,event:($("welcome-event").value.trim()||"General")})},"Guardar y comenzar");return}
+if(tab==="Stock"){stockEditor(v);return}
 if(tab==="Mi tienda online"){shopScreen();return}
 if(tab==="Inicio"){let sales=db.sales.filter(s=>s.date===date()),ex=db.expenses.filter(s=>s.date===date()),rev=sum(sales,s=>s.price*s.qty),cost=sum(sales,s=>saleCost(s)),expenses=sum(ex,s=>s.amount);let groups={};db.sales.forEach(s=>{let g=groups[JSON.stringify([s.pid,s.optionLabel||""])]||(groups[JSON.stringify([s.pid,s.optionLabel||""])]={name:titleOf(s),qty:0,profit:0,cost:0});g.qty+=unitsSold(s);g.cost+=saleCost(s);g.profit+=(s.price*s.qty-saleCost(s))});v.innerHTML='<h2>Hoy · '+date()+'</h2><div class="grid">'+tile("Ingresos",m(rev))+tile("Costo vendido",m(cost))+tile("Ganancia bruta",m(rev-cost))+tile("Ganancia sobre costo",pct(rev-cost,cost))+tile("Gastos",m(expenses))+tile("Resultado",m(rev-cost-expenses))+tile("Resultado sobre costos y gastos",pct(rev-cost-expenses,cost+expenses))+tile("Unidades",sum(sales,unitsSold))+'</div><section id="inventory"></section><section><h2>Cobros de hoy</h2>'+table(["Medio","Total"],["Efectivo","Tarjeta","Transferencia"].map(p=>[p,m(sum(sales.filter(s=>s.pay===p),s=>s.price*s.qty))]))+'</section><section><h2>Ventas por categoría · Hoy</h2>'+categoryReport(sales)+'</section><section><h2>Ventas por categoría · Histórico</h2>'+categoryReport(db.sales)+'</section><section><h2>Productos más vendidos · Histórico</h2>'+table(["Artículo","Unidades","Ganancia bruta","% sobre costo"],Object.values(groups).sort((a,b)=>b.qty-a.qty).map(g=>[esc(g.name),g.qty,m(g.profit),pct(g.profit,g.cost)]))+'</section>';inventoryPanel();return}
 if(tab==="Productos"){const base=defaultLimit();let p=activeProducts().find(x=>x.id===edit)||{},draftPhoto=p.photo||null;form('<h2>'+(edit?"Editar":"Nuevo")+' producto</h2>'+field("Nombre","name","text",p.name)+('<label>Categoría<select id="cat-select">'+categoryList().map(c=>'<option value="'+esc(c)+'" '+(c===(p.cat||"General")?"selected":"")+'>'+esc(c)+'</option>').join("")+'<option value="">＋ Agregar nueva categoría</option></select></label><label id="cat-new-label" hidden>Nueva categoría<input id="cat" maxlength="100" placeholder="Ej. Abanicos" value="'+esc(p.cat||"General")+'"></label>')+'<div id="options-editor"></div>'+field("Costo unitario ($)" ,"cost","number",(p.cost||0)/100,'min="0" step=".01"')+field("Costo adicional ($)","extra","number",(p.extra||0)/100,'min="0" step=".01"')+field("Precio de venta ($)","price","number",(p.price||0)/100,'min="0" step=".01"')+field("Stock disponible","stock","number",p.stock||0,'min="0" step="1"')+'<div class="drive-tools"><button type="button" id="pick-photo">Elegir / subir foto desde Drive</button><button type="button" id="remove-photo">Quitar foto</button></div><div id="photo-preview" class="drive-preview"></div><small id="photo-status" class="drive-status"></small><label>Ganancia deseada sobre costo (%)<input id="markup" type="number" step="any" min="-100" placeholder="Ej. 300"></label><p id="calc"></p>',async()=>{const owner=user;let row={id:edit||uid(),name:$("form").dataset.template||$("name").value.trim(),cat:$("cat").value.trim(),cost:num("cost"),extra:num("extra"),price:num("price"),stock:Number($("stock").value)};if(!row.name||!row.cat){alert("Ingresá nombre y categoría");return}row.cat=categoryList().find(c=>c.toLocaleLowerCase("es")===row.cat.toLocaleLowerCase("es"))||row.cat;if(draftPhoto){row.photo=draftPhoto;if(p.publicPhotoId===draftPhoto.id)row.publicPhotoId=p.publicPhotoId;if(p.cloudPhotoId===draftPhoto.id)row.cloudPhotoId=p.cloudPhotoId;}let n=structuredClone(db);try{if(!applyOptions(row,n))return}catch(e){alert(e.message);return}if($("form").dataset.template){await save(n);return}n.products=n.products.filter(x=>x.id!==row.id).concat(row);edit=null;if(await save(n)&&owner&&row.photo?.id&&!hasCopy(row))await storeProductPhoto(owner,row)},"Guardar producto");$("cat-select").onchange=()=>{const c=$("cat-select").value;$("cat-new-label").hidden=!!c;$("cat").value=c;$("cat").required=!c;if(!c)$("cat").focus()};function calc(source){const c=num("cost")+num("extra");if(source==="markup"&&c>0&&$("markup").value!==""&&$("markup").validity.valid){const target=Math.round(c*(1+Number($("markup").value)/100));if(Number.isSafeInteger(target)&&target>=0)$("price").value=target/100}const p=num("price"),g=p-c;if(source!=="markup")$("markup").value=c>0?String(Number((g/c*100).toFixed(6))):"";$("calc").textContent="Costo total: "+m(c)+" · Ganancia unitaria: "+m(g)+" · Ganancia sobre costo: "+pct(g,c)+" · Margen sobre venta: "+pct(g,p)}$("form").oninput=e=>calc(e.target.id);calc();
