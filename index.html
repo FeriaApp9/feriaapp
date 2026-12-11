@@ -1,4 +1,21 @@
-<!doctype html><html lang="es"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>FeriaApp</title><style>
+<!doctype html><html lang="es"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><script>
+(function () {
+  if (new URLSearchParams(location.search).get("modo") === "local") return;
+  try {
+    if (localStorage.getItem("feriaapp-v1") !== null) {
+      document.addEventListener("DOMContentLoaded", function () {
+        const link = document.createElement("a");
+        link.href = "./cloud.html";
+        link.textContent = "Abrir FeriaApp actual en la nube";
+        link.style.cssText = "display:block;padding:14px;text-align:center;background:#fff;color:#075e55;font-weight:bold";
+        document.body.prepend(link);
+      });
+      return;
+    }
+  } catch (_) { return; }
+  location.replace("./cloud.html" + location.search + location.hash);
+})();
+</script><title>FeriaApp</title><style>
 *{box-sizing:border-box}body{margin:0;background:#101820;color:#eef4f3;font:16px system-ui}header,main{max-width:950px;margin:auto;padding:16px}header{display:flex;justify-content:space-between;align-items:center}h1{color:#5ee0b5;margin:0}small{color:#a7babd}nav{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:16px}button,input,select{font:inherit;border:1px solid #40565b;border-radius:9px;padding:12px;background:#203139;color:white}button{cursor:pointer}button.primary{background:#5ee0b5;color:#102820;font-weight:bold}input,select{width:100%;margin:5px 0 12px}section,.tile{background:#19272e;border:1px solid #30434a;border-radius:14px;padding:16px;margin-bottom:12px}.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:10px}.tile strong{display:block;font-size:1.5rem;color:#5ee0b5}label{display:block}table{width:100%;border-collapse:collapse}td,th{text-align:left;padding:9px;border-bottom:1px solid #40565b}.scroll{overflow:auto}h2{margin-top:0}p{line-height:1.5}button:disabled{opacity:.5}
 :root{color-scheme:light;--ink:#172e35;--muted:#60767b;--green:#087f72;--line:#e1e9e9}
 body{background:#f1f6f5;color:var(--ink);font-family:system-ui,-apple-system,sans-serif}
