@@ -1,0 +1,483 @@
+const fs = require("node:fs"),
+  http = require("node:http"),
+  assert = require("node:assert/strict");
+const { initializeTestEnvironment } = require("@firebase/rules-unit-testing");
+const { doc, getDoc, setDoc, updateDoc, collection, getDocs } = require("firebase/firestore");
+const dir = require("node:path").resolve(__dirname, "..") + "/";
+const sdk = require("node:path").dirname(require.resolve("firebase/package.json")) + "/";
+const rules = process.env.LEGACY
+  ? require("node:child_process").execFileSync("git", ["show", "7d315e3:firestore.rules"], {
+      cwd: dir,
+      encoding: "utf8",
+    })
+  : fs.readFileSync(dir + "firestore.rules", "utf8");
+const origin = "http://127.0.0.1:8912";
+const types = {
+  js: "text/javascript",
+  svg: "image/svg+xml",
+  html: "text/html",
+  png: "image/png",
+  webmanifest: "application/manifest+json",
+};
+const server = http.createServer((req, res) => {
+  const name = new URL(req.url, origin).pathname.split("/").at(-1) || "index.html";
+  const path = (name.startsWith("firebase-") ? sdk : dir) + name;
+  if (!fs.existsSync(path) || !(name.split(".").at(-1) in types)) {
+    res.writeHead(404);
+    res.end("missing");
+    return;
+  }
+  res.setHeader("Content-Type", types[name.split(".").at(-1)]);
+  if (name.endsWith("png")) return res.end(fs.readFileSync(path));
+  let s = fs
+    .readFileSync(path, "utf8")
+    .replaceAll("https://www.gstatic.com/firebasejs/10.12.5/", origin + "/");
+  if (["cloud.js", "tienda.html", "admin.html"].includes(name)) {
+    s = s.replace(
+      /initializeApp\(\{[^}]+\}\)/g,
+      'initializeApp({apiKey:"demo-test-key",appId:"demo",projectId:"demo-feria",authDomain:"demo-feria.firebaseapp.com"})',
+    );
+    const extra = 'import {connectFirestoreEmulator} from "./firebase-firestore.js";\n';
+    if (name === "cloud.js") {
+      s =
+        extra +
+        'import {connectAuthEmulator} from "./firebase-auth.js";\n' +
+        s.replace(
+          "const $=id=>",
+          'connectAuthEmulator(auth,"http://127.0.0.1:9099");connectFirestoreEmulator(store,"127.0.0.1",8790);window.getAppState=()=>({uid:user?.uid,db,revision,split,trusted,pending,offline,busy,loading});\nconst $=id=>',
+        );
+    }
+    if (name === "tienda.html")
+      s = s.replace(
+        "const money=",
+        extra + 'connectFirestoreEmulator(store,"127.0.0.1",8790);const money=',
+      );
+  }
+  if (s.includes("feriapp-35fc3")) {
+    res.writeHead(500);
+    return res.end("Se requiere el emulador");
+  }
+  res.end(s);
+});
+const email = "demo" + Date.now() + "@example.org",
+  pass = "offline-test";
+let browser,
+  env,
+  errors = [],
+  current;
+const btn = (page, name) => page.getByRole("button", { name, exact: true });
+const loaded = (p) =>
+  p.waitForFunction(
+    () =>
+      window.getAppState?.().uid &&
+      !getAppState().loading &&
+      !getAppState().busy &&
+      document.querySelector("#refresh"),
+  );
+const state = (p) => p.evaluate(() => getAppState());
+const ready = (p) => p.evaluate(() => navigator.serviceWorker.ready.then(() => true));
+const tab = async (p, name) => {
+  current = p;
+  await btn(p, name).click();
+};
+async function page() {
+  let ctx = await browser.newContext({ viewport: { width: 390, height: 844 } });
+  let p = await ctx.newPage();
+  p.setDefaultTimeout(8000);
+  current = p;
+  p.on("pageerror", (e) => {
+    console.error("page error", e.message);
+    errors.push(e);
+  });
+  p.on("console", (m) => {
+    if (m.type() === "error" && !m.text().includes("Failed to load resource"))
+      console.log("browser", m.text().slice(0, 260));
+  });
+  await p.route("https://**/*", (r) => r.abort());
+  return p;
+}
+async function open(p, register = false) {
+  await p.goto(origin + "/cloud.html");
+  await p.fill("#email", email);
+  await p.fill("#password", pass);
+  if (register) {
+    await p.click("#register");
+    await p.locator("dialog").waitFor();
+    console.log(await p.locator("dialog p").textContent());
+    await p.locator("dialog button").first().click();
+  } else await p.locator("#login button.primary").click();
+  await loaded(p);
+  await ready(p);
+}
+async function trust(p) {
+  await tab(p, "Configuración");
+  await p.locator("#offline-toggle").click();
+  await btn(p, "Aceptar").click();
+  await btn(p, "Aceptar").click();
+  assert((await state(p)).trusted);
+}
+async function sell(p, id, option) {
+  await tab(p, "Vender");
+  await p.selectOption("#product", id);
+  if (option) await p.locator("#sale-options button").filter({ hasText: option }).first().click();
+  await p.click("#form > button.primary");
+  await loaded(p);
+  if (await p.locator("#stock-notice").count()) await btn(p, "Entendido").click();
+}
+async function setup() {
+  server.listen(8912, "127.0.0.1");
+  env = await initializeTestEnvironment({
+    projectId: "demo-feria",
+    firestore: { host: "127.0.0.1", port: 8790, rules },
+  });
+  browser = await require("playwright-core").chromium.launch({
+    executablePath: process.env.CHROMIUM_PATH || undefined,
+  });
+}
+async function run() {
+  await setup();
+  const a = await page();
+  await open(a, true);
+  const uid = (await state(a)).uid;
+  const root = "businesses/" + uid;
+  const db = env.authenticatedContext(uid, { email, email_verified: true }).firestore();
+  const ref = doc(db, root);
+  assert.equal((await state(a)).split, !process.env.LEGACY);
+  await a.fill("#welcome-name", "Tienda de prueba");
+  await a.click("#form button.primary");
+  await loaded(a);
+  await tab(a, "Productos");
+  await a.fill("#name", "Pines");
+  await a.fill("#price", "1000");
+  await a.fill("#stock", "7");
+  await a.click("#form button.primary");
+  await loaded(a);
+  const p = (await state(a)).db.products[0];
+  assert.equal(p.stock, 7);
+  await tab(a, "Stock");
+  await a.fill(".stock-entry input", "6");
+  await a.click("#bulk-save");
+  await loaded(a);
+  assert.equal((await state(a)).db.products[0].stock, 6);
+  await tab(a, "Mi tienda online");
+  await a.fill("#shop-phone", "5491100000000");
+  await a.check("#shop-published");
+  await a.check("#shop-stock");
+  await a.click("#form button.primary");
+  await btn(a, "Aceptar").click();
+  await sell(a, p.id);
+  assert.equal((await state(a)).db.products[0].stock, 5);
+  await tab(a, "Gastos");
+  await a.locator("#expense-type").selectOption({ index: 1 });
+  await a.fill("#amount", "100");
+  await a.click("#form button.primary");
+  await loaded(a);
+  if (process.env.LEGACY) {
+    const legacy = (await getDoc(ref)).data();
+    assert.equal(legacy.schemaVersion, undefined);
+    assert.equal(legacy.state.expenses.length, 1);
+    assert.equal(legacy.state.sales.length, 1);
+  } else assert.equal((await getDocs(collection(ref, "expenses"))).size, 1);
+  const publicPage = await page();
+  await publicPage.goto(origin + "/tienda.html?local=" + uid);
+  await tab(publicPage, "Agregar al pedido");
+  await publicPage.reload();
+  await publicPage.locator(".cartrow").waitFor();
+  assert((await publicPage.locator(".cartrow").textContent()).includes("Pines"));
+  console.log("PASS registration, shop, persistent cart, inventory, expenses, sale");
+  await tab(a, "Productos");
+  await a.click("[data-trash]");
+  await tab(a, "Cancelar");
+  assert(!(await state(a)).db.products[0].trashed);
+  await a.click("[data-trash]");
+  await tab(a, "Aceptar");
+  await a.locator("#trash").waitFor();
+  await loaded(a);
+  assert((await state(a)).db.products[0].trashed);
+  await a.locator("#trash summary").click();
+  await a.click("[data-restore]");
+  await tab(a, "Aceptar");
+  await a.locator("[data-trash]").waitFor();
+  await loaded(a);
+  assert(!(await state(a)).db.products[0].trashed);
+  if (process.env.LEGACY) {
+    await a.reload();
+    await loaded(a);
+    assert.equal((await state(a)).db.products[0].stock, 5);
+    assert(!(await state(a)).split);
+    console.log(
+      "PASS previous rules, full registration, sale, shop, cart, expense, trash restore, reload",
+    );
+    return;
+  }
+  const product = {
+    id: "simple",
+    name: "Único",
+    stock: 1,
+    cost: 0,
+    price: 10000,
+    extra: 0,
+    cat: "General",
+  };
+  const variant = {
+    ...product,
+    id: "var",
+    name: "Pañuelo",
+    mode: "variants",
+    axis: "Tamaño",
+    stock: 6,
+    options: [
+      { id: "ch", label: "Chico", stock: 1, size: 1, price: 1000, cost: 10, extra: 0 },
+      { id: "gr", label: "Grande", size: 1, stock: 5, price: 2000, cost: 15, extra: 0 },
+    ],
+  };
+  const packs = {
+    ...product,
+    id: "packs",
+    name: "Calcos",
+    stock: 10,
+    mode: "packs",
+    axis: "Cantidad",
+    options: [{ id: "x5", label: "5 un", size: 5, price: 1500 }],
+  };
+  const old = {
+    revision: 22,
+    state: {
+      name: "Anterior",
+      event: "Feria",
+      products: [product, variant, packs],
+      expenses: [{ id: "e1", date: "2026-01-01", amount: 100, category: "Otros", name: "Prueba" }],
+      sales: Array.from({ length: 306 }, (_, i) => ({
+        id: "old" + i,
+        pid: "simple",
+        qty: 1,
+        price: 12000,
+        cost: 2000,
+        date: "2026-01-01",
+        event: "Feria",
+        name: "Único",
+        pay: "Efectivo",
+      })),
+    },
+  };
+  await env.withSecurityRulesDisabled(async (c) => {
+    const admin = c.firestore();
+    await setDoc(doc(admin, root), old);
+    for (const group of ["products", "sales", "expenses"]) {
+      const rows = await getDocs(collection(admin, root + "/" + group));
+      const { deleteDoc } = require("firebase/firestore");
+      for (const row of rows.docs) await deleteDoc(row.ref);
+    }
+    await setDoc(doc(admin, "shops", uid), {
+      published: true,
+      phone: "5491100000000",
+      name: old.state.name,
+      description: "tienda",
+      delivery: "",
+      showStock: true,
+      color: "#008877",
+      selected: ["simple", "var", "packs"],
+      products: [product, variant, packs].map(({ id, name, stock, price }) => ({
+        id,
+        name,
+        stock,
+        price,
+      })),
+    });
+  });
+  current = a;
+  await a.reload();
+  await loaded(a);
+  assert((await state(a)).split, "migration");
+  assert.deepEqual((await state(a)).db, old.state);
+  assert.deepEqual((await getDoc(doc(ref, "migration", "v1"))).data(), old);
+  await a.reload();
+  await loaded(a);
+  assert.deepEqual((await state(a)).db, old.state);
+  console.log("PASS migration, >300 records, original backup, reload");
+  const b = await page();
+  await open(b);
+  for (const t of [a, b]) await trust(t);
+  await sell(a, "packs", "5 un");
+  assert.equal((await state(a)).db.products[2].stock, 5);
+  for (const t of [a, b]) {
+    await t.context().setOffline(true);
+    await t.waitForFunction(() => !navigator.onLine);
+    await sell(t, "var", "Chico");
+    await sell(t, "simple");
+    assert.equal((await state(t)).pending, 2);
+    await t.goto(origin + "/?from=qr");
+    await loaded(t);
+    assert.equal((await state(t)).pending, 2);
+    assert.equal((await state(t)).db.products[0].stock, 0);
+    console.log("PASS offline variant, simple, reload");
+  }
+  await Promise.all([a, b].map((t) => t.context().setOffline(false)));
+  for (const t of [a, b]) {
+    current = t;
+    await t.waitForFunction(() => getAppState().pending === 0 && !getAppState().loading, null, {
+      timeout: 22000,
+    });
+    await tab(t, "Actualizar");
+    await loaded(t);
+  }
+  await tab(a, "Actualizar");
+  await loaded(a);
+  const final = await state(a);
+  assert.equal(final.db.sales.length, 311);
+  assert.deepEqual(
+    final.db.products.map((p) => p.stock),
+    [-1, 4, 5],
+  );
+  assert.deepEqual(
+    final.db.products[1].options.map((o) => o.stock),
+    [-1, 5],
+  );
+  await tab(a, "Inicio");
+  assert((await a.locator(".shortages").textContent()).includes("Falta 1 unidad"));
+  const publicData = (await getDoc(doc(db, "shops", uid))).data();
+  assert.deepEqual(
+    publicData.products.map((p) => p.stock),
+    [0, 5, 5],
+  );
+  assert(!JSON.stringify(publicData).includes('"cost"'));
+  await tab(b, "Actualizar");
+  await loaded(b);
+  assert.equal((await state(b)).db.sales.length, 311);
+  console.log(
+    "PASS simultaneous sync, both sales per device, no duplicates, shortages, packs, public inventory",
+  );
+  const repeated = await a.evaluate(async () => {
+    const { doc, getFirestore } = await import("./firebase-firestore.js"),
+      { commitTicket } = await import("./datos.js"),
+      { updateCatalog } = await import("./tienda.js");
+    const { uid, db } = getAppState(),
+      ref = doc(getFirestore(), "businesses", uid);
+    const sale = db.sales.at(-1);
+    return await commitTicket(ref, [sale], true, updateCatalog);
+  });
+  assert(repeated.duplicate);
+  assert.equal((await getDoc(ref)).data().saleCount, 311);
+  assert.equal((await getDoc(doc(ref, "products", "simple"))).data().stock, -1);
+  console.log("PASS retry of already-accepted sale");
+  await a.evaluate(async () => {
+    const { doc, getFirestore } = await import("./firebase-firestore.js"),
+      { commitTicket, checkSize } = await import("./datos.js"),
+      { updateCatalog, publicShop } = await import("./tienda.js");
+    const { uid, db } = getAppState(),
+      ref = doc(getFirestore(), "businesses", uid);
+    const base = {
+      qty: 1,
+      price: 2000,
+      cost: 1,
+      pay: "Efectivo",
+      date: "2026-01-01",
+      event: "Test",
+      ticket: crypto.randomUUID(),
+    };
+    const line = {
+      ...base,
+      id: crypto.randomUUID(),
+      pid: "simple",
+      name: "Único",
+      modeAtSale: "simple",
+    };
+    let noStock = false;
+    try {
+      await commitTicket(ref, [line], false, updateCatalog);
+    } catch (e) {
+      noStock = e.message === "stock";
+    }
+    if (!noStock) throw Error("online oversale");
+    const variant = {
+      ...line,
+      id: crypto.randomUUID(),
+      name: "Pañuelo",
+      pid: "var",
+      optionId: "gr",
+      modeAtSale: "variants",
+      packSize: 1,
+    };
+    const pack = {
+      ...line,
+      id: crypto.randomUUID(),
+      name: "Calcos",
+      pid: "packs",
+      optionId: "x5",
+      modeAtSale: "packs",
+      packSize: 5,
+    };
+    await commitTicket(
+      ref,
+      [variant, { ...variant, id: crypto.randomUUID() }, pack],
+      false,
+      updateCatalog,
+    );
+    const photo = publicShop(
+      { selected: ["simple"], showStock: true },
+      { name: "Test", products: [{ ...db.products[0], photo: { id: "abc" }, publicPhotoId: "abc" }] },
+      true,
+    ).products[0];
+    if (photo.photoVersion !== "abc" || "cost" in photo) throw Error("photo");
+    if (!checkSize("é".repeat(350 * 1024)) || checkSize("a".repeat(680 * 1024)))
+      throw Error("size warning");
+    try {
+      checkSize("a".repeat(970 * 1024));
+      throw Error("no size block");
+    } catch (e) {
+      if (e.message !== "size") throw e;
+    }
+  });
+  await b.waitForFunction(() =>
+    document.querySelector("#sync-status").textContent.includes("otro dispositivo"),
+  );
+  await tab(b, "Actualizar");
+  await loaded(b);
+  const result = (await state(b)).db;
+  assert.equal(result.sales.length, 314);
+  assert.equal(result.products[1].options[1].stock, 3);
+  assert.equal(result.products[2].stock, 0);
+  console.log(
+    "PASS online oversale denied, combined cart with repeated variant, incremental history, remote notice, photo version, UTF-8 size limits",
+  );
+  await env.withSecurityRulesDisabled(async (c) =>
+    updateDoc(doc(c.firestore(), "subscriptions", uid), { blocked: true }),
+  );
+  await a.locator("#locked-backup").waitFor();
+  await a.context().setOffline(true);
+  await a.reload();
+  await loaded(a);
+  await a.locator("#locked-backup").waitFor();
+  assert(!(await a.locator("#product").count()));
+  console.log("PASS subscription blocked, then offline");
+  assert(!errors.length);
+}
+run()
+  .catch(async (e) => {
+    console.error(e);
+    if (current) {
+      console.error(
+        (
+          await current
+            .locator("body")
+            .innerText()
+            .catch(() => "")
+        ).slice(0, 850),
+      );
+      console.error(
+        await current
+          .evaluate(() => {
+            const s = window.getAppState?.();
+            if (s) delete s.db;
+            return s;
+          })
+          .catch(() => {}),
+      );
+    }
+    process.exitCode = 1;
+  })
+  .finally(async () => {
+    await browser?.close();
+    await env?.cleanup();
+    server.close();
+  });

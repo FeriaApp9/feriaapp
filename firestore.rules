@@ -40,29 +40,108 @@ service cloud.firestore {
         && request.resource.data.lastSeenAt == request.time);
       allow delete: if false;
     }
+    function business(uid) {
+      return get(/databases/$(database)/documents/businesses/$(uid)).data;
+    }
+    function afterBusiness(uid) {
+      return getAfter(/databases/$(database)/documents/businesses/$(uid)).data;
+    }
     match /businesses/{uid} {
       function valid() {
-        return request.resource.data.keys().hasOnly(['state','revision'])
-          && request.resource.data.state is map
-          && request.resource.data.state.keys().hasOnly(['name','event','products','sales','expenses'])
-          && request.resource.data.state.name is string
-          && request.resource.data.state.event is string
-          && request.resource.data.state.products is list
-          && request.resource.data.state.sales is list
-          && request.resource.data.state.expenses is list
-          && request.resource.data.revision is int;
+        let data = request.resource.data;
+        return data.state is map && data.state.name is string && data.state.event is string
+          && data.revision is int && data.state.products is list
+          && (data.state.products.size() <= 1000
+            || (resource != null && data.state.products.size() <= resource.data.state.products.size()))
+          && (legacy(data) || split(data));
+      }
+      function legacy(data) {
+        return data.keys().hasOnly(['state','revision'])
+          && data.state.keys().hasOnly(['name','event','products','sales','expenses'])
+          && data.state.sales is list && data.state.expenses is list;
+      }
+      function split(data) {
+        return data.keys().hasOnly(['schemaVersion','state','revision','saleCount','expenseCount'])
+          && data.state.keys().hasOnly(['name','event','products'])
+          && data.schemaVersion == 2
+          && data.saleCount is int && data.saleCount >= 0
+          && data.expenseCount is int && data.expenseCount >= 0;
+      }
+      function validTransition() {
+        let old = resource.data;
+        let next = request.resource.data;
+        return old.get('schemaVersion', 1) == 2
+          ? next.schemaVersion == 2 && next.saleCount >= old.saleCount
+            && next.expenseCount >= old.expenseCount
+          : (legacy(next) || (next.saleCount == old.state.sales.size()
+            && next.expenseCount == old.state.expenses.size()
+            && next.state.products.size() == old.state.products.size()
+            && getAfter(/databases/$(database)/documents/businesses/$(uid)/migration/v1).data == old));
       }
       allow get: if own(uid);
       allow create: if own(uid) && active(uid) && valid() && request.resource.data.revision == 1;
-      allow update: if own(uid) && active(uid) && valid() && request.resource.data.revision == resource.data.revision + 1;
+      allow update: if own(uid) && active(uid) && valid()
+        && request.resource.data.revision == resource.data.revision + 1 && validTransition();
       allow list, delete: if false;
+
+      match /migration/{key} {
+        allow get: if own(uid) && key in ['access','v1'];
+        allow create: if key == 'v1' && own(uid) && active(uid)
+          && business(uid).get('schemaVersion', 1) == 1
+          && afterBusiness(uid).schemaVersion == 2
+          && request.resource.data == business(uid);
+      }
+      function staging() {
+        return business(uid).get('schemaVersion', 1) == 1;
+      }
+      function advancing() {
+        return afterBusiness(uid).schemaVersion == 2
+          && afterBusiness(uid).revision == business(uid).revision + 1;
+      }
+      match /products/{pid} {
+        allow read: if own(uid);
+        allow create, update: if own(uid) && active(uid)
+          && request.resource.data.keys().hasOnly(['item','stock','variants','position'])
+          && request.resource.data.item.id == pid
+          && request.resource.data.stock is int && request.resource.data.variants is map
+          && (staging()
+            ? (request.resource.data.position is int && request.resource.data.position >= 0
+              && business(uid).state.products[request.resource.data.position].id == pid)
+            : (advancing() && {'id': pid} in afterBusiness(uid).state.products));
+      }
+      match /{group}/{entry} {
+        function journal() {
+          return group in ['sales','expenses'];
+        }
+        function validEntry() {
+          let data = request.resource.data;
+          return data.keys().hasOnly(['item','position']) && data.item is map
+            && data.position is int && data.position >= 0;
+        }
+        function copyOfOriginal() {
+          let data = request.resource.data;
+          return staging() && entry == 'v1-' + string(data.position)
+            && data.item == business(uid).state[group][data.position];
+        }
+        function appendEntry() {
+          let count = group == 'sales' ? 'saleCount' : 'expenseCount';
+          let data = request.resource.data;
+          return advancing() && data.item.id == entry && data.position >= business(uid)[count]
+            && data.position < afterBusiness(uid)[count];
+        }
+        allow read: if journal() && own(uid);
+        allow create: if journal() && own(uid) && active(uid) && validEntry()
+          && (staging() ? copyOfOriginal() : appendEntry());
+        allow update: if journal() && own(uid) && active(uid) && validEntry() && copyOfOriginal();
+      }
     }
     // Public catalog is deliberately separate from private business records.
     match /shops/{uid} {
       allow get: if own(uid) || (resource.data.published == true && active(uid));
       allow list: if false;
       allow create, update: if own(uid) && active(uid)
-        && request.resource.data.keys().hasOnly(['published','name','description','phone','color','showStock','products','selected','delivery'])
+        && request.resource.data.keys().hasOnly(['published','name','description','phone','color','showStock','products','selected','delivery','schemaVersion'])
+        && request.resource.data.get('schemaVersion', 1) == afterBusiness(uid).get('schemaVersion', 1)
         && request.resource.data.published is bool
         && request.resource.data.name is string && request.resource.data.name.size() <= 120
         && request.resource.data.description is string && request.resource.data.description.size() <= 500

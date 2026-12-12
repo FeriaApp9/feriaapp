@@ -1,0 +1,297 @@
+import {
+  collection, doc, getDocFromServer, getDocsFromServer, increment, query, runTransaction, where
+} from "https://www.gstatic.com/firebasejs/10.12.5/firebase-firestore.js";
+import {estimatedBytes} from "./estado.js";
+
+export const productLimit = 1000;
+
+export function checkSize(data) {
+  const bytes = estimatedBytes(data);
+  if (bytes >= 970 * 1024) throw Error("size");
+  return bytes >= 700 * 1024;
+}
+
+// Keep only product IDs in the parent for the existing private R2 photo checks.
+function header(state, revision) {
+  return {
+    schemaVersion: 2, revision,
+    state: {name: state.name, event: state.event, products: state.products.map(p => ({id: p.id}))},
+    saleCount: state.sales.length, expenseCount: state.expenses.length
+  };
+}
+
+// Firestore cannot increment a field inside an array. Preserve option order and
+// metadata, storing the individual counters in a map keyed by stable option ID.
+function productDocument(product) {
+  const {stock, ...item} = product;
+  const variants = {};
+  if (product.mode === "variants") {
+    item.options = product.options.map(({stock: count, ...option}) => {
+      variants[option.id] = count;
+      return option;
+    });
+  }
+  return {item, stock, variants};
+}
+
+function readProduct({item, stock, variants}) {
+  const product = {...item, stock};
+  if (item.mode === "variants") {
+    product.options = item.options.map(o => ({...o, stock: variants[o.id]}));
+  }
+  return product;
+}
+
+function checkRevision(snapshot, expected, split) {
+  const data = snapshot.data();
+  if ((data?.revision ?? 0) !== expected || (data && (data.schemaVersion === 2) !== split)) {
+    throw Error("conflict");
+  }
+}
+
+// Old rules deny this read. Only switch formats after new rules are installed.
+async function canMigrate(ref) {
+  try {
+    await getDocFromServer(doc(ref, "migration", "access"));
+    return true;
+  } catch (e) {
+    if (e.code === "permission-denied") return false;
+    throw e;
+  }
+}
+
+async function migrate(ref, original) {
+  const {state, revision} = original;
+  const products = new Set(state.products.map(p => p.id));
+  if (products.size !== state.products.length ||
+      [...products].some(id => typeof id !== "string" || !/^[A-Za-z0-9_-]{1,128}$/.test(id))) {
+    throw Error("legacy-id");
+  }
+  const rows = state.products.map((p, position) => ({
+    ref: doc(ref, "products", p.id), data: {...productDocument(p), position}
+  }));
+  for (const group of ["sales", "expenses"]) {
+    state[group].forEach((item, position) => {
+      rows.push({ref: doc(ref, group, "v1-" + position), data: {item, position}});
+    });
+  }
+  // All batches are deterministic. Until the final commit every client reads
+  // the old document. An interrupted migration can safely restart at batch 0.
+  const next = header(state, revision + 1);
+  for (let start = 0; start <= rows.length; start += 300) {
+    const part = rows.slice(start, start + 300);
+    const final = start + part.length === rows.length;
+    await runTransaction(ref.firestore, async tx => {
+      const current = await tx.get(ref);
+      checkRevision(current, revision, false);
+      for (const row of part) tx.set(row.ref, row.data);
+      if (final) {
+        tx.set(doc(ref, "migration", "v1"), original);
+        tx.set(ref, next);
+      }
+    });
+    if (final) break;
+  }
+  return {state, revision: next.revision, split: true};
+}
+
+function history(snapshot, count, saved) {
+  const rows = snapshot.docs.map(s => s.data()).filter(row => row.position < count);
+  rows.sort((a, b) => a.position - b.position);
+  if (saved.length + rows.length !== count || rows.some((row, i) => row.position !== saved.length + i)) {
+    throw Error("incomplete");
+  }
+  return saved.concat(rows.map(row => row.item));
+}
+
+async function readCollections(ref, data, copy) {
+  // Journals become append-only after migration. Only reuse server-confirmed
+  // rows on a trusted device. Its offline tickets are stored separately.
+  const saved = copy?.revision <= data.revision ? copy.state : null;
+  async function journal(group, count) {
+    const prior = saved?.[group];
+    const rows = Array.isArray(prior) && prior.length <= count ? prior : [];
+    if (rows.length === count) return rows;
+    const source = collection(ref, group);
+    const tail = rows.length ? query(source, where("position", ">=", rows.length)) : source;
+    return history(await getDocsFromServer(tail), count, rows);
+  }
+  const [products, sales, expenses] = await Promise.all([
+    getDocsFromServer(collection(ref, "products")),
+    journal("sales", data.saleCount), journal("expenses", data.expenseCount)
+  ]);
+  // A writer may have committed while the three independent queries ran.
+  checkRevision(await getDocFromServer(ref), data.revision, true);
+  const byId = new Map(products.docs.map(snapshot => [snapshot.id, snapshot.data()]));
+  const state = {...data.state,
+    products: data.state.products.map(({id}) => {
+      const product = byId.get(id);
+      if (product?.item.id !== id) throw Error("incomplete");
+      return readProduct(product);
+    }),
+    sales, expenses
+  };
+  return {state, revision: data.revision, split: true};
+}
+
+export async function openBusiness(ref, snapshot, active, initial, copy) {
+  for (let attempt = 0; ; attempt++) {
+    const data = snapshot.data();
+    if (data?.schemaVersion === 2) {
+      try {
+        return await readCollections(ref, data, copy);
+      } catch (error) {
+        if (error.message !== "conflict" || attempt >= 3) throw error;
+      }
+    } else {
+      const legacy = {state: data?.state ?? initial(), revision: data?.revision ?? 0, split: false};
+      if (!active || !await canMigrate(ref)) return legacy;
+      if (!data) return {...legacy, split: true};
+      try {
+        return await migrate(ref, data);
+      } catch (error) {
+        if (error.message !== "conflict" || attempt >= 3) {
+          // Read the authoritative root again even after an ambiguous timeout.
+          const latest = await getDocFromServer(ref);
+          if (latest.data()?.schemaVersion === 2) return readCollections(ref, latest.data());
+          if (latest.data()?.revision !== data.revision) throw error;
+          return {...legacy, migrationPending: true};
+        }
+      }
+    }
+    snapshot = await getDocFromServer(ref);
+  }
+}
+
+export async function saveBusiness(ref, before, next, revision, split, unpublishId, syncShop, catalog) {
+  if (next.products.length > Math.max(productLimit, before.products.length)) throw Error("limit");
+  const data = split ? header(next, revision + 1) : {state: next, revision: revision + 1};
+  let large = checkSize(data);
+  const changes = [];
+  if (split) {
+    const prior = new Map(before.products.map(p => [p.id, p]));
+    for (const p of next.products) {
+      if (JSON.stringify(p) === JSON.stringify(prior.get(p.id))) continue;
+      const value = productDocument(p);
+      large = checkSize(value) || large;
+      changes.push([doc(ref, "products", p.id), value]);
+    }
+    for (let position = before.expenses.length; position < next.expenses.length; position++) {
+      const item = next.expenses[position];
+      changes.push([doc(ref, "expenses", item.id), {item, position}]);
+    }
+    if (before.sales.length !== next.sales.length) throw Error("conflict");
+    if (changes.length > 498) throw Error("batch");
+  }
+  return runTransaction(ref.firestore, async tx => {
+    checkRevision(await tx.get(ref), revision, split);
+    let shop;
+    if (syncShop) {
+      const shopRef = doc(ref.firestore, "shops", ref.id);
+      const settings = (await tx.get(shopRef)).data();
+      shop = null;
+      if (settings) {
+        if (unpublishId !== null) settings.selected = settings.selected.filter(id => id !== unpublishId);
+        shop = catalog(settings, next);
+        large = checkSize(shop) || large;
+        tx.set(shopRef, shop);
+      }
+    }
+    for (const [target, value] of changes) tx.set(target, value);
+    tx.set(ref, data);
+    return {shop, large};
+  });
+}
+
+export async function publishShop(ref, revision, settings) {
+  checkSize(settings);
+  await runTransaction(ref.firestore, async tx => {
+    const business = await tx.get(ref);
+    if (!business.exists() || business.data().revision !== revision) throw Error("conflict");
+    tx.set(doc(ref.firestore, "shops", ref.id), settings);
+  });
+}
+
+// Each line keeps its original price and packaging. A ticket is committed as
+// one transaction, so the first line also serves as the receipt on retries.
+export function applyTicket(products, lines, offline) {
+  const changes = new Map();
+  for (const line of lines) {
+    const p = products.get(line.pid);
+    const units = line.qty * (line.packSize || 1);
+    if (!Number.isSafeInteger(units) || units < 1) throw Error("quantity");
+    const variant = p?.mode === "variants" && p.options.find(o => o.id === line.optionId);
+    const expectedMode = line.modeAtSale || (line.optionId ? "variants" : "simple");
+    if (!p || (p.mode || "simple") !== expectedMode || (p.mode === "variants" && !variant)) {
+      if (!offline) throw Error("conflict");
+      line.stockReview = true;
+      continue;
+    }
+    if (!offline && (p.trashed || (variant || p).stock < units)) throw Error("stock");
+    const change = changes.get(p.id) || {stock: 0, variants: new Map()};
+    change.stock -= units;
+    p.stock -= units;
+    if (variant) {
+      variant.stock -= units;
+      change.variants.set(variant.id, (change.variants.get(variant.id) || 0) - units);
+    }
+    changes.set(p.id, change);
+  }
+  return changes;
+}
+
+export async function commitTicket(ref, lines, offline, updateCatalog) {
+  const ids = [...new Set(lines.map(line => line.pid))];
+  if (ids.length + lines.length > 498) throw Error("batch");
+  const receipts = lines.map(line => doc(ref, "sales", line.id));
+  const targets = ids.map(id => doc(ref, "products", id));
+  const shopRef = doc(ref.firestore, "shops", ref.id);
+  let seen;
+  const commit = () => runTransaction(ref.firestore, async tx => {
+    const [header, first, shop, ...snapshots] = await Promise.all(
+      [ref, receipts[0], shopRef, ...targets].map(target => tx.get(target))
+    );
+    const data = header.data();
+    seen = data?.revision;
+    if (data?.schemaVersion !== 2) throw Error("conflict");
+    if (first.exists()) {
+      if (first.data().item.ticket !== lines[0].ticket) throw Error("conflict");
+      return {duplicate: true};
+    }
+    const products = new Map();
+    for (const snapshot of snapshots) {
+      if (snapshot.exists() && data.state.products.some(p => p.id === snapshot.id)) {
+        products.set(snapshot.id, readProduct(snapshot.data()));
+      }
+    }
+    const sales = structuredClone(lines);
+    const changes = applyTicket(products, sales, offline);
+    for (const [id, change] of changes) {
+      const counters = {stock: increment(change.stock)};
+      if (change.variants.size) {
+        counters.variants = Object.fromEntries([...change.variants].map(([key, delta]) => [key, increment(delta)]));
+      }
+      tx.set(doc(ref, "products", id), counters, {merge: true});
+    }
+    sales.forEach((item, i) => {
+      tx.set(receipts[i], {item, position: data.saleCount + i});
+    });
+    if (shop.exists() && shop.data().products.some(p => changes.has(p.id))) {
+      const catalog = updateCatalog(shop.data(), products);
+      checkSize(catalog);
+      tx.set(shopRef, catalog);
+    }
+    tx.update(ref, {revision: increment(1), saleCount: increment(sales.length)});
+    return {revision: data.revision + 1};
+  });
+  // Rules can see a newer journal position before the SDK detects a
+  // transaction conflict. Retry only when the server confirms a new revision.
+  for (let attempt = 0; ; attempt++) {
+    try { return await commit(); }
+    catch (error) {
+      if (attempt >= 3 || error.code !== "permission-denied" || !seen) throw error;
+      const latest = await getDocFromServer(ref);
+      if (!(latest.data()?.revision > seen)) throw error;
+    }
+  }
+}
