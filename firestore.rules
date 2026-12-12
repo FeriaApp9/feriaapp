@@ -48,6 +48,8 @@ service cloud.firestore {
           && request.resource.data.state.name is string
           && request.resource.data.state.event is string
           && request.resource.data.state.products is list
+          && (request.resource.data.state.products.size() <= 1000
+            || (resource != null && request.resource.data.state.products.size() <= resource.data.state.products.size()))
           && request.resource.data.state.sales is list
           && request.resource.data.state.expenses is list
           && request.resource.data.revision is int;

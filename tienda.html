@@ -1,4 +1,6 @@
 <!doctype html><html lang="es"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><link rel="icon" type="image/svg+xml" href="./feriaapp-icon.svg"><title>Tienda | FeriaApp</title><style>*{box-sizing:border-box}body{margin:0;font:16px system-ui;background:#f2f6f5;color:#183735}header{background:var(--accent,#087f72);color:white;padding:28px 20px;text-align:center}header h1,header p{margin:8px 0;white-space:pre-wrap;overflow-wrap:anywhere}main,footer{max-width:950px;margin:auto;padding:16px}input,select,button{font:inherit;padding:12px;border:1px solid #b6c8c4;border-radius:9px}input,select{width:100%;margin-bottom:10px;background:white}button{cursor:pointer;background:white;color:#183735}button:disabled{opacity:.5;cursor:default}.primary{background:#087f72;color:white;border:0}.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:12px}article,section{background:white;border:1px solid #d6e0dd;border-radius:14px;padding:16px;margin-bottom:12px;overflow-wrap:anywhere}article{display:flex;flex-direction:column;gap:8px}article strong{font-size:18px}article button{margin-top:auto}small{color:#546e68}.price{font-weight:bold;font-size:21px}.cartrow{display:flex;align-items:center;gap:8px;flex-wrap:wrap;border-bottom:1px solid #ddd;padding:8px 0}.cartrow span{flex:1}footer{text-align:center}a{color:#087f72}#checkout{width:100%}article img{width:100%;aspect-ratio:1;object-fit:contain;background:#f3f6f5;border-radius:9px}.grid{grid-template-columns:repeat(auto-fill,minmax(min(100%,190px),1fr))}</style><header><h1 id="name">Tienda online</h1><p id="description"></p></header><main><p id="status" role="status">Cargando catálogo…</p><div id="catalog" hidden><input id="search" placeholder="Buscar productos" aria-label="Buscar productos"><select id="category" aria-label="Categoría"></select><div class="grid" id="products"></div><section><h2>Tu pedido</h2><div id="cart"></div><p id="total"></p><p id="delivery"></p><button id="checkout" class="primary">Enviar pedido por WhatsApp</button><small>El comercio confirma disponibilidad, precio y entrega. No se realiza ningún pago aquí.</small></section></div></main><footer><div style="display:flex;justify-content:center;margin-bottom:8px"><img src="./feriaapp-logo.svg" alt="FeriaApp" width="150" height="33"></div>Tienda creada con FeriaApp · <a href="privacidad.html">Privacidad</a></footer><script type="module">
+import {aviso, confirmar, solicitar} from "./dialogos.js";
+
 import {initializeApp} from "https://www.gstatic.com/firebasejs/10.12.5/firebase-app.js";
 import {getFirestore,doc,getDocFromServer} from "https://www.gstatic.com/firebasejs/10.12.5/firebase-firestore.js";
 const app=initializeApp({apiKey:"AIzaSyByODhVj4S3qApKK1CwubCBcWHY3zoD4w4",authDomain:"feriapp-35fc3.firebaseapp.com",projectId:"feriapp-35fc3",appId:"1:347087703924:web:1bc1e5c40433334b77a621"}),store=getFirestore(app),$=id=>document.getElementById(id),id=new URLSearchParams(location.search).get("local"),cart=new Map();let shop=null;
@@ -33,8 +35,8 @@ function draw(){
   const first=items[0],a=el("article","")
   if(first.hasPhoto===true){
    const img=document.createElement("img")
-   img.alt=first.baseName||first.name;img.loading="lazy";img.decoding="async"
-   img.src="https://feriaapp-imagenes.feriaapp9.workers.dev/foto/"+encodeURIComponent(id)+"/"+encodeURIComponent(key)
+   img.width=320;img.height=320;img.alt=first.baseName||first.name;img.loading="lazy";img.decoding="async"
+   img.src="https://feriaapp-imagenes.feriaapp9.workers.dev/foto/"+encodeURIComponent(id)+"/"+encodeURIComponent(key)+(first.photoVersion?"?v="+encodeURIComponent(first.photoVersion):"")
    img.onerror=()=>img.remove();a.append(img)
   }
   a.append(el("small",first.cat),el("strong",first.baseName||first.name))
@@ -55,17 +57,23 @@ function draw(){
   select.onchange=update;update()
   b.onclick=()=>{
    const p=current(),n=(cart.get(p.id)||0)+1
-   if(n>limit(shop,p))return alert("No hay más stock disponible para esta selección.")
+   if(n>limit(shop,p))return aviso("No hay más stock disponible para esta selección.")
    cart.set(p.id,n);drawCart()
   }
   a.append(price,status,b);grid.append(a)
  }
  if(!grid.children.length)grid.append(el("p","No hay productos para mostrar"))
 }
-function drawCart(){const c=$("cart");c.replaceChildren();let total=0;for(const [id,n] of cart){const p=shop.products.find(x=>x.id===id);if(!p)continue;total+=p.price*n;const row=el("div","","cartrow"),minus=el("button","−"),plus=el("button","+");minus.onclick=()=>{if(n===1)cart.delete(id);else cart.set(id,n-1);drawCart()};plus.onclick=()=>{if(n<limit(shop,p))cart.set(id,n+1);drawCart()};plus.disabled=n>=limit(shop,p);row.append(el("span",p.name+" × "+n+" · "+money(p.price*n)),minus,plus);c.append(row)}if(!cart.size)c.append(el("p","Todavía no agregaste productos"));$("total").textContent="Total estimado: "+money(total);$("checkout").disabled=sending||!cart.size}
+function drawCart(){try{localStorage.setItem(cartKey,JSON.stringify([...cart]))}catch{}
+const c=$("cart");c.replaceChildren();let total=0;for(const [id,n] of cart){const p=shop.products.find(x=>x.id===id);if(!p)continue;total+=p.price*n;const row=el("div","","cartrow"),minus=el("button","−"),plus=el("button","+");minus.onclick=()=>{if(n===1)cart.delete(id);else cart.set(id,n-1);drawCart()};plus.onclick=()=>{if(n<limit(shop,p))cart.set(id,n+1);drawCart()};plus.disabled=n>=limit(shop,p);row.append(el("span",p.name+" × "+n+" · "+money(p.price*n)),minus,plus);c.append(row)}if(!cart.size)c.append(el("p","Todavía no agregaste productos"));$("total").textContent="Total estimado: "+money(total);$("checkout").disabled=sending||!cart.size}
 function apply(d){shop=d;$("name").textContent=d.name;$("description").textContent=d.description;$("delivery").textContent=d.delivery;document.title=d.name+" | FeriaApp";if(/^#[0-9a-f]{6}$/i.test(d.color))document.documentElement.style.setProperty("--accent",d.color);const s=$("category"),prev=s.value;s.replaceChildren(new Option("Todas las categorías",""));for(const c of new Set(d.products.map(p=>p.cat)))s.add(new Option(c,c));s.value=prev;for(const [id,n] of cart){const p=d.products.find(x=>x.id===id);if(!p||p.stock<=0)cart.delete(id);else if(n>limit(d,p)){const max=limit(d,p);if(max)cart.set(id,max);else cart.delete(id)}}draw();drawCart()}
 function orderSnapshot(d){return JSON.stringify([d.phone,d.name,d.delivery,[...cart].sort(([a],[b])=>a.localeCompare(b)).map(([id,n])=>{const p=d.products.find(x=>x.id===id);return [id,n,p?.name,p?.price,!!(p&&p.stock>0),!!(p&&(!d.showStock||p.stock>=n))]})])}
 let sending=false;
-$("search").oninput=draw;$("category").onchange=draw;$("checkout").onclick=async()=>{if(sending||!cart.size)return;sending=true;const old=orderSnapshot(shop);$("checkout").disabled=true;try{const d=await read();apply(d);if(old!==orderSnapshot(d)){alert("El catálogo cambió. Revisá tu pedido antes de enviarlo.");return}if(!cart.size)return;let total=0;const lines=[];for(const [id,n] of cart){const p=shop.products.find(x=>x.id===id);total+=p.price*n;lines.push(p.name+" × "+n+" — "+money(p.price*n))}location.href="https://wa.me/"+shop.phone+"?text="+encodeURIComponent("Hola! Quiero consultar este pedido de "+shop.name+":\n"+lines.join("\n")+"\nTotal estimado: "+money(total)+"\n¿Me confirmás disponibilidad y entrega?")}catch(e){$("catalog").hidden=true;$("status").hidden=false;$("status").textContent="La tienda no está disponible en este momento."}finally{sending=false;$("checkout").disabled=!cart.size}};
+$("search").oninput=draw;$("category").onchange=draw;$("checkout").onclick=async()=>{if(sending||!cart.size)return;sending=true;const old=orderSnapshot(shop);$("checkout").disabled=true;try{const d=await read();apply(d);if(old!==orderSnapshot(d)){aviso("El catálogo cambió. Revisá tu pedido antes de enviarlo.");return}if(!cart.size)return;let total=0;const lines=[];for(const [id,n] of cart){const p=shop.products.find(x=>x.id===id);total+=p.price*n;lines.push(p.name+" × "+n+" — "+money(p.price*n))}location.href="https://wa.me/"+shop.phone+"?text="+encodeURIComponent("Hola! Quiero consultar este pedido de "+shop.name+":\n"+lines.join("\n")+"\nTotal estimado: "+money(total)+"\n¿Me confirmás disponibilidad y entrega?")}catch(e){$("catalog").hidden=true;$("status").hidden=false;$("status").textContent="La tienda no está disponible en este momento."}finally{sending=false;$("checkout").disabled=!cart.size}};
+const cartKey="feriaapp-cart:"+id;
+try {
+ for(const [product,quantity] of JSON.parse(localStorage.getItem(cartKey)||"[]"))
+  if(typeof product==="string" && Number.isSafeInteger(quantity) && quantity>0) cart.set(product,quantity)
+} catch {cart.clear()}
 try{apply(await read());$("status").hidden=true;$("catalog").hidden=false}catch(e){$("status").textContent="La tienda no está disponible en este momento."}
 </script></html>
