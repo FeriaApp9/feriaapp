@@ -1,4 +1,7 @@
+import {tracksStock} from "./ventas.js";
+
 function stock(product, option, visible) {
+  if (!tracksStock(product)) return 1; // Public availability flag, never a physical count.
   let count = product.stock;
   if (product.mode === "variants" && option) count = option.stock;
   if (product.mode === "variants" && !option) {
@@ -14,6 +17,7 @@ function publicProduct(p, visible) {
     price: p.price, stock: stock(p, null, visible),
     hasPhoto: !!p.photo?.id && p.publicPhotoId === p.photo.id
   };
+  if (!tracksStock(p)) product.trackStock = false;
   if (product.hasPhoto) product.photoVersion = p.publicPhotoId;
   if (p.options?.length) {
     product.mode = p.mode;

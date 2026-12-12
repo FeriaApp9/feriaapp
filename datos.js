@@ -1,6 +1,7 @@
 import {
   collection, doc, getDocFromServer, getDocsFromServer, increment, query, runTransaction, where
 } from "https://www.gstatic.com/firebasejs/10.12.5/firebase-firestore.js";
+import {tracksStock} from "./ventas.js";
 import {estimatedBytes} from "./estado.js";
 
 export const productLimit = 1000;
@@ -222,12 +223,17 @@ export function applyTicket(products, lines, offline) {
     if (!Number.isSafeInteger(units) || units < 1) throw Error("quantity");
     const variant = p?.mode === "variants" && p.options.find(o => o.id === line.optionId);
     const expectedMode = line.modeAtSale || (line.optionId ? "variants" : "simple");
-    if (!p || (p.mode || "simple") !== expectedMode || (p.mode === "variants" && !variant)) {
+    // Honor the stock policy at the time of sale. If settings changed on
+    // another device, do not silently adjust newly counted inventory.
+    if (!p || tracksStock(line) !== tracksStock(p) ||
+        (p.mode || "simple") !== expectedMode || (p.mode === "variants" && !variant)) {
       if (!offline) throw Error("conflict");
-      line.stockReview = true;
+      if (tracksStock(line)) line.stockReview = true;
       continue;
     }
-    if (!offline && (p.trashed || (variant || p).stock < units)) throw Error("stock");
+    if (!offline && p.trashed) throw Error("conflict");
+    if (!tracksStock(p)) continue;
+    if (!offline && (variant || p).stock < units) throw Error("stock");
     const change = changes.get(p.id) || {stock: 0, variants: new Map()};
     change.stock -= units;
     p.stock -= units;

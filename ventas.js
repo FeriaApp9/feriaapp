@@ -1,0 +1,247 @@
+// Shared by the full checkout and one-tap sales. Money is stored in cents.
+export const payments = ["Efectivo", "Transferencia", "QR", "Tarjeta"];
+export const tracksStock = (p) => p.trackStock !== false;
+export const stockOf = (p, o) =>
+  !tracksStock(p) ? Infinity : p.mode === "variants" ? o.stock : Math.floor(p.stock / (o?.size || 1));
+
+export function saleLine(p, o, qty) {
+  const size = o?.size || 1;
+  return {
+    pid: p.id,
+    name: p.name,
+    cat: p.cat || "General",
+    qty,
+    price: o?.price ?? p.price,
+    cost: p.mode === "variants" ? o.cost + o.extra : (p.cost + p.extra) * size,
+    ...(p.mode ? { modeAtSale: p.mode } : {}),
+    ...(!tracksStock(p) ? { trackStock: false } : {}),
+    ...(o ? { optionId: o.id, optionLabel: o.label, packSize: size } : {}),
+  };
+}
+
+export function validLine(line) {
+  return (
+    Number.isSafeInteger(line.qty) &&
+    line.qty > 0 &&
+    [line.price, line.cost, line.packSize || 1].every((n) => Number.isSafeInteger(n * line.qty))
+  );
+}
+
+export function salePreferences(uid) {
+  const key = "feriaapp-venta-rapida:" + uid;
+  let quick = false;
+  try {
+    quick = localStorage.getItem(key) === "1";
+  } catch {}
+  return {
+    quick,
+    pay: payments[0],
+    category: "",
+    search: "",
+    lastTap: null,
+    setQuick(value) {
+      this.quick = value;
+      try {
+        localStorage.setItem(key, value ? "1" : "0");
+      } catch {}
+    },
+  };
+}
+
+const normalized = (text) =>
+  text
+    .toLocaleLowerCase("es")
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "");
+
+export function quickSale(view, products, prefs, { money, escape, photo, connect, sell, warn }) {
+  const categories = [...new Set(products.map((p) => p.cat || "General"))].sort((a, b) =>
+    a.localeCompare(b, "es"),
+  );
+  if (!categories.includes(prefs.category)) prefs.category = "";
+  const hasPhotos = products.some((p) => p.photo?.id);
+  view.innerHTML = `
+    <section id="quick-sale" aria-label="Venta rápida">
+      <div class="quick-head">
+        <div class="quick-pay" role="group" aria-label="Medio de pago">
+          ${payments.map((name) => `<button type="button" data-payment="${name}" aria-pressed="${prefs.pay === name}">${name}</button>`).join("")}
+        </div>
+        <div class="quick-row">
+          <label for="quick-qty">Cantidad</label>
+          <div class="quick-step">
+            <button type="button" aria-label="Restar una unidad" id="quick-minus" disabled>−</button>
+            <input id="quick-qty" type="number" inputmode="numeric" step="1" min="1" required value="1">
+            <button type="button" aria-label="Sumar una unidad" id="quick-plus">+</button>
+          </div>
+        </div>
+      </div>
+      <div class="quick-tools">
+        <input type="search" aria-label="Buscar producto" placeholder="Buscar producto…" id="quick-search">
+        ${hasPhotos ? '<button type="button" data-connect-drive data-compact="Fotos de Drive" title="Conectar o cambiar cuenta de Drive">Fotos de Drive</button>' : ""}
+      </div>
+      <div class="quick-cats" role="group" aria-label="Categorías" ${categories.length < 2 ? "hidden" : ""}>
+        ${["", ...categories].map((name) => `<button type="button" data-cat="${escape(name)}" aria-pressed="${prefs.category === name}">${escape(name || "Todas")}</button>`).join("")}
+      </div>
+      <p class="quick-hint">Tocá el producto o su variante para registrar la venta.</p>
+      <div class="quick-grid"></div>
+      <p id="quick-empty" hidden>Sin resultados. Probá otra categoría o búsqueda.</p>
+    </section>`;
+  const $ = (selector) => view.querySelector(selector);
+  const root = $("#quick-sale"),
+    qty = $("#quick-qty"),
+    search = $("#quick-search");
+  const grid = $(".quick-grid"),
+    minus = $("#quick-minus");
+  search.value = prefs.search;
+  const cards = products.map((p) => {
+    const button = document.createElement("button");
+    button.type = "button";
+    button.dataset.quickId = p.id;
+    const options = p.options?.length ? p.options : null;
+    const label = options
+      ? p.mode === "packs"
+        ? "Elegí un pack"
+        : "Elegí " + (p.axis || "opción").toLocaleLowerCase("es")
+      : "";
+    button.innerHTML = `${p.photo?.id ? photo(p) : ""}<strong>${escape(p.name)}</strong>
+      <span class="quick-price"></span><small></small>`;
+    const price = button.querySelector(".quick-price");
+    const note = button.lastElementChild;
+    const keywords = normalized([p.name, p.cat, ...(options || []).map((o) => o.label)].join(" "));
+    button.onclick = (event) => {
+      if (!root.isConnected || !qty.reportValidity() || button.disabled) return;
+      if (options) choose(p, options);
+      else charge(p, null, event);
+    };
+    grid.append(button);
+    return { p, button, keywords, options, label, price, note };
+  });
+
+  function update() {
+    const count = qty.valueAsNumber;
+    const valid = Number.isSafeInteger(count) && count > 0;
+    minus.disabled = !valid || count === 1;
+    const query = normalized(search.value.trim());
+    let shown = 0;
+    for (const { p, button, keywords, options, label, price, note } of cards) {
+      button.hidden =
+        !!(prefs.category && prefs.category !== (p.cat || "General")) || !keywords.includes(query);
+      if (button.hidden) continue;
+      shown++;
+      const enough = options ? options.filter((o) => stockOf(p, o) >= count) : null;
+      const available = options ? enough.length > 0 : stockOf(p) >= count;
+      button.disabled = !valid || !available;
+      const value = options ? Math.min(...(available ? enough : options).map((o) => o.price)) : p.price;
+      price.textContent =
+        valid && Number.isSafeInteger(count * value)
+          ? (options ? "Desde " : "") + money(value * count)
+          : "—";
+      note.textContent = !valid
+        ? "Revisá la cantidad"
+        : !available
+          ? "Stock insuficiente"
+          : options
+            ? label + " ›"
+            : tracksStock(p)
+              ? "Stock " + p.stock
+              : "";
+      note.hidden = !note.textContent;
+    }
+    $("#quick-empty").hidden = shown > 0;
+  }
+
+  function choose(p, options) {
+    const dialog = document.createElement("dialog");
+    dialog.className = "quick-options";
+    dialog.setAttribute("aria-labelledby", "quick-title");
+    const count = qty.valueAsNumber;
+    const caption =
+      p.mode === "packs" ? (count === 1 ? "pack" : "packs") : count === 1 ? "unidad" : "unidades";
+    dialog.innerHTML = `<h2 id="quick-title">${escape(p.name)}</h2>
+      <p>${count} ${caption} · ${prefs.pay}</p>
+      <strong>${escape(p.axis || "Opción")}</strong>`;
+    for (const o of options) {
+      const b = document.createElement("button");
+      const left = stockOf(p, o);
+      b.type = "button";
+      b.disabled = left < count;
+      b.innerHTML = `<span>${escape(o.label)}</span><strong>${b.disabled ? (left <= 0 ? "Agotado" : "Stock insuficiente") : money(o.price * count)}</strong>`;
+      b.onclick = (event) => {
+        dialog.close();
+        charge(p, o, event);
+      };
+      dialog.append(b);
+    }
+    const cancel = document.createElement("button");
+    cancel.textContent = "Cancelar";
+    cancel.type = "button";
+    cancel.onclick = () => dialog.close();
+    dialog.append(cancel);
+    dialog.onclose = () => dialog.remove();
+    root.append(dialog);
+    dialog.showModal();
+  }
+
+  async function charge(p, option, event) {
+    const line = saleLine(p, option, qty.valueAsNumber);
+    if (!root.isConnected || !validLine(line)) return warn("Revisá la cantidad y el importe.");
+    // Keep the guard across redraws, even when a fast save moves another card under the finger.
+    const now = performance.now(),
+      last = prefs.lastTap,
+      pay = prefs.pay;
+    const key = JSON.stringify([line.pid, line.optionId, line.qty, pay]);
+    const point = event.detail ? [event.clientX, event.clientY] : null;
+    if (last && now - last.time < 420) {
+      const sameSpot =
+        point &&
+        last.point &&
+        !option &&
+        Math.hypot(point[0] - last.point[0], point[1] - last.point[1]) < 18;
+      if (key === last.key || sameSpot) return;
+    }
+    prefs.lastTap = { time: now, key, point };
+    const result = await sell(line, pay);
+    if (!result || !$('#mode-quick[aria-pressed="true"]')) return;
+    const toast = document.createElement("div");
+    toast.className = "quick-toast";
+    toast.setAttribute("role", "status");
+    const item = line.name + (option ? " · " + option.label : "");
+    toast.innerHTML = `<strong>${result === "pending" ? "Venta pendiente de sincronizar" : "Venta registrada"}</strong>
+      <span>${line.qty} × ${escape(item)} · ${money(line.price * line.qty)} · ${pay}</span>`;
+    toast.onclick = () => toast.remove();
+    view.append(toast);
+    setTimeout(() => toast.remove(), 3400);
+  }
+
+  function bindButtons(selector, field, attr) {
+    const buttons = view.querySelectorAll(selector);
+    for (const button of buttons) {
+      button.onclick = () => {
+        prefs[field] = button.dataset[attr];
+        buttons.forEach((b) => b.setAttribute("aria-pressed", String(b === button)));
+        if (field === "category") update();
+      };
+    }
+  }
+  bindButtons("[data-payment]", "pay", "payment");
+  bindButtons("[data-cat]", "category", "cat");
+  search.oninput = () => {
+    prefs.search = search.value;
+    update();
+  };
+  qty.oninput = update;
+  qty.onfocus = () => qty.select();
+  minus.onclick = () => {
+    qty.stepDown();
+    update();
+  };
+  $("#quick-plus").onclick = () => {
+    qty.stepUp();
+    update();
+  };
+  update();
+  const strip = $(".quick-cats");
+  const active = strip.querySelector('[aria-pressed="true"]');
+  if (active) strip.scrollLeft = active.offsetLeft - strip.offsetLeft - 8;
+  if (hasPhotos) connect(view);
+}

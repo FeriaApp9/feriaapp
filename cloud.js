@@ -1,3 +1,4 @@
+import {payments, tracksStock, stockOf, saleLine, validLine, salePreferences, quickSale} from "./ventas.js";
 import {openBusiness, saveBusiness, commitTicket, applyTicket, publishShop} from "./datos.js";
 import {readDevice, saveDevice, removeDevice, queueTicket, setDeviceAccess} from "./sin-conexion.js";
 import {publicShop, updateCatalog} from "./tienda.js";
@@ -13,6 +14,7 @@ const auth=getAuth(app), store=getFirestore(app);let user=null,revision=0,sub=nu
 
 const $=id=>document.getElementById(id), key="feriaapp-v1", initial=()=>({name:"Mi comercio",products:[],sales:[],expenses:[],event:"General"});let db=initial();let tab="Inicio",edit=null,shop=null,shopReady=false;
 const money=n=>Number(n).toLocaleString("es-AR",{style:"currency",currency:"ARS"}),esc=s=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c])),num=id=>Math.round(Number($(id).value)*100),uid=()=>crypto.randomUUID(),date=()=>{let d=new Date();return new Date(d-d.getTimezoneOffset()*60000).toISOString().slice(0,10)},sum=(a,f)=>a.reduce((s,x)=>s+f(x),0),m=n=>money(n/100);
+let salePrefs;
 let split = false, trusted = false, offline = false, pending = 0, retryTimer;
 let stopBusiness = null, remoteRevision = 0;
 const businessRef = uid => doc(store, "businesses", uid);
@@ -168,8 +170,9 @@ function disconnected(error) {
 async function registerTicket(next, lines) {
   const owner = user.uid, before = db;
   if (!split) {
-    if (await save(next) && user?.uid === owner) stockNotice(before, next);
-    return;
+    if (!await save(next) || user?.uid !== owner) return;
+    stockNotice(before, next);
+    return "saved";
   }
   if (busy || locked()) return;
   if (new Set(lines.map(line => line.pid)).size + lines.length > 498) return aviso(messageFor(Error("batch")));
@@ -183,8 +186,9 @@ async function registerTicket(next, lines) {
         if (user?.uid !== owner) return;
         if (result.duplicate || result.revision !== revision + 1) {
           await load(user);
-          if (user?.uid === owner) stockNotice(before, db);
-          return;
+          if (user?.uid !== owner) return;
+          stockNotice(before, db);
+          return "saved";
         }
         revision = result.revision;
       } catch (error) {
@@ -206,6 +210,7 @@ async function registerTicket(next, lines) {
     if (user?.uid !== owner) return;
     render();
     stockNotice(before, next);
+    return queued ? "pending" : "saved";
   } catch (error) {
     if (user?.uid === owner) {
       aviso(messageFor(error));
@@ -218,7 +223,11 @@ async function registerTicket(next, lines) {
   }
 }
 
-function change(t){tab=t;edit=null;render()}function tile(k,v){return '<div class="tile"><small>'+k+'</small><strong>'+v+'</strong></div>'}function field(k,id,type="text",value="",attrs=""){return '<label>'+k+'<input id="'+id+'" type="'+type+'" value="'+esc(value)+'" '+attrs+' required></label>'}function table(head,rows){return '<div class="scroll"><table><thead><tr>'+head.map(x=>'<th>'+x+'</th>').join("")+'</tr></thead><tbody>'+rows.map(r=>'<tr>'+r.map(x=>'<td>'+x+'</td>').join("")+'</tr>').join("")+'</tbody></table></div>'}function form(html,fn,label){$("view").innerHTML='<section><form id="form">'+html+'<button class="primary">'+label+'</button></form></section>';$("form").onsubmit=e=>{e.preventDefault();fn()}}
+function change(t){
+ tab=t;edit=null;render()
+ if(t==="Vender"&&salePrefs.quick)$("sale-mode")?.scrollIntoView({block:"start"})
+}
+function tile(k,v){return '<div class="tile"><small>'+k+'</small><strong>'+v+'</strong></div>'}function field(k,id,type="text",value="",attrs=""){return '<label>'+k+'<input id="'+id+'" type="'+type+'" value="'+esc(value)+'" '+attrs+' required></label>'}function table(head,rows){return '<div class="scroll"><table><thead><tr>'+head.map(x=>'<th>'+x+'</th>').join("")+'</tr></thead><tbody>'+rows.map(r=>'<tr>'+r.map(x=>'<td>'+x+'</td>').join("")+'</tr>').join("")+'</tbody></table></div>'}function form(html,fn,label){$("view").innerHTML='<section><form id="form">'+html+'<button class="primary">'+label+'</button></form></section>';$("form").onsubmit=e=>{e.preventDefault();fn()}}
 const navMeta={
 "Stock":["#e0f2ed","#087f72","<path d='M4 5h3v3H4zM4 12h3v3H4zM10 6h10M10 13h10M4 20h16'/>"],
 "Inicio":["#e0f2ed","#087f72","<path d='m3 10 9-7 9 7v11h-7v-7h-4v7H3z'/>"],
@@ -258,7 +267,7 @@ $("event-change").onclick=editEvent;
 function hasCopy(p){return !!p.photo?.id&&(p.cloudPhotoId===p.photo.id||p.publicPhotoId===p.photo.id)}
 function photoMarkup(p){return p.photo?.id?'<img class="drive-photo" data-drive-id="'+esc(p.photo.id)+'" data-cloud-pid="'+esc(p.id&&hasCopy(p)?p.id:"")+'" alt="Foto del producto" hidden><small data-photo-fallback>Foto de Drive</small>':navIcon("Productos")}
 function hydratePhotos(root=$("view")){const u=user;if(!u)return;root.querySelectorAll("img[data-drive-id]").forEach(async img=>{try{let url;if(img.dataset.cloudPid){try{url=await privateImage(u,img.dataset.cloudPid,img.dataset.driveId)}catch(e){if(!Drive.connected())throw e}}if(!url){if(!Drive.connected())return;url=await Drive.imageURL(img.dataset.driveId)}if(!img.isConnected||user?.uid!==u.uid)return;img.src=url;img.hidden=false;const f=img.nextElementSibling;if(f?.hasAttribute("data-photo-fallback"))f.hidden=true}catch(e){if(img.isConnected){img.hidden=true;const f=img.nextElementSibling;if(f?.hasAttribute("data-photo-fallback")){f.hidden=false;f.textContent="Foto no disponible: revisá la cuenta de Drive"}}}})}
-function photoConnect(root){const b=root.querySelector("[data-connect-drive]");if(b){Drive.prepare().catch(()=>{});b.textContent="Conectar / cambiar cuenta de Drive";b.onclick=async()=>{b.disabled=true;try{Drive.clearDrive();await Drive.connect();hydratePhotos(root);if(b.isConnected)b.textContent="Cambiar cuenta de Drive"}catch(e){if(b.isConnected)aviso(e.message)}finally{b.disabled=false}}}hydratePhotos(root)}
+function photoConnect(root){const b=root.querySelector("[data-connect-drive]");if(b){Drive.prepare().catch(()=>{});b.textContent=b.dataset.compact||"Conectar / cambiar cuenta de Drive";b.onclick=async()=>{b.disabled=true;try{Drive.clearDrive();await Drive.connect();hydratePhotos(root);if(b.isConnected)b.textContent=b.dataset.compact||"Cambiar cuenta de Drive"}catch(e){if(b.isConnected)aviso(e.message)}finally{b.disabled=false}}}hydratePhotos(root)}
 function saleCost(s){return s.cost*s.qty+(Number.isSafeInteger(s.packaging?.total)&&s.packaging.total>=0?s.packaging.total:0)}
 function categoryList(){return [...new Set(["General",...activeProducts().map(p=>p.cat),...db.sales.map(s=>s.cat)].filter(Boolean))].sort((a,b)=>a.localeCompare(b,"es"))}
 function saleCategory(s){return s.cat||db.products.find(p=>p.id===s.pid)?.cat||"Sin categoría"}
@@ -296,7 +305,6 @@ $("view").insertAdjacentHTML("beforeend",'<section><h2>Enlace de tu tienda</h2><
 // Los importes de cada opción y de cada venta se guardan en centavos.
 const unitsSold=s=>s.qty*(s.packSize||1)
 const titleOf=s=>s.name+(s.optionLabel?" · "+s.optionLabel:"")
-const stockOf=(p,o)=>p.mode==="variants"?o.stock:Math.floor(p.stock/(o?.size||1))
 const priceOf=p=>p.options?.length?"Desde "+m(Math.min(...p.options.map(o=>o.price))):m(p.price)
 // Firestore admite un conjunto fijo de campos en state. El valor general
 // vive en un producto privado, sin copiarlo a plantillas ni al catálogo público.
@@ -316,7 +324,7 @@ function badge(x,base){
  return '<span class="stock-badge" data-status="'+status+'">'+status+'</span>'
 }
 function stockList(state,base){
- return activeProducts(state).flatMap(p=>(p.mode==="variants"?p.options:[p]).map(x=>({
+ return activeProducts(state).filter(tracksStock).flatMap(p=>(p.mode==="variants"?p.options:[p]).map(x=>({
   id:p.id,key:JSON.stringify([p.id,x===p?null:x.id]),name:p.name,cat:p.cat||"General",
   variant:x===p?"":x.label,stock:x.stock,...stockState(x,base)
  })))
@@ -354,7 +362,7 @@ function inventoryPanel(){
   notice.innerHTML="<strong>Revisá el stock después de sincronizar</strong>"+
    missing.map(x=>"<p>"+esc(x.name)+(x.variant?" · "+esc(x.variant):"")+" · "+
     (x.stock===-1?"Falta 1 unidad":"Faltan "+(-x.stock)+" unidades")+"</p>").join("")+
-   review.map(s=>"<p>"+esc(titleOf(s))+" · "+esc(s.date)+" · Venta registrada sin descontar "+unitsSold(s)+" unidades por cambio de presentación.</p>").join("")
+   review.map(s=>"<p>"+esc(titleOf(s))+" · "+esc(s.date)+" · Venta registrada sin descontar "+unitsSold(s)+" unidades por un cambio en el producto o en el control de stock.</p>").join("")
   panel.prepend(notice)
  }
  const columns=["Producto","Variante","Categoría","Stock","Mínimo","Estado"]
@@ -371,6 +379,14 @@ function inventoryPanel(){
  show("")
 }
 function productInfo(p,base){
+ if(!tracksStock(p)){
+  const details=(p.options?.length?p.options:[null]).map(o=>{
+   const cost=p.mode==="variants"?o.cost+o.extra:(p.cost+p.extra)*(o?.size||1)
+   const price=o?.price??p.price
+   return '<small>'+(o?esc(o.label)+' · ':'')+m(price)+' · Costo '+m(cost)+' · Ganancia '+m(price-cost)+'</small>'
+  }).join("")
+  return '<strong>Sin control de stock</strong>'+details
+ }
  if(!p.options?.length)return badge(p,base)+'<span class="price">'+m(p.price)+'</span><small>Stock: '+p.stock+' · Costo: '+m(p.cost+p.extra)+'</small><small>Ganancia: '+m(p.price-p.cost-p.extra)+' · '+pct(p.price-p.cost-p.extra,p.cost+p.extra)+' sobre costo</small>'
  return (p.mode==="packs"?badge(p,base):"")+'<strong>'+esc(p.axis)+' · Stock total '+p.stock+'</strong>'+p.options.map(o=>{
   const cost=p.mode==="packs"?(p.cost+p.extra)*o.size:o.cost+o.extra
@@ -390,15 +406,31 @@ function optionsEditor(p){
  <small>Para actualizar una plantilla, usá el mismo nombre. Los productos anteriores no cambian.</small></details>
  <label>¿Cómo vendés este producto?<select id="mode">
  <option value="simple">Por unidad</option><option value="variants">Con variantes</option><option value="packs">Por cantidad o promociones</option></select></label>
+ <label class="stock-toggle"><input id="track-stock" type="checkbox" ${tracksStock(p)?"checked":""}>Controlar stock</label>
+ <small id="tracking-info"></small>
  <div id="options-box"><label id="axis-label">¿Qué cambia?<input id="axis" list="axes" maxlength="60" placeholder="Talle, tamaño, modelo u otro"></label>
  <datalist id="axes"><option>Talle</option><option>Tamaño</option><option>Modelo</option><option>Color</option><option>Material</option></datalist>
  <p id="stock-note"></p><div id="option-list"></div><button type="button" id="add-option">+ Agregar opción</button></div>`
- const list=$("option-list"),mode=$("mode")
+ const list=$("option-list"),mode=$("mode"),track=$("track-stock")
  const minimum=document.createElement("div")
  minimum.innerHTML=stockInput(p.stockLimit)
  const threshold=minimum.querySelector("input")
  $("stock").closest("label").after(minimum,$("options-box"))
  let current="simple",counter=0
+ function tracking(){
+  const enabled=track.checked
+  $("tracking-info").textContent=enabled?"Desmarcá esta opción para vender sin cargar cantidades.":
+   "Podés vender sin descontar unidades. Se conservan las cantidades anteriores. Si lo publicás, figurará disponible."
+  $("stock").disabled=threshold.disabled=!enabled||current==="variants"
+  $("stock").closest("label").hidden=minimum.hidden=$("stock").disabled
+  for(const input of list.querySelectorAll(".stock-limit,.count")){
+   input.disabled=!enabled
+   input.closest("label").hidden=!enabled
+   if(input.classList.contains("stock-limit"))input.closest("label").nextElementSibling.hidden=!enabled
+  }
+  $("stock-note").hidden=!enabled
+ }
+ track.onchange=tracking
  const rows=()=>[...list.children]
  function stock(){return current==="variants"?sum(rows(),r=>Number(r.querySelector(".count").value)):Number($("stock").value)}
  function add(o={}){
@@ -415,7 +447,7 @@ function optionsEditor(p){
    if(Number(r.querySelector(".count")?.value)>0)return aviso("Redistribuí el stock de esta opción antes de quitarla.")
    r.remove();preview()
   }
-  list.append(r);preview()
+  list.append(r);tracking();preview()
  }
  function read(r){
   const val=k=>r.querySelector("."+k).value,price=Math.round(Number(val("amount"))*100)
@@ -445,6 +477,7 @@ function optionsEditor(p){
   $("axis-label").hidden=!variants;$("axis").required=variants;$("axis").value=axis||""
   list.replaceChildren()
   if(!simple)items.forEach(add)
+  tracking()
  }
  function install(source,copy){
   const quantity=stock(),kind=source.mode||"simple"
@@ -488,6 +521,7 @@ function optionsEditor(p){
   $("apply-template").click()
   $("template-name").value=t.name
   $("template-name").required=true
+  track.closest("label").hidden=$("tracking-info").hidden=true
   $("form").querySelector("h2").textContent="Editar plantilla"
   $("form").querySelectorAll("#template-panel button,#template,#pick-photo,#remove-photo,#photo-preview,#photo-status").forEach(x=>x.hidden=true)
   $("name").closest("label").hidden=true;$("name").disabled=true
@@ -508,6 +542,7 @@ function optionsEditor(p){
  }
  install(p,false)
  return async (row,n)=>{
+  if(!track.checked)row.trackStock=false
   if(p.defaultStockLimit!=null)row.defaultStockLimit=p.defaultStockLimit
   if(current!=="variants"&&threshold.value!=="")row.stockLimit=Number(threshold.value)
   if(p.templates)row.templates=structuredClone(p.templates)
@@ -537,18 +572,166 @@ function optionsEditor(p){
   return true
  }
 }
+async function chargeSale(lines, pay, packaging) {
+  if (!user || locked() || busy || loading || tab !== "Vender") return;
+  if (!payments.includes(pay) || !lines.length || !lines.every(validLine)) {
+    return aviso("Revisá el medio de pago, la cantidad y los importes.");
+  }
+  const next = structuredClone(db), ticket = uid(), day = date();
+  const sales = lines.map((line, i) => ({
+    ...line, id: uid(), ticket, ...(i || !packaging ? {} : {packaging}),
+    pay, event: db.event, date: day
+  }));
+  try {
+    applyTicket(new Map(next.products.map(p => [p.id, p])), sales, false);
+  } catch (error) {
+    return aviso(messageFor(error));
+  }
+  next.sales.push(...sales);
+  return registerTicket(next, sales);
+}
+
+function showSales(view) {
+  const available = activeProducts().filter(p => p.options?.length
+    ? p.options.some(o => stockOf(p, o) > 0) : stockOf(p) > 0);
+  const quick = salePrefs.quick;
+  const mode = document.createElement("div");
+  mode.id = "sale-mode";
+  mode.setAttribute("role", "group");
+  mode.setAttribute("aria-label", "Modo de venta");
+  mode.innerHTML = `<button type="button" aria-pressed="${quick}" id="mode-quick">Venta rápida</button>
+    <button type="button" aria-pressed="${!quick}" id="mode-full">Venta completa</button>`;
+  mode.onclick = async e => {
+    const button = e.target.closest("button");
+    if (!button || busy || loading || button.getAttribute("aria-pressed") === "true") return;
+    if (!quick && ($("basket")?.children.length || Number($("pack-used")?.value) > 0) &&
+        !await confirmar("Al pasar a venta rápida se descartan el carrito y el embalaje sin cobrar. ¿Cambiar de modo?")) return;
+    if (!mode.isConnected || busy || loading || locked()) return;
+    salePrefs.setQuick(!quick);
+    change("Vender");
+  };
+  if (!available.length) {
+    view.innerHTML = "<section>Para vender, cargá un producto con stock o desmarcá «Controlar stock» en Productos.</section>";
+  } else if (quick) {
+    quickSale(view, available, salePrefs, {
+      money: m, escape: esc, photo: photoMarkup, connect: photoConnect, warn: aviso,
+      sell: (line, pay) => chargeSale([line], pay)
+    });
+  } else {
+    fullSale(view, available);
+  }
+  view.prepend(mode);
+}
+
+function fullSale(v, available) {
+  const presets = [
+    ...new Map(
+      db.sales.filter((s) => s.packaging?.name).map((s) => [s.packaging.name, s.packaging]),
+    ).values(),
+  ];
+  const categories = [...new Set(available.map(p => p.cat || "General"))].sort((a,b) => a.localeCompare(b,"es"));
+  const productOptions = items => items.map(p =>
+    `<option value="${esc(p.id)}">${esc(p.name)} · ${priceOf(p)}${tracksStock(p) ? " · stock " + p.stock : ""}</option>`
+  ).join("");
+  form(`
+    <h2>Nueva venta</h2>
+    <button type="button" data-connect-drive>Conectar Drive para ver fotos</button>
+    <label>Categoría<select id="sale-category">
+      <option value="">Todas las categorías</option>
+      ${categories.map(c => `<option value="${esc(c)}">${esc(c)}</option>`).join("")}
+    </select></label>
+    <div class="sale-photo-grid">
+      ${available.map(p => `<button type="button" data-sale-id="${esc(p.id)}" data-category="${esc(p.cat || "General")}" aria-pressed="false">
+        ${photoMarkup(p)}<strong>${esc(p.name)}</strong><small>${priceOf(p)}</small></button>`).join("")}
+    </div>
+    <label>Artículo<select id="product">${productOptions(available)}</select></label>
+    <div id="sale-options" class="drive-tools"></div>
+    ${field('<span id="qty-caption">Cantidad</span>', "qty", "number", 1, 'min="1" step="1"')}
+    <label>Medio de pago<select id="pay">${payments.map(pay => `<option>${pay}</option>`).join("")}</select></label>
+    <details id="packing">
+      <summary>Bolsa o embalaje de esta venta (opcional)</summary>
+      <label>Embalajes anteriores<select id="pack-preset"><option value="">Nuevo / sin embalaje</option>
+        ${presets.map((x,i) => `<option value="${i}">${esc(x.name)}</option>`).join("")}
+      </select></label>
+      <label>Nombre<input id="pack-name" placeholder="Ej. Bolsa de papel" maxlength="100"></label>
+      <label>Unidades por paquete<input id="pack-units" type="number" min="1" step="1" value="1"></label>
+      <label>Precio del paquete ($)<input id="pack-price" type="number" min="0" step=".01" value="0"></label>
+      <label>Cantidad utilizada en esta venta<input id="pack-used" type="number" min="0" step="1" value="0"></label>
+      <p id="pack-unit"></p><small>No incluyas embalajes que ya forman parte del costo del producto.</small>
+    </details>
+    <p id="line-info"></p>
+    <button type="button" id="add-line">+ Agregar al carrito</button>
+    <div id="basket"></div><p id="total"></p>`, () => {}, "Registrar venta");
+  function pack() {
+    const name = $("pack-name").value.trim(),
+      units = Number($("pack-units").value),
+      price = num("pack-price"),
+      used = Number($("pack-used").value);
+    if (!used) return { name: "", units: 1, price: 0, used: 0, total: 0 };
+    if (
+      !name ||
+      !Number.isSafeInteger(units) ||
+      units < 1 ||
+      !Number.isSafeInteger(price) ||
+      price < 0 ||
+      !Number.isSafeInteger(used) ||
+      used < 1
+    )
+      return null;
+    const total = Math.round((price * used) / units);
+    if (!Number.isSafeInteger(total)) return null;
+    return { name, units, price, used, total };
+  }
+  $("pack-preset").onchange = () => {
+    const p = presets[Number($("pack-preset").value)];
+    if ($("pack-preset").value !== "" && p) {
+      $("pack-name").value = p.name;
+      $("pack-units").value = p.units;
+      $("pack-price").value = p.price / 100;
+      $("pack-used").value = 1;
+    } else {
+      $("pack-name").value = "";
+      $("pack-units").value = 1;
+      $("pack-price").value = 0;
+      $("pack-used").value = 0;
+    }
+    total();
+  };
+  const total = wireSale(available, pack);
+  $("sale-category").onchange = () => {
+    const c = $("sale-category").value,
+      items = available.filter((p) => !c || (p.cat || "General") === c);
+    $("product").innerHTML = productOptions(items);
+    v.querySelectorAll("[data-sale-id]").forEach((b) => {
+      b.hidden = !!c && b.dataset.category !== c;
+      b.setAttribute("aria-pressed", "false");
+    });
+    total();
+  };
+  v.querySelectorAll("[data-sale-id]").forEach(
+    (b) =>
+      (b.onclick = () => {
+        $("product").value = b.dataset.saleId;
+        total();
+        v.querySelectorAll("[data-sale-id]").forEach((x) =>
+          x.setAttribute("aria-pressed", String(x === b)),
+        );
+      }),
+  );
+  total();
+  photoConnect(v);
+  return;
+}
+
 function wireSale(available,pack){
  const basket=[],product=$("product"),qty=$("qty"),form=$("form"),submit=form.querySelector("button.primary")
  let selected="",last=""
  const get=()=>available.find(x=>x.id===product.value)
- const remaining=(p,o)=>Math.floor(((p.mode==="variants"?o.stock:p.stock)-sum(basket.filter(l=>l.pid===p.id&&(p.mode!=="variants"||l.optionId===o.id)),unitsSold))/(o?.size||1))
+ const remaining=(p,o)=>!tracksStock(p)?Infinity:Math.floor(((p.mode==="variants"?o.stock:p.stock)-sum(basket.filter(l=>l.pid===p.id&&(p.mode!=="variants"||l.optionId===o.id)),unitsSold))/(o?.size||1))
  function line(){
   const p=get(),o=p.options?.find(x=>x.id===selected),q=Number(qty.value)
   if(p.options&&!o)return null
-  const size=o?.size||1
-  return {pid:p.id,name:p.name,cat:p.cat||"General",qty:q,price:o?.price??p.price,
-   cost:p.mode==="variants"?o.cost+o.extra:(p.cost+p.extra)*size,
-   ...(split?{modeAtSale:p.mode||"simple"}:{}),...(o?{optionId:o.id,optionLabel:o.label,packSize:size}:{}),max:remaining(p,o)}
+  return {...saleLine(p,o,q),max:remaining(p,o)}
  }
  function total(){
   const p=get()
@@ -569,7 +752,7 @@ function wireSale(available,pack){
   $("qty-caption").textContent=p.mode==="packs"?"Cantidad de promociones":"Cantidad"
   const l=line(),extra=pack()?.total||0,units=Number($("pack-units").value)
   $("pack-unit").textContent=units>0?"Costo por unidad: "+money(num("pack-price")/units/100):"Revisá la cantidad"
-  $("line-info").textContent=l?"Disponibles: "+l.max+" · "+unitsSold(l)+" unidades · "+m(l.qty*l.price):"Elegí una opción para continuar."
+  $("line-info").textContent=l?(tracksStock(p)?"Disponibles: "+l.max+" · ":"")+unitsSold(l)+" unidades · "+m(l.qty*l.price):"Elegí una opción para continuar."
   const lines=basket.length?basket:l?[l]:[],cost=sum(lines,x=>x.cost*x.qty)+extra,rev=sum(lines,x=>x.price*x.qty)
   $("total").textContent=(basket.length?"Total carrito: ":"Total: ")+m(rev)+" · Embalaje: "+m(extra)+" · Ganancia bruta: "+m(rev-cost)+" · "+pct(rev-cost,cost)+" sobre costo"
   $("basket").innerHTML=basket.length?'<h3>Carrito</h3><small>Solo se cobran los artículos agregados. El embalaje se aplica una vez.</small>'+basket.map((x,i)=>'<p>'+esc(titleOf(x))+' × '+x.qty+' · '+m(x.qty*x.price)+' <button type="button" data-remove="'+i+'">Quitar</button></p>').join(""):""
@@ -578,7 +761,7 @@ function wireSale(available,pack){
  }
  function checked(){
   const l=line()
-  if(!l||!Number.isSafeInteger(l.qty)||l.qty<1||l.qty>l.max||![l.price*l.qty,l.cost*l.qty].every(Number.isSafeInteger)){
+  if(!l||!validLine(l)||l.qty>l.max){
    aviso(l?"Revisá la cantidad, el importe y el stock disponible.":"Elegí una opción.");return
   }
   delete l.max;return l
@@ -592,19 +775,8 @@ function wireSale(available,pack){
   if(!packaging)return aviso("Revisá los datos del embalaje")
   const lines=basket.length?basket:[checked()]
   if(!lines[0])return
-  const n=structuredClone(db),ticket=uid()
-  for(const [i,l] of lines.entries()){
-   const p=n.products.find(x=>x.id===l.pid),count=unitsSold(l)
-   if(!p||(p.mode!=="variants"&&p.stock<count))return aviso("Stock insuficiente")
-   if(p.mode==="variants"){
-    const o=p.options.find(x=>x.id===l.optionId)
-    if(!o||o.stock<count)return aviso("Stock insuficiente para esa variante")
-    o.stock-=count
-   }
-   p.stock-=count
-   n.sales.push({...l,id:uid(),ticket,...(i?{}:{packaging}),pay:$("pay").value,event:db.event,date:date()})
-  }
-  await registerTicket(n,n.sales.slice(db.sales.length))
+  if(!form.isConnected)return
+  await chargeSale(lines,$("pay").value,packaging)
  }
  form.oninput=e=>{if(e.target!==product&&e.target!==$("sale-category"))total()}
  product.onchange=total
@@ -622,7 +794,8 @@ function stockEditor(view){
  <div class="grid"><label>Buscar producto o variante<input type="search" id="stock-search"></label>
  <label>Categoría<select id="stock-category"><option value="">Todas</option>${categories.map(cat=>'<option>'+esc(cat)+'</option>').join("")}</select></label></div>
  ${photos.size?'<button type="button" data-connect-drive>Conectar Drive para ver fotos</button>':""}
- <p>Ingresá la cantidad que tenés de cada artículo.</p><div id="stock-items"></div>
+ <p>Ingresá la cantidad que tenés de cada artículo.</p>
+ ${activeProducts().some(p=>!tracksStock(p))?"<small>Los productos sin control de stock no aparecen en esta lista. Podés cambiarlo en Productos → Editar.</small>":""}<div id="stock-items"></div>
  <p id="stock-empty" hidden>Sin productos para mostrar.</p>
  <div class="stock-save"><button id="bulk-save" class="primary">Guardar cambios</button>
  <small id="bulk-status" role="status"></small></div></section>`
@@ -733,7 +906,7 @@ if(!locked()&&(!db.name.trim()||db.name==="Mi comercio")){
  form('<h2>¡Bienvenido a FeriaApp!</h2><p>Para empezar, contanos cómo se llama tu negocio. Podés cambiar el nombre más adelante en Configuración.</p>'+field("Nombre del local o emprendimiento","welcome-name","text","","maxlength=120 placeholder='Ej. Artesanías del Sol'")+'<label>Feria, local o lugar de venta (opcional)<input id="welcome-event" maxlength="120" placeholder="Ej. Feria Plaza Martínez"></label>',()=>{const name=$("welcome-name").value.trim();if(!name||name==="Mi comercio"){aviso("Ingresá el nombre de tu emprendimiento.");return}tab="Inicio";save({...db,name,event:($("welcome-event").value.trim()||"General")})},"Guardar y comenzar");return}
 if(tab==="Stock"){stockEditor(v);return}
 if(tab==="Mi tienda online"){shopScreen();return}
-if(tab==="Inicio"){let sales=db.sales.filter(s=>s.date===date()),ex=db.expenses.filter(s=>s.date===date()),rev=sum(sales,s=>s.price*s.qty),cost=sum(sales,s=>saleCost(s)),expenses=sum(ex,s=>s.amount);let groups={};db.sales.forEach(s=>{let g=groups[JSON.stringify([s.pid,s.optionLabel||""])]||(groups[JSON.stringify([s.pid,s.optionLabel||""])]={name:titleOf(s),qty:0,profit:0,cost:0});g.qty+=unitsSold(s);g.cost+=saleCost(s);g.profit+=(s.price*s.qty-saleCost(s))});v.innerHTML='<h2>Hoy · '+date()+'</h2><div class="grid">'+tile("Ingresos",m(rev))+tile("Costo vendido",m(cost))+tile("Ganancia bruta",m(rev-cost))+tile("Ganancia sobre costo",pct(rev-cost,cost))+tile("Gastos",m(expenses))+tile("Resultado",m(rev-cost-expenses))+tile("Resultado sobre costos y gastos",pct(rev-cost-expenses,cost+expenses))+tile("Unidades",sum(sales,unitsSold))+'</div><section id="inventory"></section><section><h2>Cobros de hoy</h2>'+table(["Medio","Total"],["Efectivo","Tarjeta","Transferencia"].map(p=>[p,m(sum(sales.filter(s=>s.pay===p),s=>s.price*s.qty))]))+'</section><section><h2>Ventas por categoría · Hoy</h2>'+categoryReport(sales)+'</section><section><h2>Ventas por categoría · Histórico</h2>'+categoryReport(db.sales)+'</section><section><h2>Productos más vendidos · Histórico</h2>'+table(["Artículo","Unidades","Ganancia bruta","% sobre costo"],Object.values(groups).sort((a,b)=>b.qty-a.qty).map(g=>[esc(g.name),g.qty,m(g.profit),pct(g.profit,g.cost)]))+'</section>';inventoryPanel();return}
+if(tab==="Inicio"){let sales=db.sales.filter(s=>s.date===date()),ex=db.expenses.filter(s=>s.date===date()),rev=sum(sales,s=>s.price*s.qty),cost=sum(sales,s=>saleCost(s)),expenses=sum(ex,s=>s.amount);let groups={};db.sales.forEach(s=>{let g=groups[JSON.stringify([s.pid,s.optionLabel||""])]||(groups[JSON.stringify([s.pid,s.optionLabel||""])]={name:titleOf(s),qty:0,profit:0,cost:0});g.qty+=unitsSold(s);g.cost+=saleCost(s);g.profit+=(s.price*s.qty-saleCost(s))});v.innerHTML='<h2>Hoy · '+date()+'</h2><div class="grid">'+tile("Ingresos",m(rev))+tile("Costo vendido",m(cost))+tile("Ganancia bruta",m(rev-cost))+tile("Ganancia sobre costo",pct(rev-cost,cost))+tile("Gastos",m(expenses))+tile("Resultado",m(rev-cost-expenses))+tile("Resultado sobre costos y gastos",pct(rev-cost-expenses,cost+expenses))+tile("Unidades",sum(sales,unitsSold))+'</div><section id="inventory"></section><section><h2>Cobros de hoy</h2>'+table(["Medio","Total"],payments.map(p=>[p,m(sum(sales.filter(s=>s.pay===p),s=>s.price*s.qty))]))+'</section><section><h2>Ventas por categoría · Hoy</h2>'+categoryReport(sales)+'</section><section><h2>Ventas por categoría · Histórico</h2>'+categoryReport(db.sales)+'</section><section><h2>Productos más vendidos · Histórico</h2>'+table(["Artículo","Unidades","Ganancia bruta","% sobre costo"],Object.values(groups).sort((a,b)=>b.qty-a.qty).map(g=>[esc(g.name),g.qty,m(g.profit),pct(g.profit,g.cost)]))+'</section>';inventoryPanel();return}
 if(tab==="Productos"){const base=defaultLimit();let p=activeProducts().find(x=>x.id===edit)||{},draftPhoto=p.photo||null;form('<h2>'+(edit?"Editar":"Nuevo")+' producto</h2>'+field("Nombre","name","text",p.name)+('<label>Categoría<select id="cat-select">'+categoryList().map(c=>'<option value="'+esc(c)+'" '+(c===(p.cat||"General")?"selected":"")+'>'+esc(c)+'</option>').join("")+'<option value="">＋ Agregar nueva categoría</option></select></label><label id="cat-new-label" hidden>Nueva categoría<input id="cat" maxlength="100" placeholder="Ej. Abanicos" value="'+esc(p.cat||"General")+'"></label>')+'<div id="options-editor"></div>'+field("Costo unitario ($)" ,"cost","number",(p.cost||0)/100,'min="0" step=".01"')+field("Costo adicional ($)","extra","number",(p.extra||0)/100,'min="0" step=".01"')+field("Precio de venta ($)","price","number",(p.price||0)/100,'min="0" step=".01"')+field("Stock disponible","stock","number",p.stock||0,'min="0" step="1"')+'<div class="drive-tools"><button type="button" id="pick-photo">Elegir / subir foto desde Drive</button><button type="button" id="remove-photo">Quitar foto</button></div><div id="photo-preview" class="drive-preview"></div><small id="photo-status" class="drive-status"></small><label>Ganancia deseada sobre costo (%)<input id="markup" type="number" step="any" min="-100" placeholder="Ej. 300"></label><p id="calc"></p>',async()=>{const owner=user;let row={id:edit||uid(),name:$("form").dataset.template||$("name").value.trim(),cat:$("cat").value.trim(),cost:num("cost"),extra:num("extra"),price:num("price"),stock:Number($("stock").value)};if(!row.name||!row.cat){aviso("Ingresá nombre y categoría");return}row.cat=categoryList().find(c=>c.toLocaleLowerCase("es")===row.cat.toLocaleLowerCase("es"))||row.cat;if(draftPhoto){row.photo=draftPhoto;if(p.publicPhotoId===draftPhoto.id)row.publicPhotoId=p.publicPhotoId;if(p.cloudPhotoId===draftPhoto.id)row.cloudPhotoId=p.cloudPhotoId;}let n=structuredClone(db);try{if(!await applyOptions(row,n))return}catch(e){aviso(e.message);return}if($("form").dataset.template){await save(n);return}n.products=n.products.filter(x=>x.id!==row.id).concat(row);
  const editing=edit
  edit=null
@@ -743,9 +916,7 @@ if(tab==="Productos"){const base=defaultLimit();let p=activeProducts().find(x=>x
  const applyOptions=optionsEditor(p);const photoForm=$("form");function showDraft(){if(!photoForm.isConnected)return;$("photo-preview").innerHTML=draftPhoto?photoMarkup({...p,photo:draftPhoto}):"";$("photo-status").textContent=draftPhoto?draftPhoto.name:"Sin fotografía (opcional)";hydratePhotos($("photo-preview"))}
  Drive.prepare().catch(()=>{});showDraft();$("pick-photo").onclick=async()=>{const btn=$("pick-photo"),u=user?.uid;btn.disabled=true;const submit=photoForm.querySelector('button.primary');if(submit)submit.disabled=true;try{const photo=await Drive.selectPhoto();if(photo&&photoForm.isConnected&&user?.uid===u&&!locked()){await Drive.imageURL(photo.id);if(!photoForm.isConnected||user?.uid!==u)return;draftPhoto=photo;showDraft();hydratePhotos(v)}}catch(e){if(photoForm.isConnected)$("photo-status").textContent=e.message}finally{btn.disabled=false;if(submit)submit.disabled=false}};$("remove-photo").onclick=()=>{draftPhoto=null;showDraft()};
  catalogPanel(v,base);return}
-if(tab==="Vender"){let available=activeProducts().filter(p=>p.options?p.options.some(o=>stockOf(p,o)>0):p.stock>0);const presets=[...new Map(db.sales.filter(s=>s.packaging?.name).map(s=>[s.packaging.name,s.packaging])).values()];if(!available.length){v.innerHTML="<section>Cargá productos con stock para empezar a vender.</section>";return}form('<h2>Nueva venta</h2><button type="button" data-connect-drive>Conectar Drive para ver fotos</button><label>Categoría<select id="sale-category"><option value="">Todas las categorías</option>'+ [...new Set(available.map(p=>p.cat||"General"))].sort((a,b)=>a.localeCompare(b,"es")).map(c=>'<option value="'+esc(c)+'">'+esc(c)+'</option>').join("")+'</select></label><div class="sale-photo-grid">'+available.map(p=>'<button type="button" data-sale-id="'+esc(p.id)+'" data-category="'+esc(p.cat||"General")+'" aria-pressed="false">'+photoMarkup(p)+'<strong>'+esc(p.name)+'</strong><small>'+priceOf(p)+'</small></button>').join("")+'</div><label>Artículo<select id="product">'+available.map(p=>'<option value="'+p.id+'">'+esc(p.name)+' · '+priceOf(p)+' · stock '+p.stock+'</option>').join("")+'</select></label>'+'<div id="sale-options" class="drive-tools"></div>'+field('<span id="qty-caption">Cantidad</span>',"qty" ,"number",1,'min="1" step="1"')+'<label>Medio de pago<select id="pay"><option>Efectivo</option><option>Tarjeta</option><option>Transferencia</option></select></label><details id="packing"><summary>Bolsa o embalaje de esta venta (opcional)</summary><label>Embalajes anteriores<select id="pack-preset"><option value="">Nuevo / sin embalaje</option>'+presets.map((x,i)=>'<option value="'+i+'">'+esc(x.name)+'</option>').join("")+'</select></label><label>Nombre<input id="pack-name" placeholder="Ej. Bolsa de papel" maxlength="100"></label><label>Unidades por paquete<input id="pack-units" type="number" min="1" step="1" value="1"></label><label>Precio del paquete ($)<input id="pack-price" type="number" min="0" step=".01" value="0"></label><label>Cantidad utilizada en esta venta<input id="pack-used" type="number" min="0" step="1" value="0"></label><p id="pack-unit"></p><small>No incluyas embalajes que ya forman parte del costo del producto.</small></details><p id="line-info"></p><button type="button" id="add-line">+ Agregar al carrito</button><div id="basket"></div><p id="total"></p>',()=>{},"Registrar venta");function pack(){const name=$("pack-name").value.trim(),units=Number($("pack-units").value),price=num("pack-price"),used=Number($("pack-used").value);if(!used)return {name:"",units:1,price:0,used:0,total:0};if(!name||!Number.isSafeInteger(units)||units<1||!Number.isSafeInteger(price)||price<0||!Number.isSafeInteger(used)||used<1)return null;const total=Math.round(price*used/units);if(!Number.isSafeInteger(total))return null;return {name,units,price,used,total}}
-$("pack-preset").onchange=()=>{const p=presets[Number($("pack-preset").value)];if($("pack-preset").value!==""&&p){$("pack-name").value=p.name;$("pack-units").value=p.units;$("pack-price").value=p.price/100;$("pack-used").value=1}else{$("pack-name").value="";$("pack-units").value=1;$("pack-price").value=0;$("pack-used").value=0}total()};
-const total=wireSale(available,pack);$("sale-category").onchange=()=>{const c=$("sale-category").value,items=available.filter(p=>!c||(p.cat||"General")===c);$("product").innerHTML=items.map(p=>'<option value="'+esc(p.id)+'">'+esc(p.name)+' · '+priceOf(p)+' · stock '+p.stock+'</option>').join("");v.querySelectorAll("[data-sale-id]").forEach(b=>{b.hidden=!!c&&b.dataset.category!==c;b.setAttribute("aria-pressed","false")});total()};v.querySelectorAll("[data-sale-id]").forEach(b=>b.onclick=()=>{$("product").value=b.dataset.saleId;total();v.querySelectorAll("[data-sale-id]").forEach(x=>x.setAttribute("aria-pressed",String(x===b)))});total();photoConnect(v);return}
+if(tab==="Vender"){showSales(v);return}
 if(tab==="Historial"){v.innerHTML='<section><h2>Ventas registradas</h2><button id="csv">Exportar CSV</button>'+table(["Fecha","Evento","Categoría","Artículo","Cantidad","Unidades","Cobro","Total","Embalaje","Ganancia","% sobre costo"],db.sales.slice().reverse().map(s=>[s.date,esc(s.event),esc(saleCategory(s)),esc(titleOf(s)),s.qty,unitsSold(s),esc(s.pay),m(s.price*s.qty),m(s.packaging?.total||0),m((s.price*s.qty-saleCost(s))),pct(s.price*s.qty-saleCost(s),saleCost(s))]))+'</section>';$("csv").onclick=()=>download("ventas.csv",["Fecha;Evento;Categoría;Artículo;Cantidad;Unidades;Cobro;Total;Costo;Embalaje;Ganancia bruta;Ganancia sobre costo (%)",...db.sales.map(s=>[s.date,s.event,saleCategory(s),titleOf(s),s.qty,unitsSold(s),s.pay,s.price*s.qty/100,saleCost(s)/100,(s.packaging?.total||0)/100,(s.price*s.qty-saleCost(s))/100,saleCost(s)>0?((s.price*s.qty-saleCost(s))/saleCost(s)*100).toFixed(2):""].map(csv).join(";"))].join("\n"),"text/csv");return}
 if(tab==="Gastos"){
  const types=["Puesto / stand / alquiler de feria","Alquiler del local","Transporte / combustible","Comida y bebida","Publicidad","Servicios","Embalaje e insumos generales","Comisiones","Otros"];
@@ -949,6 +1120,7 @@ onAuthStateChanged(auth, u => {
   $("sync-status").hidden = true;
   epoch++;
   user = u;
+  salePrefs = u ? salePreferences(u.uid) : null;
   db = initial();
   revision = pending = 0;
   sub = null;

@@ -124,6 +124,119 @@ async function sell(p, id, option) {
   await loaded(p);
   if (await p.locator("#stock-notice").count()) await btn(p, "Entendido").click();
 }
+async function quickTests(a, publicPage, pinId) {
+  await tab(a, "Productos");
+  await a.fill("#name", "Dije de amatista");
+  await a.selectOption("#cat-select", "");
+  await a.fill("#cat", "Dijes");
+  await a.fill("#cost", "250");
+  await a.fill("#price", "1800");
+  await a.uncheck("#track-stock");
+  assert(await a.locator("#stock").isHidden());
+  await a.click("#form button.primary");
+  await loaded(a);
+  const item = (await state(a)).db.products.find((p) => p.name === "Dije de amatista");
+  assert.equal(item.trackStock, false);
+  await tab(a, "Vender");
+  await a.click("#add-line");
+  await tab(a, "Venta rápida");
+  await tab(a, "Cancelar");
+  assert(await a.locator("#basket [data-remove]").isVisible());
+  await a.click("#basket [data-remove]");
+  await tab(a, "Venta rápida");
+  assert.equal(await a.locator("[data-quick-id]").count(), 2);
+  await tab(a, "Transferencia");
+  await a.click("#quick-plus");
+  await a.fill("#quick-search", "aMaTisTa");
+  await tab(a, "Dijes");
+  assert.equal(await a.locator("[data-quick-id]:visible").count(), 1);
+  const initial = (await state(a)).db.sales.length;
+  await a.locator("[data-quick-id]:visible").evaluate((b) => {
+    b.click();
+    b.click();
+  });
+  await a.locator(".quick-toast").waitFor();
+  let db = (await state(a)).db;
+  assert.equal(db.sales.length, initial + 1);
+  const sale = db.sales.at(-1);
+  assert.equal(sale.qty, 2);
+  assert.equal(sale.pay, "Transferencia");
+  assert.equal(sale.price, 180000);
+  assert.equal(sale.cost, 25000);
+  assert.equal(db.products.find((x) => x.id === item.id).stock, 0);
+  assert.equal(await a.locator("#quick-qty").inputValue(), "1");
+  assert.equal(await a.locator("[data-payment][aria-pressed=true]").textContent(), "Transferencia");
+  assert.equal(await a.locator("#quick-search").inputValue(), "aMaTisTa");
+  assert.equal(await a.locator("[data-cat][aria-pressed=true]").textContent(), "Dijes");
+  await a.reload();
+  await loaded(a);
+  await tab(a, "Vender");
+  await tab(a, "QR");
+  await a.fill("#quick-qty", "6");
+  const pins = a.locator('[data-quick-id="' + pinId + '"]');
+  assert(await pins.isDisabled());
+  await a.fill("#quick-qty", "2");
+  await pins.click();
+  await tab(a, "Entendido");
+  await loaded(a);
+  db = (await state(a)).db;
+  assert.equal(db.products.find((x) => x.id === pinId).stock, 3);
+  assert.equal(db.sales.at(-1).pay, "QR");
+  await tab(a, "Inicio");
+  assert((await a.locator("tr").filter({ hasText: "QR" }).textContent()).includes("2.000"));
+  await tab(a, "Stock");
+  assert.equal(await a.locator(".stock-entry").count(), 1);
+  await tab(a, "Mi tienda online");
+  await a.click("#shop-all");
+  await a.click("#form button.primary");
+  await tab(a, "Aceptar");
+  await publicPage.reload();
+  const card = publicPage.locator("article").filter({ hasText: "Dije de amatista" });
+  await card.waitFor();
+  assert((await card.textContent()).includes("Disponible"));
+  await card.locator("button").click();
+  await card.locator("button").click();
+  assert(
+    (
+      await publicPage.locator(".cartrow").filter({ hasText: "Dije de amatista" }).textContent()
+    ).includes("2"),
+  );
+  await tab(a, "Vender");
+  await tab(a, "Venta completa");
+  await a.selectOption("#product", item.id);
+  await a.fill("#qty", "8");
+  await a.click("#add-line");
+  await a.selectOption("#product", pinId);
+  await a.fill("#qty", "1");
+  await a.click("#add-line");
+  await a.locator("#packing summary").click();
+  await a.fill("#pack-name", "Bolsa");
+  await a.fill("#pack-price", "30");
+  await a.fill("#pack-used", "1");
+  await a.click("#form > button.primary");
+  await loaded(a);
+  db = (await state(a)).db;
+  assert.equal(db.sales.at(-2).packaging.total, 3000);
+  assert.equal(db.sales.at(-2).ticket, db.sales.at(-1).ticket);
+  assert.equal(db.products.find((x) => x.id === pinId).stock, 2);
+  assert.equal(db.products.find((x) => x.id === item.id).stock, 0);
+  assert.equal(db.sales.length, initial + 4);
+  await tab(a, "Productos");
+  await a.click('[data-edit="' + pinId + '"]');
+  await a.uncheck("#track-stock");
+  await a.click("#form button.primary");
+  await loaded(a);
+  await a.click('[data-edit="' + pinId + '"]');
+  await a.check("#track-stock");
+  assert.equal(await a.locator("#stock").inputValue(), "2");
+  await a.click("#form button.primary");
+  await loaded(a);
+  assert(!errors.length);
+  console.log(
+    "PASS quick sale, payment, quantities, search, double tap, stock opt-out, public shop, cart and packaging",
+  );
+}
+
 async function setup() {
   server.listen(8912, "127.0.0.1");
   env = await initializeTestEnvironment({
@@ -200,11 +313,27 @@ async function run() {
   await a.locator("[data-trash]").waitFor();
   await loaded(a);
   assert(!(await state(a)).db.products[0].trashed);
+  await quickTests(a, publicPage, p.id);
   if (process.env.LEGACY) {
     await a.reload();
     await loaded(a);
-    assert.equal((await state(a)).db.products[0].stock, 5);
+    assert.equal((await state(a)).db.products.find((x) => x.id === p.id).stock, 2);
     assert(!(await state(a)).split);
+    const untracked = (await state(a)).db.products.find((x) => x.trackStock === false);
+    await tab(a, "Productos");
+    await a.click('[data-edit="' + untracked.id + '"]');
+    await a.check("#track-stock");
+    await a.click("#form button.primary");
+    await loaded(a);
+    await tab(a, "Vender");
+    await tab(a, "Venta rápida");
+    await a.fill("#quick-qty", "2");
+    await a.click("[data-quick-id]");
+    await tab(a, "Entendido");
+    await a.locator(".quick-toast").waitFor();
+    assert.equal(await a.locator("[data-quick-id]").count(), 0);
+    assert.equal((await state(a)).db.sales.at(-1).qty, 2);
+    console.log("PASS quick sale of last units in catalog");
     console.log(
       "PASS previous rules, full registration, sale, shop, cart, expense, trash restore, reload",
     );
@@ -298,12 +427,26 @@ async function run() {
   const b = await page();
   await open(b);
   for (const t of [a, b]) await trust(t);
-  await sell(a, "packs", "5 un");
+  await tab(a, "Vender");
+  await tab(a, "Venta rápida");
+  await a.click('[data-quick-id="packs"]');
+  await tab(a, "Cancelar");
+  assert.equal((await state(a)).db.sales.length, 306);
+  await a.click('[data-quick-id="packs"]');
+  await a.locator(".quick-options button").filter({ hasText: "5 un" }).click();
+  await a.locator(".quick-toast").waitFor();
+  await loaded(a);
   assert.equal((await state(a)).db.products[2].stock, 5);
   for (const t of [a, b]) {
     await t.context().setOffline(true);
     await t.waitForFunction(() => !navigator.onLine);
-    await sell(t, "var", "Chico");
+    if (t === a) {
+      await t.click('[data-quick-id="var"]');
+      await t.locator(".quick-options button").filter({ hasText: "Chico" }).click();
+      await tab(t, "Entendido");
+      await loaded(t);
+      await tab(t, "Venta completa");
+    } else await sell(t, "var", "Chico");
     await sell(t, "simple");
     assert.equal((await state(t)).pending, 2);
     await t.goto(origin + "/?from=qr");
