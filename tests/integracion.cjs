@@ -17,10 +17,15 @@ const types = {
   svg: "image/svg+xml",
   html: "text/html",
   png: "image/png",
+  webp: "image/webp",
+  css: "text/css",
   webmanifest: "application/manifest+json",
 };
 const server = http.createServer((req, res) => {
-  const name = new URL(req.url, origin).pathname.split("/").at(-1) || "index.html";
+  const pathname = new URL(req.url, origin).pathname;
+  const name = /^\/ayuda\/[a-z-]+\.(css|js|webp)$/.test(pathname)
+    ? pathname.slice(1)
+    : pathname.split("/").at(-1) || "index.html";
   const path = (name.startsWith("firebase-") ? sdk : dir) + name;
   if (!fs.existsSync(path) || !(name.split(".").at(-1) in types)) {
     res.writeHead(404);
@@ -28,7 +33,7 @@ const server = http.createServer((req, res) => {
     return;
   }
   res.setHeader("Content-Type", types[name.split(".").at(-1)]);
-  if (name.endsWith("png")) return res.end(fs.readFileSync(path));
+  if (name.endsWith("png") || name.endsWith("webp")) return res.end(fs.readFileSync(path));
   let s = fs
     .readFileSync(path, "utf8")
     .replaceAll("https://www.gstatic.com/firebasejs/10.12.5/", origin + "/");
@@ -247,10 +252,43 @@ async function setup() {
     executablePath: process.env.CHROMIUM_PATH || undefined,
   });
 }
+async function helpTests(app) {
+  const popup = app.waitForEvent("popup");
+  await app.click("a.help-link");
+  const help = await popup;
+  await help.waitForSelector("#inicio h2");
+  assert.equal(await help.locator("#topics a").count(), 15);
+  assert.equal(await help.locator("article img").count(), 27);
+  await help.fill("#query", "venta rapida");
+  await help.locator("#matches a").first().click();
+  await help.waitForSelector("#venta-rapida h2");
+  await help.locator("#venta-rapida figure a").first().click();
+  await help.locator("#viewer img").evaluate(img => img.decode());
+  await help.keyboard.press("Escape");
+  await help.goBack();
+  await help.waitForSelector("#inicio h2");
+  await help.close();
+  assert(await app.locator("#refresh").isVisible());
+
+  // Reopen the guide offline on the same device, including an image already viewed.
+  await app.context().setOffline(true);
+  try {
+    const saved = await app.context().newPage();
+    await saved.goto(origin + "/ayuda.html#venta-rapida");
+    await saved.waitForSelector("#venta-rapida h2");
+    await saved.locator("#venta-rapida figure img").first().evaluate(img => img.decode());
+    await saved.close();
+  } finally {
+    await app.context().setOffline(false);
+  }
+  console.log("PASS help link, search, enlarged image, return and offline guide");
+}
+
 async function run() {
   await setup();
   const a = await page();
   await open(a, true);
+  await helpTests(a);
   const uid = (await state(a)).uid;
   const root = "businesses/" + uid;
   const db = env.authenticatedContext(uid, { email, email_verified: true }).firestore();

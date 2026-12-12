@@ -1,0 +1,631 @@
+<!doctype html>
+<html lang="es-AR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="theme-color" content="#fffaf0">
+  <title>Centro de ayuda · FeriaApp</title>
+  <meta name="description" content="Guías con imágenes para cargar productos, vender, controlar el stock y publicar tu tienda en FeriaApp.">
+  <link rel="icon" type="image/svg+xml" href="./feriaapp-icon.svg">
+  <link rel="stylesheet" href="./ayuda/guia.css">
+  <script defer src="./ayuda/guia.js"></script>
+</head>
+<body>
+  <a class="skip" href="#lectura">Ir a la guía</a>
+  <header>
+    <div class="wrap bar">
+      <a class="brand" href="./ayuda.html"><img src="./feriaapp-logo.svg" width="300" height="66" alt="FeriaApp"><span>Centro de ayuda</span></a>
+      <div class="actions">
+        <a href="./instalar.html">Instalar la app</a>
+        <a class="open" href="./cloud.html">Abrir FeriaApp <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12h16m-7-7 7 7-7 7"/></svg></a>
+      </div>
+    </div>
+    <div class="wrap hero">
+      <div>
+        <h1>¿Cómo te <span>ayudamos?</span></h1>
+        <form role="search" hidden>
+          <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10" cy="10" r="7"/><path d="m15 15 6 6"/></svg>
+          <input id="query" type="search" placeholder="Buscá un tema, como «stock»" aria-label="Buscar en las guías" autocomplete="off" aria-controls="resultados">
+          <button type="button" id="clear" hidden aria-label="Borrar búsqueda">×</button>
+        </form>
+      </div>
+      <svg class="market" viewBox="0 0 333 169" aria-hidden="true">
+        <g fill="none" stroke="#14263a" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round">
+          <ellipse cx="175" cy="151" rx="151" ry="10" stroke="none" fill="#f6dfb8"/>
+          <path d="M44 116c-5-22-28-29-33-28 2 18 12 27 33 28ZM42 116q-27-35-6-62 19 25 6 62M42 116q2-30 28-32-4 29-28 32Z" fill="#81c9ac"/>
+          <path d="M43 121v-15m-13-4 12 14 11-15"/>
+          <path d="M23 119h37l-6 32H29Z" fill="#fa9a50"/>
+          <path d="M23 126h36M30 150h29"/>
+          <rect x="85" y="48" width="8" height="84" rx="3" fill="#f9c17e"/>
+          <rect x="240" y="48" width="8" height="84" rx="3" fill="#f9c17e"/>
+          <path d="M73 49h186l-21-35H94Z" fill="#fff"/>
+          <path d="m93 16-19 33h36l12-33Zm58 0-4 33h38l-4-33Zm58 0 13 33h36l-20-33Z" fill="#f36916" stroke="none"/>
+          <path d="M73 49v5c0 24 37 24 37 0 0 24 37 24 37 0 0 24 38 24 38 0 0 24 37 24 37 0 0 24 37 24 37 0v-5Z" fill="#fff"/>
+          <path d="M73 49v5c0 24 37 24 37 0v-5Zm74 0v5c0 24 38 24 38 0v-5Zm75 0v5c0 24 37 24 37 0v-5Z" fill="#fa7931"/>
+          <path d="M95 113h33V88H95Zm33 0h37V83h-37Z" fill="#ffcb81"/>
+          <path d="M107 89v9h8v-9m27-5v10h9V84" fill="#fff"/>
+          <path d="M189 113 194 89h30l4 24Z" fill="#7ccfae"/>
+          <path d="M202 92v-8a7 7 0 0 1 14 0v8"/>
+          <path d="M82 117h169v34H82Z" fill="#78c6ad"/>
+          <rect x="73" y="109" width="185" height="10" rx="4" fill="#fff"/>
+          <path d="M99 131h76m-76 10h51" stroke="#369679"/>
+          <g transform="translate(260 84) rotate(8)">
+            <path d="M0 14h47l5 47H-5Z" fill="#ffe4a3"/>
+            <path d="M12 20V10a11 11 0 0 1 22 0v10"/>
+            <path d="m15 39 7 7 12-16" stroke-width="5" stroke="#087466"/>
+          </g>
+          <path d="M277 46v-9m0 18v8m-7-14h-8m22 0h9M51 28v-7m0 21v-6m-6-4h-7m19 0h6" stroke="#e95909"/>
+        </g>
+      </svg>
+    </div>
+  </header>
+  <main class="wrap">
+    <section id="resultados" hidden>
+      <h2 role="status" aria-live="polite"></h2>
+      <div id="matches"></div>
+      <button id="reset" type="button">Volver a las guías</button>
+    </section>
+    <div class="layout">
+      <aside hidden>
+        <button id="toggle" type="button" aria-controls="topics" aria-expanded="false">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h16"/></svg>
+          Todas las guías
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>
+        </button>
+        <nav id="topics" aria-label="Guías de ayuda"></nav>
+      </aside>
+      <div id="lectura">
+        <div class="tools" hidden>
+          <span id="count"></span>
+          <button type="button" id="copy">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m10 14 4-4M8 10l-3 3a4.2 4.2 0 1 0 6 6l3-3m2-2 3-3a4.2 4.2 0 1 0-6-6l-3 3"/></svg>
+            <span role="status">Copiar enlace</span>
+          </button>
+        </div>
+        <input id="url" aria-label="Enlace a esta guía" readonly hidden>
+        <article id="inicio" data-group="Para empezar" data-title="Tu primera venta" data-terms="empezar primeros pasos ayuda inicio vender tutorial resumen">
+          <h2 tabindex="-1">Tu primera venta</h2>
+          <p class="lead">Seguí estos pasos para cargar un producto, venderlo y revisar cuánto te quedó.</p>
+          <div class="lesson">
+            <div>
+              <ol>
+                <li><strong>Prepará tu puesto.</strong> <a href="#cuenta">Creá tu cuenta</a> o ingresá. Revisá el nombre de la feria donde vas a vender.</li>
+                <li><strong>Cargá un artículo.</strong> En <a href="#productos">Productos</a>, poné el nombre, el costo y el precio. Si vendés sin contar unidades, desmarcá <b>Controlar stock</b>.</li>
+                <li><strong>Registrá la venta.</strong> Entrá en <a href="#venta-rapida">Vender → Venta rápida</a>. Elegí el medio de pago y la cantidad. Tocá el producto cuando hayas cobrado.</li>
+                <li><strong>Revisá el resultado.</strong> En <b>Inicio</b> vas a ver los totales de hoy. En <a href="#historial">Historial</a> podés consultar cada artículo vendido.</li>
+              </ol>
+              <p class="tip">En <b>Venta rápida</b>, tocar un producto simple registra la venta en el momento. Para juntar varios artículos en un solo cobro, usá <a href="#carrito">Venta completa</a>.</p>
+            </div>
+            <figure>
+              <a href="./ayuda/menu.webp" aria-label="Ampliar imagen. El menú principal de FeriaApp">
+                <img src="./ayuda/menu.webp" width="716" height="702" alt="El menú principal de FeriaApp" loading="eager">
+              </a>
+              <figcaption>El menú principal de FeriaApp</figcaption>
+            </figure>
+          </div>
+        </article>
+
+        <article id="cuenta" data-group="Para empezar" data-title="Cuenta y acceso" data-terms="login registro registrar registrarse clave contraseña olvide recuperar prueba usuario mail iniciar sesion">
+          <h2 tabindex="-1">Crear una cuenta o ingresar</h2>
+          <p class="lead">Usá el mismo correo en el celular y en la computadora para entrar a tu negocio.</p>
+          <div class="lesson">
+            <div>
+              <h3>Entrar por primera vez</h3>
+              <ol>
+                <li>Abrí <a href="./cloud.html">FeriaApp</a>. Escribí tu correo y elegí una contraseña de al menos seis caracteres.</li>
+                <li>Tocá <b>Crear cuenta · 30 días de prueba</b>. Revisá tu correo y seguí el enlace de verificación. Si no lo encontrás, mirá en la carpeta de spam.</li>
+                <li>Si ya tenés cuenta, completá tus datos y tocá <b>Ingresar</b>.</li>
+              </ol>
+              <p class="tip">¿Olvidaste la contraseña? Escribí tu correo en la pantalla de acceso y tocá <b>Recuperar contraseña</b>. Revisá tu bandeja de entrada.</p>
+            </div>
+            <figure>
+              <a href="./ayuda/acceso.webp" aria-label="Ampliar imagen. Opciones de ingreso y registro">
+                <img src="./ayuda/acceso.webp" width="716" height="830" alt="Opciones de ingreso y registro" loading="lazy">
+              </a>
+              <figcaption>Opciones de ingreso y registro</figcaption>
+            </figure>
+          </div>
+          <div class="lesson">
+            <div>
+              <h3>Preparar el negocio</h3>
+              <ol>
+                <li>Escribí el nombre de tu emprendimiento. Ese nombre también aparece en la tienda online cuando la publicás.</li>
+                <li>Completá el lugar de venta si ya lo sabés y tocá <b>Guardar y comenzar</b>.</li>
+                <li>Podés <a href="#configuracion">cambiar el nombre o elegir otra feria</a> más adelante.</li>
+              </ol>
+            </div>
+            <figure>
+              <a href="./ayuda/bienvenida.webp" aria-label="Ampliar imagen. Nombre del negocio y lugar de venta">
+                <img src="./ayuda/bienvenida.webp" width="716" height="786" alt="Nombre del negocio y lugar de venta" loading="lazy">
+              </a>
+              <figcaption>Nombre del negocio y lugar de venta</figcaption>
+            </figure>
+          </div>
+        </article>
+
+        <article id="instalar" data-group="Para empezar" data-title="Instalar y compartir" data-terms="descargar android iphone ios safari chrome celular instalar qr computadora compartir">
+          <h2 tabindex="-1">Instalar FeriaApp en el celular</h2>
+          <p class="lead">Accedé a FeriaApp desde el ícono del toldito en la pantalla de inicio.</p>
+          <div class="lesson">
+            <div>
+              <ol>
+                <li>Entrá en <a href="./instalar.html">Instalar FeriaApp</a> desde tu celular. Si aparece el botón <b>Instalar FeriaApp</b>, tocalo y confirmá.</li>
+                <li>Si no aparece, abrí <b>Cómo instalar FeriaApp</b>. Elegí <b>Android</b>, <b>iPhone</b> o <b>Computadora</b> y seguí los pasos de tu dispositivo.</li>
+                <li>Una vez instalada, abrila e ingresá con tu cuenta habitual.</li>
+              </ol>
+              <p class="tip">Para recomendar la app, usá <b>WhatsApp</b>, <b>Copiar enlace</b> o <b>Descargar QR</b> en la página de instalación. Para que un cliente vea tus productos, compartí el enlace de <a href="#tienda">tu tienda online</a>.</p>
+            </div>
+            <figure>
+              <a href="./ayuda/instalar.webp" aria-label="Ampliar imagen. Guía de instalación en Android">
+                <img src="./ayuda/instalar.webp" width="716" height="616" alt="Guía de instalación en Android" loading="lazy">
+              </a>
+              <figcaption>Guía de instalación en Android</figcaption>
+            </figure>
+          </div>
+        </article>
+
+        <article id="productos" data-group="Catálogo" data-title="Cargar productos" data-terms="agregar crear nuevo producto precio de venta costo cantidad margen ganancia stock categoria">
+          <h2 tabindex="-1">Cargar un producto</h2>
+          <p class="lead">Empezá con un artículo sencillo. En el ejemplo vamos a vender pines por unidad.</p>
+          <div class="lesson">
+            <div>
+              <h3>Nombre y categoría</h3>
+              <ol>
+                <li>Entrá en <b>Productos</b>. En <b>Nuevo producto</b>, escribí un nombre fácil de reconocer al vender.</li>
+                <li>Elegí una categoría o seleccioná <b>＋ Agregar nueva categoría</b> y escribí su nombre.</li>
+                <li>En <b>¿Cómo vendés este producto?</b> elegí <b>Por unidad</b>. También podés configurar <a href="#variantes">talles, tamaños o packs</a>.</li>
+              </ol>
+              <p class="tip">Si trabajás a pedido o preferís <a href="#stock">vender sin stock</a>, desmarcá <b>Controlar stock</b>. Podés cambiarlo al editar el producto.</p>
+            </div>
+            <figure>
+              <a href="./ayuda/producto.webp" aria-label="Ampliar imagen. Alta de pines en la categoría Accesorios">
+                <img src="./ayuda/producto.webp" width="716" height="1076" alt="Alta de pines en la categoría Accesorios" loading="lazy">
+              </a>
+              <figcaption>Alta de pines en la categoría Accesorios</figcaption>
+            </figure>
+          </div>
+          <div class="lesson">
+            <div>
+              <h3>Costo, precio y existencias</h3>
+              <ol>
+                <li>En <b>Costo unitario</b> ingresá lo que te cuesta una unidad. Sumá en <b>Costo adicional</b> solo lo que corresponda a esa unidad, como una tarjeta de presentación.</li>
+                <li>Escribí el <b>Precio de venta</b>. Si tenés un costo cargado, también podés indicar la ganancia deseada sobre el costo para calcular el precio.</li>
+                <li>Si controlás el stock, ingresá las unidades disponibles. Podés fijar un aviso mínimo y <a href="#fotos">elegir una foto</a>.</li>
+                <li>Revisá el cálculo y tocá <b>Guardar producto</b>. Lo vas a encontrar más abajo, en <b>Catálogo</b>.</li>
+              </ol>
+              <p class="tip">Un pin que cuesta $700 y se vende a $2.000 deja $1.300 de ganancia bruta antes de descontar los gastos de la feria.</p>
+            </div>
+            <figure>
+              <a href="./ayuda/precio.webp" aria-label="Ampliar imagen. Costo, precio de venta y stock de pines">
+                <img src="./ayuda/precio.webp" width="716" height="960" alt="Costo, precio de venta y stock de pines" loading="lazy">
+              </a>
+              <figcaption>Costo, precio de venta y stock de pines</figcaption>
+            </figure>
+          </div>
+        </article>
+
+        <article id="variantes" data-group="Catálogo" data-title="Talles, tamaños y packs" data-terms="opciones color modelo medida pañuelo pack packs pares par pins pines cantidad calcos stickers promociones variantes">
+          <h2 tabindex="-1">Talles, tamaños y packs</h2>
+          <p class="lead">Elegí según cómo contás la mercadería. Cada variante puede tener su propio stock. Las promociones comparten las mismas unidades.</p>
+          <div class="lesson">
+            <div>
+              <h3>Variantes con stock separado</h3>
+              <ol>
+                <li>En <b>Productos</b>, elegí <b>Con variantes</b>. En <b>¿Qué cambia?</b> escribí, por ejemplo, «Tamaño».</li>
+                <li>Cargá una opción por medida, como 50×50, 70×70 y 90×90. Completá el costo, el precio y, si corresponde, el stock y el aviso de cada una.</li>
+                <li>Usá <b>+ Agregar opción</b> si necesitás otra medida. Revisá el stock distribuido y tocá <b>Guardar producto</b>.</li>
+              </ol>
+              <p class="tip">Si vendés un pañuelo de 50×50, solo baja el stock de esa medida. Los de 70×70 y 90×90 quedan iguales.</p>
+            </div>
+            <figure>
+              <a href="./ayuda/talles.webp" aria-label="Ampliar imagen. Pañuelo con una opción de tamaño 50×50">
+                <img src="./ayuda/talles.webp" width="716" height="1220" alt="Pañuelo con una opción de tamaño 50×50" loading="lazy">
+              </a>
+              <figcaption>Pañuelo con una opción de tamaño 50×50</figcaption>
+            </figure>
+          </div>
+          <div class="lesson">
+            <div>
+              <h3>Packs con stock compartido</h3>
+              <ol>
+                <li>En <b>¿Cómo vendés este producto?</b> elegí <b>Por cantidad o promociones</b>. Cargá el costo de una unidad y el stock en unidades sueltas.</li>
+                <li>En cada opción indicá <b>Unidades por promoción</b> y el <b>Precio total de la promoción</b>. Podés ofrecer un calco por $500 y cinco por $2.000.</li>
+                <li>Guardá el producto. Al vender, la cantidad indica cuántos packs entregás.</li>
+              </ol>
+              <p class="tip">Si tenés 40 calcos y vendés 2 packs de 5, cobrás $4.000 y quedan 30 calcos.</p>
+            </div>
+            <figure>
+              <a href="./ayuda/packs.webp" aria-label="Ampliar imagen. Calcos por unidad o en promoción de cinco">
+                <img src="./ayuda/packs.webp" width="716" height="1470" alt="Calcos por unidad o en promoción de cinco" loading="lazy">
+              </a>
+              <figcaption>Calcos por unidad o en promoción de cinco</figcaption>
+            </figure>
+          </div>
+        </article>
+
+        <article id="catalogo" data-group="Catálogo" data-title="Edición y plantillas" data-terms="plantilla duplicar copiar producto eliminar borrar restaurar recuperar papelera editar modificar precio cambiar precios">
+          <h2 tabindex="-1">Editar, reutilizar o borrar productos</h2>
+          <p class="lead">Encontrá los artículos guardados al final de Productos, en la sección Catálogo.</p>
+          <div class="lesson">
+            <div>
+              <h3>Editar o sacar un artículo</h3>
+              <ol>
+                <li>Buscá el artículo en <b>Catálogo</b> y tocá <b>Editar</b>. Cambiá los datos y tocá <b>Guardar producto</b>.</li>
+                <li>Para retirarlo, tocá <b>Borrar</b> y confirmá. Pasa a la papelera y deja de ofrecerse. Las ventas anteriores se conservan.</li>
+                <li>Para recuperarlo, abrí <b>Papelera</b> y tocá <b>Restaurar</b>. Si querés volver a mostrarlo al público, seleccionalo en <a href="#tienda">Mi tienda online</a>.</li>
+              </ol>
+            </div>
+            <figure>
+              <a href="./ayuda/catalogo.webp" aria-label="Ampliar imagen. Botones Editar y Borrar en el catálogo">
+                <img src="./ayuda/catalogo.webp" width="580" height="622" alt="Botones Editar y Borrar en el catálogo" loading="lazy">
+              </a>
+              <figcaption>Botones Editar y Borrar en el catálogo</figcaption>
+            </figure>
+          </div>
+          <div class="lesson">
+            <div>
+              <h3>Usar una plantilla</h3>
+              <ol>
+                <li>Al cargar un artículo, abrí <b>Plantillas de producto</b>. En el campo para guardar una plantilla, elegí un nombre y guardá el producto.</li>
+                <li>Para el siguiente diseño, abrí <b>Nuevo producto</b>, elegí la plantilla y tocá <b>Usar plantilla</b>.</li>
+                <li>Revisá la categoría, las opciones, los costos y los precios que se copiaron. Completá el nombre, el stock y la foto del nuevo artículo antes de guardarlo.</li>
+              </ol>
+              <p class="tip">Podés actualizar la plantilla sin cambiar los artículos que ya vendés.</p>
+            </div>
+            <figure>
+              <a href="./ayuda/plantilla.webp" aria-label="Ampliar imagen. Plantilla para otros modelos de pañuelos">
+                <img src="./ayuda/plantilla.webp" width="716" height="822" alt="Plantilla para otros modelos de pañuelos" loading="lazy">
+              </a>
+              <figcaption>Plantilla para otros modelos de pañuelos</figcaption>
+            </figure>
+          </div>
+        </article>
+
+        <article id="fotos" data-group="Catálogo" data-title="Fotos de productos" data-terms="imagenes fotografía imagen drive google conectar subir publicar cambiar cuenta foto fotos agregar poner cargar">
+          <h2 tabindex="-1">Agregar y publicar fotos</h2>
+          <p class="lead">Podés tener una foto para reconocer el producto al vender y decidir después si la mostrás en tu tienda.</p>
+          <div class="lesson">
+            <div>
+              <h3>Elegir una foto</h3>
+              <ol>
+                <li>En <b>Productos</b> cargá un artículo o tocá <b>Editar</b>.</li>
+                <li>Tocá <b>Elegir / subir foto desde Drive</b>. Elegí la cuenta de Google que contiene la foto y seleccioná el archivo.</li>
+                <li>Revisá la vista previa y tocá <b>Guardar producto</b>. Para sacar la foto del artículo usá <b>Quitar foto</b> y volvé a guardar.</li>
+              </ol>
+              <p class="tip">Si no ves una foto anterior, usá <b>Conectar / cambiar cuenta de Drive</b> y elegí la cuenta donde está el archivo original.</p>
+            </div>
+            <figure>
+              <a href="./ayuda/fotos.webp" aria-label="Ampliar imagen. Selector de Drive en Productos">
+                <img src="./ayuda/fotos.webp" width="716" height="898" alt="Selector de Drive en Productos" loading="lazy">
+              </a>
+              <figcaption>Selector de Drive en Productos</figcaption>
+            </figure>
+          </div>
+          <div class="lesson">
+            <div>
+              <h3>Mostrar fotos a compradores</h3>
+              <ol>
+                <li>En <a href="#tienda">Mi tienda online</a> seleccioná los artículos, marcá <b>Tienda publicada</b> y guardá.</li>
+                <li>En <b>Fotografías de la tienda</b> tocá <b>Publicar fotos de la tienda</b>. Confirmá que querés hacer públicas las fotos seleccionadas.</li>
+                <li>Revisá el mensaje de publicación y tocá <b>Abrir tienda</b> para comprobar el resultado. Si reemplazás una foto, volvé a publicarla.</li>
+              </ol>
+            </div>
+            <figure>
+              <a href="./ayuda/publicar.webp" aria-label="Ampliar imagen. Publicación de copias para la tienda">
+                <img src="./ayuda/publicar.webp" width="716" height="850" alt="Publicación de copias para la tienda" loading="lazy">
+              </a>
+              <figcaption>Publicación de copias para la tienda</figcaption>
+            </figure>
+          </div>
+        </article>
+
+        <article id="venta-rapida" data-group="En la feria" data-title="Venta rápida" data-terms="venta rapida cobrar forma pago efectivo transferencia tarjeta qr vender touch cantidad unidades">
+          <h2 tabindex="-1">Vender con un toque</h2>
+          <p class="lead">Usá este modo cuando el cliente lleva un solo artículo o varias unidades del mismo producto.</p>
+          <div class="lesson">
+            <div>
+              <h3>Elegir cómo te pagaron</h3>
+              <ol>
+                <li>Entrá en <b>Vender → Venta rápida</b>. Elegí <b>Efectivo</b>, <b>Transferencia</b>, <b>QR</b> o <b>Tarjeta</b>. Esta elección registra cómo cobraste. El pago lo gestionás por tu cuenta.</li>
+                <li>Ajustá la cantidad con <b>−</b> y <b>+</b> o escribí el número. Buscá el producto por nombre o categoría. El importe que aparece en cada producto ya incluye la cantidad elegida.</li>
+                <li>Verificá que recibiste el pago y tocá el producto. Esperá el aviso de venta registrada o de sincronización pendiente.</li>
+              </ol>
+              <p class="tip">El toque registra la venta sin otra confirmación. La cantidad vuelve a 1 y queda seleccionado el medio de pago. Revisalo antes de la próxima venta.</p>
+            </div>
+            <figure>
+              <a href="./ayuda/rapida.webp" aria-label="Ampliar imagen. Dos pines por transferencia suman $4.000">
+                <img src="./ayuda/rapida.webp" width="716" height="1220" alt="Dos pines por transferencia suman $4.000" loading="lazy">
+              </a>
+              <figcaption>Dos pines por transferencia suman $4.000</figcaption>
+            </figure>
+          </div>
+          <div class="lesson">
+            <div>
+              <h3>Si tiene opciones</h3>
+              <ol>
+                <li>Tocá el producto. Vas a ver los tamaños, modelos o packs disponibles y el importe de cada opción.</li>
+                <li>Elegí la opción que entregaste para registrar la venta. Si te equivocaste de artículo, tocá <b>Cancelar</b> antes de elegir.</li>
+                <li>Si el cliente lleva dos modelos distintos, usá <a href="#carrito">Venta completa</a> para juntarlos en un mismo cobro.</li>
+              </ol>
+              <p class="tip">¿Falta un artículo? Borrá la búsqueda, elegí <b>Todas</b> si hay categorías y revisá las existencias en <a href="#stock">Stock</a>.</p>
+            </div>
+            <figure>
+              <a href="./ayuda/variante.webp" aria-label="Ampliar imagen. Elección de medida y precio del pañuelo">
+                <img src="./ayuda/variante.webp" width="720" height="740" alt="Elección de medida y precio del pañuelo" loading="lazy">
+              </a>
+              <figcaption>Elección de medida y precio del pañuelo</figcaption>
+            </figure>
+          </div>
+        </article>
+
+        <article id="carrito" data-group="En la feria" data-title="Venta con carrito" data-terms="embalaje bolsa paquete carrito venta completa medio de pago agregar quitar cobrar varias cosas">
+          <h2 tabindex="-1">Cobrar varios artículos juntos</h2>
+          <p class="lead">En Venta completa podés revisar el pedido, agregar una bolsa y corregir cantidades antes de cobrar.</p>
+          <div class="lesson">
+            <div>
+              <ol>
+                <li>Entrá en <b>Vender → Venta completa</b>. Seleccioná el artículo y, si corresponde, su variante. Indicá la cantidad y tocá <b>+ Agregar al carrito</b>.</li>
+                <li>Repetí el paso con cada producto. Si una cantidad está mal, tocá <b>Quitar</b> y agregá el artículo de nuevo.</li>
+                <li>Elegí el <b>Medio de pago</b>. Si usaste una bolsa, abrí <b>Bolsa o embalaje de esta venta</b> y completá los datos para sumar ese costo una sola vez.</li>
+                <li>Revisá el total y tocá <b>Cobrar carrito</b> cuando hayas recibido el pago.</li>
+              </ol>
+              <p class="tip">Con artículos en el carrito, solo se cobran los que figuran en la lista. Si vendés un producto sin armar un carrito, podés usar <b>Registrar venta</b> directamente.</p>
+            </div>
+            <figure>
+              <a href="./ayuda/carrito.webp" aria-label="Ampliar imagen. Un pin y un llavero en un cobro de $5.500">
+                <img src="./ayuda/carrito.webp" width="716" height="972" alt="Un pin y un llavero en un cobro de $5.500" loading="lazy">
+              </a>
+              <figcaption>Un pin y un llavero en un cobro de $5.500</figcaption>
+            </figure>
+          </div>
+        </article>
+
+        <article id="stock" data-group="En la feria" data-title="Stock y alertas" data-terms="stock minimo alerta aviso agotado faltante reposicion unidades cantidad modificar inventario lista sin stock existencias mercaderia vender sin stock saldo reponer cargar stock desactivar control inventario vendo">
+          <h2 tabindex="-1">Actualizar el stock y recibir avisos</h2>
+          <p class="lead">Corregí varias cantidades juntas, definí cuándo querés recibir un aviso o vendé sin controlar existencias.</p>
+          <div class="lesson">
+            <div>
+              <h3>Ajustar varias cantidades</h3>
+              <ol>
+                <li>Abrí <b>Stock</b>. Buscá un artículo o variante, o filtrá por categoría.</li>
+                <li>Escribí cuántas unidades tenés en total. Si había 8 y recibiste 4, ingresá <b>12</b>.</li>
+                <li>Modificá el resto de los artículos que necesites y tocá <b>Guardar cambios</b>.</li>
+              </ol>
+              <p class="tip">Cada talle tiene su propia cantidad. Para los <a href="#variantes">packs</a>, contá las unidades sueltas de todas las presentaciones juntas.</p>
+            </div>
+            <figure>
+              <a href="./ayuda/stock.webp" aria-label="Ampliar imagen. Cambio de stock de un pañuelo en la lista">
+                <img src="./ayuda/stock.webp" width="716" height="1308" alt="Cambio de stock de un pañuelo en la lista" loading="lazy">
+              </a>
+              <figcaption>Cambio de stock de un pañuelo en la lista</figcaption>
+            </figure>
+          </div>
+          <div class="lesson">
+            <div>
+              <h3>Elegir cuándo recibir avisos</h3>
+              <ol>
+                <li>En <b>Configuración → Stock mínimo general</b>, elegí el límite y guardá. El valor inicial es 3.</li>
+                <li>Para usar otro límite en un producto o variante, entrá en <b>Productos → Editar</b>. Dejá el campo de aviso vacío para usar el límite general o poné 0 para desactivarlo.</li>
+                <li>El aviso aparece al pasar de estar por encima del límite a quedar en ese valor o por debajo, y al agotar las unidades si los avisos están activos.</li>
+              </ol>
+              <p class="tip">En <b>Inicio → Lista de reposición</b> podés revisar qué falta, descargar un CSV para Excel o elegir <b>Imprimir / PDF</b>.</p>
+            </div>
+            <figure>
+              <a href="./ayuda/aviso.webp" aria-label="Ampliar imagen. Alerta al pasar de cinco pines a tres">
+                <img src="./ayuda/aviso.webp" width="724" height="468" alt="Alerta al pasar de cinco pines a tres" loading="lazy">
+              </a>
+              <figcaption>Alerta al pasar de cinco pines a tres</figcaption>
+            </figure>
+          </div>
+          <div class="lesson">
+            <div>
+              <h3>Vender sin controlar stock</h3>
+              <ol>
+                <li>En <b>Productos</b> abrí un artículo con <b>Editar</b> o creá uno nuevo.</li>
+                <li>Desmarcá <b>Controlar stock</b> y tocá <b>Guardar producto</b>. Podés venderlo aunque la cantidad guardada sea cero.</li>
+                <li>El artículo deja de aparecer en la lista de stock y de generar avisos. Si lo publicás en la tienda, figura como disponible.</li>
+              </ol>
+              <p class="tip">Cuando vuelvas a activar el control, revisá el recuento. Se conserva la cantidad anterior y las ventas hechas con el control desactivado no se descuentan.</p>
+            </div>
+            <figure>
+              <a href="./ayuda/sin-stock.webp" aria-label="Ampliar imagen. Cómo desactivar el control por producto">
+                <img src="./ayuda/sin-stock.webp" width="716" height="406" alt="Cómo desactivar el control por producto" loading="lazy">
+              </a>
+              <figcaption>Cómo desactivar el control por producto</figcaption>
+            </figure>
+          </div>
+        </article>
+
+        <article id="gastos" data-group="En la feria" data-title="Gastos y ganancias" data-terms="gastos ganancias resultado costos feria transporte puesto alquiler comision ingresos total del dia margen">
+          <h2 tabindex="-1">Calcular el resultado del día</h2>
+          <p class="lead">Registrá los gastos del puesto para saber cuánto te quedó después de vender.</p>
+          <div class="lesson">
+            <div>
+              <h3>Registrar un gasto</h3>
+              <ol>
+                <li>Revisá la <a href="#configuracion">feria actual</a> y entrá en <b>Gastos</b>. Elegí el tipo, como puesto, transporte o comisiones.</li>
+                <li>Escribí el importe y, si querés, un detalle. Si elegís <b>Otros</b>, el detalle es obligatorio.</li>
+                <li>Tocá <b>Guardar gasto</b>. Abajo podés revisar los gastos registrados.</li>
+              </ol>
+              <p class="tip">Evitá contar dos veces los mismos costos. Por ejemplo, si cargaste la bolsa al cobrar el carrito, ya está descontada.</p>
+            </div>
+            <figure>
+              <a href="./ayuda/gastos.webp" aria-label="Ampliar imagen. Gasto de transporte asociado a la feria">
+                <img src="./ayuda/gastos.webp" width="716" height="1118" alt="Gasto de transporte asociado a la feria" loading="lazy">
+              </a>
+              <figcaption>Gasto de transporte asociado a la feria</figcaption>
+            </figure>
+          </div>
+          <div class="lesson">
+            <div>
+              <h3>Leer el resumen de Inicio</h3>
+              <ol>
+                <li><b>Ingresos.</b> Dos pines de $2.000 suman $4.000 en ventas.</li>
+                <li><b>Ganancia bruta.</b> Restá el costo de los dos pines, $1.400 en total. Quedan $2.600.</li>
+                <li><b>Resultado.</b> Al descontar los $600 de transporte, quedan <b>$2.000</b>.</li>
+              </ol>
+              <p class="tip">En <b>Inicio</b> también podés comparar medios de pago, ventas por categoría y los productos más vendidos. Mirá el título de cada cuadro para distinguir los datos de hoy de los históricos.</p>
+            </div>
+            <figure>
+              <a href="./ayuda/resumen.webp" aria-label="Ampliar imagen. Resultado del día después del transporte">
+                <img src="./ayuda/resumen.webp" width="716" height="1150" alt="Resultado del día después del transporte" loading="lazy">
+              </a>
+              <figcaption>Resultado del día después del transporte</figcaption>
+            </figure>
+          </div>
+        </article>
+
+        <article id="historial" data-group="En la feria" data-title="Historial y respaldo" data-terms="historial ver ventas registradas reportes informes exportar csv excel descargar respaldo copia de seguridad json">
+          <h2 tabindex="-1">Consultar ventas y descargar una copia</h2>
+          <p class="lead">Usá el historial para revisar una venta o llevar los datos a una planilla.</p>
+          <div class="lesson">
+            <div>
+              <ol>
+                <li>Entrá en <b>Historial</b>. Las ventas más recientes aparecen primero. En el celular, deslizá la tabla hacia el costado para ver el resto de las columnas.</li>
+                <li>Revisá la fecha, la feria, el artículo, el medio de cobro y el total. <b>Cantidad</b> indica cuántas presentaciones vendiste. <b>Unidades</b> incluye las piezas de cada pack.</li>
+                <li>Tocá <b>Exportar CSV</b> para descargar las ventas y abrirlas en una planilla. Si todo aparece en una columna, elegí el punto y coma como separador.</li>
+              </ol>
+              <p class="tip">Para guardar además los productos y gastos, entrá en <b>Configuración → Copia de seguridad → Descargar respaldo JSON</b>. Guardá el archivo en un lugar privado.</p>
+            </div>
+            <figure>
+              <a href="./ayuda/historial.webp" aria-label="Ampliar imagen. Historial de ventas y exportación CSV">
+                <img src="./ayuda/historial.webp" width="716" height="528" alt="Historial de ventas y exportación CSV" loading="lazy">
+              </a>
+              <figcaption>Historial de ventas y exportación CSV</figcaption>
+            </figure>
+          </div>
+        </article>
+
+        <article id="conexion" data-group="En la feria" data-title="Ventas sin conexión" data-terms="sin internet offline señal conexion no sincroniza pendiente sincronizar datos wifi cobertura">
+          <h2 tabindex="-1">Vender sin señal</h2>
+          <p class="lead">Si en tu cuenta aparece Ventas sin conexión, prepará cada dispositivo antes de salir a la feria.</p>
+          <div class="lesson">
+            <div>
+              <ol>
+                <li>Con internet y en un dispositivo propio, abrí <b>Configuración → Ventas sin conexión</b>. Tocá <b>Activar en este dispositivo</b> y confirmá. Esperá el aviso de activación.</li>
+                <li>Sin señal, registrá las ventas como siempre. Si ves una venta pendiente de sincronizar, ya quedó guardada en ese dispositivo. Evitá cargarla dos veces.</li>
+                <li>Al recuperar señal, abrí FeriaApp en el mismo dispositivo y navegador. Tocá <b>Sincronizar</b> si aparece y esperá a que no queden pendientes.</li>
+                <li>Si dos dispositivos vendieron la última unidad, revisá los faltantes en <b>Inicio</b> y corregí la cantidad física en <a href="#stock">Stock</a>.</li>
+              </ol>
+              <p class="tip">Si la opción no aparece en tu cuenta, necesitás internet para guardar ventas. Con ventas pendientes, conservá los datos del navegador y la copia del dispositivo hasta sincronizar.</p>
+            </div>
+            <figure>
+              <a href="./ayuda/conexion.webp" aria-label="Ampliar imagen. Activación en un dispositivo de confianza">
+                <img src="./ayuda/conexion.webp" width="716" height="546" alt="Activación en un dispositivo de confianza" loading="lazy">
+              </a>
+              <figcaption>Activación en un dispositivo de confianza</figcaption>
+            </figure>
+          </div>
+        </article>
+
+        <article id="tienda" data-group="Tu negocio" data-title="Tienda online y pedidos" data-terms="tienda online virtual vender publico compartir enlace whatsapp enviar pedido pedidos catalogo retiro entrega delivery comprador comprar publicar">
+          <h2 tabindex="-1">Publicar tu tienda y recibir pedidos</h2>
+          <p class="lead">Mostrá un catálogo a tus clientes y coordiná cada pedido por WhatsApp.</p>
+          <div class="lesson">
+            <div>
+              <h3>Armar el catálogo público</h3>
+              <ol>
+                <li>En <b>Mi tienda online</b> ingresá el WhatsApp con código de país, sin + ni espacios. Completá la descripción, las opciones de entrega y retiro y el color.</li>
+                <li>Elegí si querés <b>Mostrar cantidad disponible</b>. Marcá <b>Tienda publicada</b> y seleccioná los productos que querés mostrar.</li>
+                <li>Tocá <b>Guardar / publicar tienda</b>. Si querés mostrar imágenes, seguí los pasos para <a href="#fotos">publicar las fotos</a>.</li>
+                <li>Probá <b>Abrir tienda</b> y usá <b>Copiar enlace</b> para compartirla con tus clientes.</li>
+              </ol>
+              <p class="tip">Para ocultar toda la tienda, desmarcá <b>Tienda publicada</b> y volvé a guardar. Los costos, ganancias y ventas son privados.</p>
+            </div>
+            <figure>
+              <a href="./ayuda/tienda.webp" aria-label="Ampliar imagen. Selección de artículos y publicación">
+                <img src="./ayuda/tienda.webp" width="716" height="1240" alt="Selección de artículos y publicación" loading="lazy">
+              </a>
+              <figcaption>Selección de artículos y publicación</figcaption>
+            </figure>
+          </div>
+          <div class="lesson">
+            <div>
+              <h3>Qué pasa cuando te hacen un pedido</h3>
+              <ol>
+                <li>El cliente elige los artículos, revisa el total estimado y toca <b>Enviar pedido por WhatsApp</b>.</li>
+                <li>Cuando te llegue el mensaje, confirmá disponibilidad, precio, forma de pago y entrega con el cliente.</li>
+                <li>Al concretar la operación, registrala en <a href="#carrito">Vender</a> con el medio de pago correspondiente.</li>
+              </ol>
+              <p class="tip">El pedido por WhatsApp es una consulta. Por sí solo no genera un cobro, una venta ni una reserva de stock.</p>
+            </div>
+            <figure>
+              <a href="./ayuda/pedido.webp" aria-label="Ampliar imagen. El pedido que ve el comprador">
+                <img src="./ayuda/pedido.webp" width="716" height="740" alt="El pedido que ve el comprador" loading="lazy">
+              </a>
+              <figcaption>El pedido que ve el comprador</figcaption>
+            </figure>
+          </div>
+        </article>
+
+        <article id="configuracion" data-group="Tu negocio" data-title="Nombre, feria y planes" data-terms="cambiar nombre tienda negocio configurar lugar feria evento sucursal suscripcion contratacion contratar renovar planes vencimiento pagar servicio abono dias prueba bloqueada">
+          <h2 tabindex="-1">Configurar tu negocio</h2>
+          <p class="lead">Cambiá el nombre de la tienda, indicá dónde estás vendiendo o consultá los planes.</p>
+          <div class="lesson">
+            <div>
+              <h3>Cambiar el nombre de la tienda</h3>
+              <ol>
+                <li>Entrá en <b>Configuración</b> o tocá <b>Cambiar nombre de la tienda</b> en <b>Mi tienda online</b>.</li>
+                <li>Modificá <b>Nombre de la tienda</b> y tocá <b>Guardar cambios</b>.</li>
+                <li>Si tenés una tienda publicada, abrila para revisar cómo se ve el nombre nuevo.</li>
+              </ol>
+            </div>
+            <figure>
+              <a href="./ayuda/ajustes.webp" aria-label="Ampliar imagen. Configuración del nombre y el lugar">
+                <img src="./ayuda/ajustes.webp" width="716" height="728" alt="Configuración del nombre y el lugar" loading="lazy">
+              </a>
+              <figcaption>Configuración del nombre y el lugar</figcaption>
+            </figure>
+          </div>
+          <div class="lesson">
+            <div>
+              <h3>Empezar otra feria</h3>
+              <ol>
+                <li>En la parte superior de la app tocá <b>Cambiar / nueva feria</b>.</li>
+                <li>Escribí el nombre del evento o del lugar y tocá <b>Guardar lugar</b>.</li>
+                <li>Las próximas ventas y gastos quedarán asociados a ese lugar. Los movimientos anteriores conservan la feria original.</li>
+              </ol>
+            </div>
+            <figure>
+              <a href="./ayuda/feria.webp" aria-label="Ampliar imagen. Lugar asociado a los próximos movimientos">
+                <img src="./ayuda/feria.webp" width="716" height="666" alt="Lugar asociado a los próximos movimientos" loading="lazy">
+              </a>
+              <figcaption>Lugar asociado a los próximos movimientos</figcaption>
+            </figure>
+          </div>
+          <div class="lesson">
+            <div>
+              <h3>Contratar o renovar</h3>
+              <ol>
+                <li>En el encabezado podés ver los días restantes. Tocá <b>Contratar FeriaApp</b> para <a href="./presentacion.html#contratar">ver planes y precios</a>.</li>
+                <li>Elegí el plan. Completá el correo que se abre con los datos de tu negocio y envialo para solicitar la contratación o renovación.</li>
+                <li>Si no se abre tu correo, escribí a <a href="mailto:feriaapp9@gmail.com">feriaapp9@gmail.com</a> indicando el plan, el nombre de la tienda y el correo de tu cuenta.</li>
+              </ol>
+              <p class="tip">La solicitud por correo no activa el plan automáticamente. Vas a recibir los datos para completar el pago.</p>
+            </div>
+            <figure>
+              <a href="./ayuda/contratar.webp" aria-label="Ampliar imagen. Días restantes y acceso a la contratación">
+                <img src="./ayuda/contratar.webp" width="780" height="552" alt="Días restantes y acceso a la contratación" loading="lazy">
+              </a>
+              <figcaption>Días restantes y acceso a la contratación</figcaption>
+            </figure>
+          </div>
+        </article>
+        <nav id="pager" aria-label="Cambiar de guía" hidden></nav>
+      </div>
+    </div>
+  </main>
+  <footer>
+    <div class="wrap">
+      <p>¿Necesitás más ayuda? <a href="mailto:feriaapp9@gmail.com">Escribinos</a></p>
+      <a href="./instalar.html">Instalación</a>
+      <a href="./presentacion.html#contratar">Planes</a>
+      <a href="./privacidad.html">Privacidad</a>
+    </div>
+  </footer>
+  <dialog id="viewer" aria-labelledby="caption">
+    <div><strong id="caption"></strong><button type="button" aria-label="Cerrar imagen">×</button></div>
+    <img alt="">
+  </dialog>
+</body>
+</html>

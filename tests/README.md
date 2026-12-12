@@ -14,6 +14,7 @@ También se puede indicar la ruta de un Chromium ya instalado mediante `CHROMIUM
 
 - `reglas.cjs` comprueba propiedad, aislamiento, tope de productos, respaldo inmutable, suscripción y escrituras atómicas.
 - `integracion.cjs` reemplaza Firebase por el proyecto local de demostración, sirve el SDK desde npm y usa Chromium con dos perfiles independientes. Verifica el registro, catálogo, carrito, edición de stock, gastos, papelera y migración de un historial de más de 300 filas.
+- En Ayuda se verifican el acceso desde la app, el buscador, la ampliación de capturas, la navegación hacia atrás y la lectura sin conexión de una guía ya consultada.
 - En venta rápida se comprueban el medio de pago, la cantidad, los filtros, el doble toque y las ventas con y sin control de stock. La venta completa incluye un carrito mixto con embalaje.
 - Con ambos equipos sin señal, cada uno vende la última unidad de un producto simple y de una variante, vuelve a abrir desde el enlace de inicio y sincroniza. Se comprueban los faltantes privados, el stock público, la repetición de un comprobante y la suspensión de la cuenta. La prueba incluye packs, varias líneas por venta y límites de tamaño.
 - `LEGACY=1` repite el recorrido inicial con las reglas anteriores a 1.7. Se conservan los datos en el formato original.
