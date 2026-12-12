@@ -1,0 +1,234 @@
+<!doctype html>
+<html lang="es-AR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>Instalá FeriaApp · Ventas y stock</title>
+  <meta name="description" content="Instalá FeriaApp en tu celular para registrar ventas, controlar el stock y ver tus ganancias en la feria.">
+  <meta name="theme-color" content="#fffaf0">
+  <meta property="og:title" content="Instalá FeriaApp">
+  <meta property="og:description" content="Ventas, stock y ganancias desde el celular.">
+  <meta property="og:image" content="https://feriaapp9.github.io/feriaapp/icon-512.png">
+  <meta property="og:url" content="https://feriaapp9.github.io/feriaapp/instalar.html">
+  <link rel="icon" type="image/svg+xml" href="./feriaapp-icon.svg">
+  <link rel="apple-touch-icon" href="./icon-192.png">
+  <link rel="manifest" href="./manifest.webmanifest">
+  <style>
+    *{box-sizing:border-box}
+    [hidden]{display:none!important}
+    :root{--ink:#0b192c;--muted:#435468;--orange:#e95b0c;--green:#00695e}
+    body{margin:0;background:#fffaf0;color:var(--ink);font:16px/1.45 system-ui,sans-serif}
+    .awning{height:12px;background:repeating-linear-gradient(90deg,var(--orange) 0 42px,transparent 42px 84px)}
+    header,main,footer{width:min(940px,90%);margin:auto}
+    header,footer,.actions,.button,summary,.title{display:flex;align-items:center}
+    header,footer,summary{justify-content:space-between}
+    header{padding:32px 0;border-bottom:1px solid #dfdbd1}
+    header img{width:min(235px,51%);height:auto}
+    a{color:var(--green);text-underline-offset:4px}
+    a,button,summary{cursor:pointer;touch-action:manipulation}
+    :focus-visible{outline:3px solid #1e68ba;outline-offset:4px}
+    button{font:inherit}
+    svg{width:21px;height:21px;fill:none;stroke:currentColor;stroke-width:2;stroke-linejoin:round;stroke-linecap:round;flex:none}
+    .button,summary{gap:8px;min-height:48px;padding:12px 17px;border-radius:13px;
+      font-weight:700;color:var(--ink);background:#fff;border:1px solid #c6d2d4;text-decoration:none}
+    .button{justify-content:center}
+    .button:hover,summary:hover{border-color:var(--green)}
+    .primary{background:var(--green);border-color:var(--green);color:#fff}
+    .primary:hover{background:#03534c}
+    main{display:grid;grid-template-columns:1fr 370px;gap:8%;align-items:center;padding:60px 0}
+    h1,h2,p{margin:0}
+    h1{font-size:clamp(42px,6.8vw,72px);line-height:1.03;letter-spacing:-.055em;font-weight:810;text-wrap:balance}
+    h1 span{display:inline-block;position:relative;white-space:nowrap}
+    h1 span:after{content:"";position:absolute;inset:auto 0 -9px 1%;height:6px;background:var(--orange);border-radius:100% 45%;transform:rotate(-1.5deg)}
+    .intro{color:var(--muted);font-size:19px;margin:26px 0}
+    details,#install{width:100%}
+    summary{list-style:none;background:var(--green);color:white;border-color:var(--green)}
+    summary::-webkit-details-marker{display:none}
+    .title{gap:10px}
+    details[open] .arrow{transform:rotate(180deg)}
+    #install:not([hidden])+details summary{background:transparent;color:var(--green);border:0;padding-inline:2px}
+    #install:not([hidden])+details .manual{display:none}
+    ol{padding-left:24px;margin:12px 0 0;color:var(--muted)}
+    li+li{margin-top:6px}
+    li::marker{font-weight:800;color:var(--green)}
+    .tabs{display:flex;gap:5px;margin-top:14px;background:#efece4;border-radius:12px;padding:4px}
+    .tabs button{flex:auto;padding:9px 4px;border-radius:9px;font-size:14px;font-weight:650;background:none;border:0;color:var(--muted)}
+    .tabs button[aria-pressed=true]{color:var(--green);background:white;box-shadow:0 1px 4px #10282018}
+    .hint,#status{font-size:15px;margin-top:12px;color:var(--muted)}
+    #status:empty{display:none}
+    #share{padding:26px 24px 20px;background:white;border-radius:26px;border:1px solid #e1dfd7;text-align:center;box-shadow:0 8px 0 #eee7d9}
+    h2{font-size:24px;letter-spacing:-.035em}
+    #share p{color:var(--muted);font-size:15px;margin:3px 0}
+    #qr{display:block;margin:8px auto 13px;width:fit-content;font-size:14px;font-weight:650}
+    #qr img{display:block;width:min(225px,100%);height:auto;margin:auto}
+    .actions{gap:8px}
+    .actions>*{flex:1;padding-inline:9px;font-size:14px;white-space:nowrap}
+    .actions svg{width:18px;height:18px}
+    #manual-copy{width:100%;margin-top:10px;border:1px solid #baccca;padding:8px;font:inherit;border-radius:8px}
+    footer{flex-wrap:wrap;gap:12px;padding:24px 0 35px;border-top:1px solid #dfdbd1;font-size:14px}
+    footer a{color:var(--muted)}
+    @media(max-width:830px){
+      header,main,footer{width:min(500px,90%)}
+      header{padding:17px 0}
+      header .button{font-size:14px;padding:10px 12px;min-height:44px}
+      header img{width:min(186px,50%)}
+      main{display:block;padding:32px 0}
+      h1{font-size:clamp(35px,9.8vw,49px)}
+      .intro{font-size:17px;margin:22px 0}
+      #share{margin-top:30px;padding:20px 15px}
+      #qr img{width:min(180px,100%)}
+      h2{font-size:22px}
+      .awning{height:8px;background-size:60px 100%;background-image:linear-gradient(90deg,var(--orange) 50%,transparent 50%)}
+    }
+    @media(max-width:365px){.actions{flex-direction:column}.actions>*{width:100%}summary{padding-inline:10px;font-size:15px}}
+  </style>
+</head>
+<body>
+  <div class="awning"></div>
+  <header>
+    <img src="./feriaapp-logo.svg" alt="FeriaApp" width="300" height="66">
+    <a class="button" href="./cloud.html">Abrir FeriaApp
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14m-6-6 6 6-6 6"/></svg>
+    </a>
+  </header>
+  <main>
+    <section>
+      <h1>Tu puesto <span>en el celular</span></h1>
+      <p class="intro">Registrá ventas, controlá el stock y consultá tus ganancias desde la feria.</p>
+      <button class="button primary" id="install" hidden>
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v12m-5-5 5 5 5-5M4 16v4h16v-4"/></svg>
+        Instalar FeriaApp
+      </button>
+      <details id="guide">
+        <summary>
+          <span class="title">
+            <svg class="manual" viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="2" width="14" height="20" rx="3"/><path d="M11 18h2"/></svg>
+            Cómo instalar FeriaApp
+          </span>
+          <svg class="arrow" viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>
+        </summary>
+        <div class="tabs" role="group" aria-label="Elegí tu dispositivo">
+          <button aria-controls="android" aria-pressed="true">Android</button>
+          <button aria-controls="ios" aria-pressed="false">iPhone</button>
+          <button aria-controls="desktop" aria-pressed="false">Computadora</button>
+        </div>
+        <ol id="android">
+          <li>Abrí esta página en <b>Chrome</b>. Si llegaste por WhatsApp, usá la opción de abrir en el navegador.</li>
+          <li>Tocá <b>⋮</b> y buscá <b>Instalar y crear acceso directo</b> o <b>Agregar a la pantalla principal</b>.</li>
+          <li>Elegí <b>Instalar</b> y confirmá. Buscá el ícono del toldito en tu celular.</li>
+        </ol>
+        <ol id="ios" hidden>
+          <li>Abrí esta página en <b>Safari</b> y tocá <b>Compartir</b>.</li>
+          <li>Elegí <b>Agregar a la pantalla de inicio</b>.</li>
+          <li>Si aparece <b>Abrir como app web</b>, activalo y tocá <b>Agregar</b>.</li>
+        </ol>
+        <ol id="desktop" hidden>
+          <li>Abrí esta página en <b>Chrome</b>.</li>
+          <li>Si aparece el ícono de instalación en la barra de direcciones, hacé clic y confirmá.</li>
+          <li>También podés usar <b>Abrir FeriaApp</b> para entrar desde el navegador.</li>
+        </ol>
+      </details>
+      <p class="hint" id="hint">Si ya tenés cuenta, ingresá con tu correo habitual.</p>
+      <p role="status" id="status"></p>
+    </section>
+    <section id="share">
+      <h2>Compartí FeriaApp</h2>
+      <p>Mostrá el QR o pasá el enlace.</p>
+      <a id="qr" href="./feriaapp-qr.png" download="FeriaApp-QR.png">
+        <img src="./feriaapp-qr.png" alt="QR de instalación de FeriaApp" width="1260" height="1260">
+        Descargar QR
+      </a>
+      <div class="actions">
+        <a id="whatsapp" class="button primary" target="_blank" rel="noopener noreferrer" aria-label="Compartir por WhatsApp">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="6" cy="12" r="3"/><circle cx="18" cy="5" r="3"/><circle cx="18" cy="19" r="3"/><path d="m9 10.5 6-4M9 13.5l6 4"/></svg>
+          WhatsApp
+        </a>
+        <button class="button" id="copy">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="8" y="8" width="13" height="13" rx="2"/><path d="M4 16a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2"/></svg>
+          Copiar enlace
+        </button>
+      </div>
+      <input id="manual-copy" aria-label="Enlace de instalación" readonly hidden>
+      <p role="status" id="copied"></p>
+    </section>
+  </main>
+  <footer>
+    <a href="./presentacion.html">Conocé los planes</a>
+    <a href="./privacidad.html">Privacidad</a>
+    <a href="./terminos.html">Términos</a>
+  </footer>
+  <script>
+    const byId = id => document.getElementById(id);
+    const install = byId("install"), guide = byId("guide"), statusText = byId("status");
+    const devices = document.querySelectorAll(".tabs button");
+    function selectDevice(id) {
+      for (const button of devices) {
+        const panel = byId(button.getAttribute("aria-controls"));
+        panel.hidden = panel.id !== id;
+        button.setAttribute("aria-pressed", String(!panel.hidden));
+      }
+    }
+    devices.forEach(button => button.onclick = () => selectDevice(button.getAttribute("aria-controls")));
+    const ios = /iPad|iPhone|iPod/i.test(navigator.userAgent) ||
+      (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
+    selectDevice(ios ? "ios" : /Android/i.test(navigator.userAgent) ? "android" : "desktop");
+
+    // Share only the public URL, even if the incoming link included extra parameters.
+    const url = document.querySelector('meta[property="og:url"]').content;
+    byId("whatsapp").href = "https://wa.me/?text=" +
+      encodeURIComponent("Instalá FeriaApp para registrar tus ventas en la feria. " + url);
+    byId("copy").onclick = async () => {
+      const input = byId("manual-copy");
+      try {
+        await navigator.clipboard.writeText(url);
+        input.hidden = true;
+        byId("copied").textContent = "Enlace copiado.";
+      } catch {
+        input.value = url;
+        input.hidden = false;
+        input.select();
+        byId("copied").textContent = "Mantené presionado el enlace para copiarlo.";
+      }
+    };
+
+    // Reuse the sales app's manifest, start URL and service worker.
+    let pending;
+    function installed() {
+      pending = null;
+      guide.hidden = install.hidden = true;
+      statusText.textContent = "FeriaApp ya está instalada. Abrila desde el ícono del toldito.";
+    }
+    if (matchMedia("(display-mode: standalone)").matches || navigator.standalone) installed();
+    window.addEventListener("appinstalled", installed);
+    window.addEventListener("beforeinstallprompt", event => {
+      if (guide.hidden) return;
+      event.preventDefault();
+      pending = event;
+      install.hidden = false;
+    });
+    install.onclick = async () => {
+      if (!pending) return;
+      const request = pending;
+      pending = null;
+      install.disabled = true;
+      try {
+        await request.prompt();
+        const choice = await request.userChoice;
+        if (!guide.hidden && choice.outcome === "accepted") {
+          statusText.textContent = "Cuando termine la instalación, buscá FeriaApp en tus aplicaciones.";
+        } else if (!guide.hidden) guide.open = true;
+      } catch {
+        if (!guide.hidden) guide.open = true;
+      } finally {
+        install.disabled = false;
+        install.hidden = !pending;
+      }
+    };
+    if ("serviceWorker" in navigator) {
+      navigator.serviceWorker.register("./sw.js").catch(() => {
+        if (!guide.hidden) statusText.textContent = "No se pudo preparar la instalación. Revisá la conexión y recargá esta página.";
+      });
+    }
+  </script>
+</body>
+</html>
