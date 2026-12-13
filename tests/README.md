@@ -1,4 +1,4 @@
-# Cómo probar FeriaApp 1.7.1 beta
+# Cómo probar FeriaApp 1.8.0 beta
 
 La web se sigue publicando sin compilación. Estas dependencias se usan solamente para las pruebas locales. Usá una copia de trabajo con el historial de Git, Node 22 y Java 17 o posterior.
 
@@ -7,12 +7,14 @@ Desde la carpeta `tests`, en bash, ejecutá
 ```sh
 npm install --no-save --package-lock=false --prefix . firebase@10.12.5 @firebase/rules-unit-testing@3.0.4 firebase-tools@13.35.1 playwright-core@1.49.1
 npx playwright-core install chromium
-npx firebase emulators:exec --project demo-feria --only auth,firestore "node reglas.cjs && node integracion.cjs && LEGACY=1 node integracion.cjs"
+npx firebase emulators:exec --project demo-feria --only auth,firestore "node reglas.cjs && node planes.cjs && PLAN_TESTS=1 node integracion.cjs && node integracion.cjs && LEGACY=1 node integracion.cjs"
 ```
 
 También se puede indicar la ruta de un Chromium ya instalado mediante `CHROMIUM_PATH`. Los emuladores usan los puertos locales 8790 y 9099. El servidor de prueba usa el 8912. Cada script carga sus reglas en el emulador antes de crear los datos de prueba. Los rechazos de permisos durante las pruebas negativas son esperables. La ejecución completa debe terminar con código 0.
 
 - `reglas.cjs` comprueba propiedad, aislamiento, tope de productos, respaldo inmutable, suscripción y escrituras atómicas.
+- `planes.cjs` comprueba los cupos por plan, las cuentas sin plan, los permisos de administración y la continuidad de las ventas tras una reducción de cupo.
+- `PLAN_TESTS=1 node integracion.cjs` abre los paneles de administrador y comercio por separado. Prueba asignación, cancelación, filtros, cambios de cupo en vivo con un borrador abierto, edición, venta, reinicio sin internet y renovación.
 - `integracion.cjs` reemplaza Firebase por el proyecto local de demostración, sirve el SDK desde npm y usa Chromium con dos perfiles independientes. Verifica el registro, catálogo, carrito, edición de stock, gastos, papelera y migración de un historial de más de 300 filas.
 - En Ayuda se verifican el acceso desde la app, el buscador, la ampliación de capturas, la navegación hacia atrás y la lectura sin conexión de una guía ya consultada.
 - En venta rápida se comprueban el medio de pago, la cantidad, los filtros, el doble toque y las ventas con y sin control de stock. La venta completa incluye un carrito mixto con embalaje.

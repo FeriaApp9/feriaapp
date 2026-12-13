@@ -29,7 +29,9 @@ service cloud.firestore {
         && (!('name' in request.resource.data) || request.resource.data.name is string)
         && request.resource.data.createdAt == request.time;
       allow update: if (admin()
-        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['paidUntil','blocked','lastPaymentAt'])
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['paidUntil','blocked','lastPaymentAt','plan'])
+        && (!request.resource.data.diff(resource.data).affectedKeys().hasAny(['plan'])
+          || request.resource.data.get('plan', '') in ['basico','emprendedor','profesional'])
         && (!('paidUntil' in request.resource.data) || request.resource.data.paidUntil is timestamp)
         && (!('blocked' in request.resource.data) || request.resource.data.blocked is bool)
         && (!request.resource.data.diff(resource.data).affectedKeys().hasAny(['lastPaymentAt']) || request.resource.data.lastPaymentAt == request.time))
@@ -40,6 +42,12 @@ service cloud.firestore {
         && request.resource.data.lastSeenAt == request.time);
       allow delete: if false;
     }
+    // The owner cannot create or change the plan. Unassigned subscriptions keep
+    // the previous cap, including during the free trial.
+    function productLimit(uid) {
+      let plan = sub(uid).get('plan', '');
+      return plan == 'basico' ? 100 : plan == 'emprendedor' ? 200 : 1000;
+    }
     function business(uid) {
       return get(/databases/$(database)/documents/businesses/$(uid)).data;
     }
@@ -47,12 +55,20 @@ service cloud.firestore {
       return getAfter(/databases/$(database)/documents/businesses/$(uid)).data;
     }
     match /businesses/{uid} {
+      // Preserve existing IDs above quota. Old clients and migration can still
+      // rewrite the legacy maps without increasing the catalog size.
+      function withinQuota(products) {
+        return products.size() <= productLimit(uid)
+          || (resource != null && products.size() <= resource.data.state.products.size()
+            && (resource.data.get('schemaVersion', 1) == 1
+              || products == resource.data.state.products
+              || resource.data.state.products.hasAll(products)));
+      }
       function valid() {
         let data = request.resource.data;
         return data.state is map && data.state.name is string && data.state.event is string
           && data.revision is int && data.state.products is list
-          && (data.state.products.size() <= 1000
-            || (resource != null && data.state.products.size() <= resource.data.state.products.size()))
+          && withinQuota(data.state.products)
           && (legacy(data) || split(data));
       }
       function legacy(data) {

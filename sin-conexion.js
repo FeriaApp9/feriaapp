@@ -58,6 +58,6 @@ export function removeDevice(uid) {
   });
 }
 
-export function setDeviceAccess(uid, expires, blocked) {
-  return access(uid, current => current && {...current, expires, blocked});
+export function setDeviceAccess(uid, accessInfo) {
+  return access(uid, current => current && {...current, ...accessInfo});
 }

@@ -52,6 +52,10 @@ const server = http.createServer((req, res) => {
           'connectAuthEmulator(auth,"http://127.0.0.1:9099");connectFirestoreEmulator(store,"127.0.0.1",8790);window.getAppState=()=>({uid:user?.uid,db,revision,split,trusted,pending,offline,busy,loading});\nconst $=id=>',
         );
     }
+    if (name === "admin.html") {
+      s = s.replace("const notice=", extra + 'import {connectAuthEmulator} from "./firebase-auth.js";\n' +
+        'connectAuthEmulator(auth,"http://127.0.0.1:9099");connectFirestoreEmulator(db,"127.0.0.1",8790);const notice=');
+    }
     if (name === "tienda.html")
       s = s.replace(
         "const money=",
@@ -101,9 +105,9 @@ async function page() {
   await p.route("https://**/*", (r) => r.abort());
   return p;
 }
-async function open(p, register = false) {
+async function open(p, register = false, account = email) {
   await p.goto(origin + "/cloud.html");
-  await p.fill("#email", email);
+  await p.fill("#email", account);
   await p.fill("#password", pass);
   if (register) {
     await p.click("#register");
@@ -284,8 +288,152 @@ async function helpTests(app) {
   console.log("PASS help link, search, enlarged image, return and offline guide");
 }
 
+async function planTests() {
+  const client = await page();
+  const panel = await page();
+  await open(client, true);
+  const uid = (await state(client)).uid;
+  const db = env.authenticatedContext(uid, {email}).firestore();
+  const sub = doc(db, "subscriptions", uid);
+  const root = doc(db, "businesses", uid);
+  const products = Array.from({length:100}, (_,i) => ({
+    id:"p"+i, name:"Pin " + i, cat:"Pines", stock:5, price:30000, cost:0, extra:0
+  }));
+  products[1].trashed = true;
+  const adminEmail = "admin-" + email;
+  await open(panel, true, adminEmail);
+  const admin = (await state(panel)).uid;
+  await env.withSecurityRulesDisabled(async c => {
+    const store = c.firestore();
+    await setDoc(doc(store, "admins", admin), {enabled:true});
+    await setDoc(doc(store, "businesses", uid), {
+      state: {name:"Artesanías del Sol", event:"Feria", products, sales:[], expenses:[]}, revision:1
+    });
+  });
+  await client.reload();
+  await loaded(client);
+  await tab(client, "Productos");
+  assert.equal((await state(client)).db.products.length, 100);
+  await client.fill("#name", "Abanico");
+  await client.fill("#price", "9500");
+  await client.fill("#stock", "2");
+  await panel.goto(origin + "/admin.html");
+  await panel.waitForSelector("#list article");
+  await panel.fill("#search", uid);
+  await panel.selectOption("#plan-filter", "none");
+  assert.equal(await panel.locator("#list article").count(), 1);
+  await panel.click(".plan-button");
+  await panel.check('input[value="basico"]');
+  await panel.click("#cancel-plan");
+  assert.equal((await getDoc(sub)).data().plan, undefined);
+  await panel.selectOption("#plan-filter", "all");
+  const original = (await getDoc(sub)).data();
+  // The updated client ships before operators publish the new Firestore rules.
+  // Check the 1.7 rules directly in the emulator, then restore the proposed set.
+  const rulesURL = "http://127.0.0.1:8790/emulator/v1/projects/demo-feria:securityRules";
+  async function installRules(content) {
+    const response = await fetch(rulesURL, {
+      method:"PUT", headers:{"Content-Type":"application/json","Authorization":"Bearer owner"},
+      body:JSON.stringify({rules:{files:[{name:"firestore.rules",content}]}})
+    });
+    assert(response.ok, await response.text());
+  }
+  const previous = require("node:child_process").execFileSync("git", ["show", "690ca58:firestore.rules"], {
+    cwd: dir, encoding: "utf8"
+  });
+  await installRules(previous);
+  try {
+    await panel.click(".plan-button");
+    await panel.check('input[value="basico"]');
+    await panel.click("#save-plan");
+    await panel.locator("#plan-feedback.error").filter({hasText:"reglas"}).waitFor();
+    assert.equal((await getDoc(sub)).data().plan,undefined);
+    assert(await client.locator("#form button.primary").isEnabled());
+  } finally { await installRules(rules); }
+  const numbered = client.locator("#catalog-quota progress");
+  const submit = client.locator("#form button.primary");
+  async function changePlan(plan, label) {
+    current = panel;
+    await panel.click(".plan-button");
+    await panel.check('input[value="'+plan+'"]');
+    if (process.env.PLAN_SCREENSHOTS) {
+      await panel.screenshot({path:"/tmp/picker-"+plan+".png"});
+    }
+    await panel.click("#save-plan");
+    await panel.locator("#plan-feedback").filter({hasText: "guardado"}).waitFor();
+    await client.locator("#catalog-quota").filter({hasText: label}).waitFor();
+    assert.equal((await getDoc(sub)).data().plan, plan);
+    current = client;
+  }
+  await changePlan("basico", "Básico");
+  assert.equal(await numbered.getAttribute("max"), "100");
+  assert.equal(await numbered.getAttribute("value"), "100");
+  assert(await submit.isDisabled());
+  assert.equal(await client.inputValue("#name"), "Abanico");
+  await panel.selectOption("#plan-filter", "emprendedor");
+  assert.equal(await panel.locator("#list article").count(), 0);
+  await panel.selectOption("#plan-filter", "basico");
+  assert.equal(await panel.locator("#list article").count(), 1);
+  await panel.selectOption("#plan-filter", "all");
+  if (process.env.PLAN_SCREENSHOTS) {
+    await client.locator("#catalog-quota").evaluate(x => x.scrollIntoView());
+    await client.screenshot({path:"/tmp/quota.png"});
+    await panel.screenshot({path:"/tmp/admin-small.png"});
+    assert(await panel.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth));
+    await panel.click("#theme");
+    await panel.click(".plan-button");
+    await panel.check('input[value="emprendedor"]');
+    await panel.screenshot({path:"/tmp/phone-dark.png"});
+    await panel.click("#cancel-plan");
+    await panel.click("#theme");
+    await panel.setViewportSize({width:1240,height:900});
+    await panel.screenshot({path:"/tmp/admin-large.png"});
+  }
+  await changePlan("emprendedor", "Emprendedor");
+  assert(await submit.isEnabled());
+  assert.equal(await client.inputValue("#name"), "Abanico");
+  await submit.click();
+  await loaded(client);
+  assert.equal((await state(client)).db.products.length, 101);
+  await changePlan("basico", "Básico");
+  assert(await submit.isDisabled());
+  assert((await client.locator("#catalog-quota").textContent()).includes("101 de 100"));
+  await client.click('[data-edit="p0"]');
+  assert(await submit.isEnabled());
+  await client.fill("#name", "Pin editado");
+  await submit.click();
+  await loaded(client);
+  assert.equal((await state(client)).db.products.find(p=>p.id==="p0").name,"Pin editado");
+  await sell(client,"p0");
+  const business = (await getDoc(root)).data();
+  assert.equal(business.saleCount,1);
+  assert.equal(business.state.products.length,101);
+  await tab(client,"Configuración");
+  await changePlan("profesional", "Profesional");
+  const changed = (await getDoc(sub)).data();
+  for (const field of ["paidUntil","lastPaymentAt","blocked","createdAt"]) assert.deepEqual(changed[field],original[field]);
+  await trust(client);
+  await client.context().setOffline(true);
+  await client.reload();
+  await loaded(client);
+  await tab(client,"Configuración");
+  assert((await client.locator("#catalog-quota").textContent()).includes("Profesional"));
+  await client.context().setOffline(false);
+  await panel.click('[data-action="renew"]');
+  assert((await panel.locator("dialog[open]").textContent()).includes("$80.000"));
+  await btn(panel,"Aceptar").click();
+  await panel.locator("article .status").filter({hasText:"Activo"}).waitFor();
+  const renewed = (await getDoc(sub)).data();
+  assert.equal(renewed.plan,"profesional");
+  assert(renewed.lastPaymentAt && renewed.paidUntil);
+  assert.equal(renewed.paidUntil.toMillis()-original.createdAt.toMillis(),60*86400000);
+  assert(!errors.length);
+  console.log("PASS admin cancel, filter, assignment, live quota, preserved draft, downgrade, editing, selling, offline and renewal");
+}
+
 async function run() {
   await setup();
+  if (process.env.PLAN_TESTS) return planTests();
   const a = await page();
   await open(a, true);
   await helpTests(a);

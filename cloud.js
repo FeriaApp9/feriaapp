@@ -5,6 +5,7 @@ import {publicShop, updateCatalog} from "./tienda.js";
 import {PHOTO_SERVICE,privateImage,clearPrivatePhotos} from "./fotos.js";
 import {aviso, confirmar, solicitar} from "./dialogos.js";
 
+import {capacity, findPlan, quotaReached, showQuota} from "./planes.js";
 import * as Drive from "./drive-photos.js";
 import {initializeApp} from "https://www.gstatic.com/firebasejs/10.12.5/firebase-app.js";
 import {getAuth,onAuthStateChanged,createUserWithEmailAndPassword,signInWithEmailAndPassword,signOut,sendPasswordResetEmail,sendEmailVerification} from "https://www.gstatic.com/firebasejs/10.12.5/firebase-auth.js";
@@ -23,7 +24,7 @@ const makeCatalog = (settings, state) => publicShop(settings, state, split);
 function messageFor(error) {
   const messages = {
     size: "El documento está cerca del límite de 1 MiB. Este cambio no se guardó. Contactá a soporte.",
-    limit: "Alcanzaste el límite de 1.000 productos, incluida la papelera. Podés seguir editando y vendiendo.",
+    limit: quotaReached(sub?.plan),
     batch: "Hay demasiados cambios para guardarlos juntos. Guardá en grupos más chicos.",
     conflict: "Otro dispositivo modificó los datos. Revisá la información actualizada antes de repetir la operación.",
     stock: "Otro dispositivo vendió las últimas unidades. Revisá las cantidades antes de cobrar.",
@@ -68,7 +69,11 @@ function watchBusiness(ref, current) {
 }
 
 function deviceSnapshot() {
-  return {state: db, revision, expires: subscriptionEnd(), blocked: !!sub?.blocked};
+  return {state: db, revision, ...deviceAccess()};
+}
+
+function deviceAccess() {
+  return {expires: subscriptionEnd(), blocked: locked(), plan: sub?.plan ?? null, trial: sub?.trial ?? !sub?.paidUntil};
 }
 
 async function remember(owner) {
@@ -138,7 +143,7 @@ async function save(next, unpublishId = null) {
   busy = true;
   $("view").inert = true;
   try {
-    const result = await saveBusiness(businessRef(owner), db, next, revision, split, unpublishId, syncShop, makeCatalog);
+    const result = await saveBusiness(businessRef(owner), db, next, revision, split, unpublishId, syncShop, makeCatalog, sub?.plan);
     if (user?.uid !== owner) return false;
     if (result.shop !== undefined) { shop = result.shop; shopReady = true; }
     db = next;
@@ -250,7 +255,61 @@ function scheduleExpiry(u){
   else scheduleExpiry(u)
  },Math.min(2147483647,Math.max(1,delay+50)))
 }
-function watchSub(u){if(stopSub)stopSub();clearTimeout(expiryTimer);stopSub=onSnapshot(doc(store,"subscriptions",u.uid),{includeMetadataChanges:true},snap=>{if(auth.currentUser?.uid!==u.uid||snap.metadata.fromCache||snap.metadata.hasPendingWrites)return;const was=locked();sub=snap.exists()?snap.data():null;const now=locked();clearTimeout(expiryTimer);if(trusted)setDeviceAccess(u.uid,subscriptionEnd(),now).catch(()=>{});if(was!==now){tab="Inicio";edit=null;render();if(!now)scheduleRetry(200)}else{const b=$("brand");if(b)b.textContent=db.name+" · "+db.event+(now?" · Suscripción vencida o suspendida":" · "+Math.ceil((subscriptionEnd()-Date.now())/86400000)+" días restantes")}if(!now)scheduleExpiry(u)},e=>{console.warn("Suscripción",e.code);if(auth.currentUser?.uid===u.uid){sub=null;tab="Inicio";render()}})}
+function subscriptionLabel() {
+  const plan = findPlan(sub?.plan);
+  const remaining = Math.ceil((subscriptionEnd() - Date.now()) / 86400000);
+  $("brand").textContent = db.name + " · " + db.event + (plan ? " · " + plan.name : "") +
+    (locked() ? " · Suscripción vencida o suspendida" : " · " + remaining + (remaining === 1 ? " día restante" : " días restantes"));
+}
+
+// No reconstruir el formulario ni descartar borradores ante un cambio de plan.
+function refreshQuota() {
+  const panel = $("catalog-quota");
+  if (!panel) return;
+  showQuota(panel, sub, db.products, offline);
+  if (tab === "Productos") {
+    const form = $("form");
+    const atLimit = db.products.length >= capacity(sub?.plan);
+    form.querySelector("button.primary").disabled =
+      (!edit && !form.dataset.template && atLimit) || $("pick-photo").disabled;
+  }
+}
+
+function mountQuota(view) {
+  view.insertAdjacentHTML("afterbegin", '<section class="quota" id="catalog-quota" aria-label="Mi plan" aria-live="polite"></section>');
+  refreshQuota();
+}
+
+function watchSub(u) {
+  if (stopSub) stopSub();
+  clearTimeout(expiryTimer);
+  stopSub = onSnapshot(doc(store, "subscriptions", u.uid), {includeMetadataChanges:true}, snap => {
+    if (auth.currentUser?.uid !== u.uid || snap.metadata.fromCache || snap.metadata.hasPendingWrites) return;
+    const was = locked();
+    const old = sub;
+    sub = snap.exists() ? snap.data() : null;
+    const now = locked();
+    clearTimeout(expiryTimer);
+    if (trusted) setDeviceAccess(u.uid, deviceAccess()).catch(() => {});
+    if (was !== now) {
+      tab = "Inicio";
+      edit = null;
+      render();
+      if (!now) scheduleRetry(200);
+    } else {
+      subscriptionLabel();
+      if (old?.plan !== sub?.plan || !!old?.paidUntil !== !!sub?.paidUntil) refreshQuota();
+    }
+    if (!now) scheduleExpiry(u);
+  }, e => {
+    console.warn("Suscripción", e.code);
+    if (auth.currentUser?.uid === u.uid) {
+      sub = null;
+      tab = "Inicio";
+      render();
+    }
+  });
+}
 function updateEventBar(){
  const bar=$("event-bar");bar.hidden=!user||!sub||!db.name.trim()||db.name==="Mi comercio";
  if(bar.hidden)return;
@@ -532,6 +591,7 @@ function optionsEditor(p){
   $("cancel-template").onclick=()=>change("Productos")
   $("form").insertAdjacentHTML("afterbegin",'<small>El stock no se guarda en las plantillas. Los cambios solo se aplicarán a usos futuros.</small>')
   $("form").dataset.template=t.id
+  refreshQuota()
  }
  $("delete-template").onclick=async()=>{
   const t=selected()
@@ -899,7 +959,7 @@ function catalogPanel(v,base){
  v.querySelectorAll("[data-restore]").forEach(b=>b.onclick=()=>toggleTrash(b.dataset.restore,true))
  photoConnect(v)
 }
-function render(){syncStatus();updateEventBar(); $("brand").textContent=db.name+" · "+db.event;$("nav").innerHTML=["Inicio","Vender","Productos","Stock","Historial","Gastos","Mi tienda online","Configuración"].map(t=>'<button class="'+(t===tab?"primary":"")+'" data-tab="'+t+'" aria-current="'+(t===tab?'page':'false')+'">'+navIcon(t)+'<span>'+t+'</span></button>').join("");$("nav").querySelectorAll("button").forEach(b=>b.onclick=()=>change(b.dataset.tab));let v=$("view"); if(!user)return; const expiry=subscriptionEnd(); const remaining=Math.ceil((expiry-Date.now())/86400000); $("brand").textContent+=sub?.blocked||remaining<=0?" · Suscripción vencida o suspendida":" · "+remaining+" días restantes"; $("nav").insertAdjacentHTML("beforeend",'<button id="refresh">Actualizar</button><button id="logout">Cerrar sesión</button>'); $("refresh").onclick=()=>{if(!busy)load(user)}; $("logout").onclick=logout;
+function render(){syncStatus();updateEventBar(); $("brand").textContent=db.name+" · "+db.event;$("nav").innerHTML=["Inicio","Vender","Productos","Stock","Historial","Gastos","Mi tienda online","Configuración"].map(t=>'<button class="'+(t===tab?"primary":"")+'" data-tab="'+t+'" aria-current="'+(t===tab?'page':'false')+'">'+navIcon(t)+'<span>'+t+'</span></button>').join("");$("nav").querySelectorAll("button").forEach(b=>b.onclick=()=>change(b.dataset.tab));let v=$("view"); if(!user)return; subscriptionLabel(); $("nav").insertAdjacentHTML("beforeend",'<button id="refresh">Actualizar</button><button id="logout">Cerrar sesión</button>'); $("refresh").onclick=()=>{if(!busy)load(user)}; $("logout").onclick=logout;
 if(locked()){const notice=document.createElement("section");notice.setAttribute("role","alert");notice.innerHTML="<h2>Suscripción no activa</h2><p>Tu cuenta está suspendida o vencida. Contactá al administrador para renovarla. Tus datos siguen guardados y podés consultar o exportar el historial.</p><button id='locked-backup'>Descargar respaldo</button>";if(!["Inicio","Historial"].includes(tab)){v.replaceChildren(notice);$("locked-backup").onclick=()=>download("feriaapp-respaldo.json",JSON.stringify(db,null,2),"application/json");return}if(tab==="Inicio"){v.replaceChildren(notice);$("locked-backup").onclick=()=>download("feriaapp-respaldo.json",JSON.stringify(db,null,2),"application/json");return}}
 if(!locked()&&(!db.name.trim()||db.name==="Mi comercio")){
  $("nav").querySelectorAll("[data-tab]").forEach(b=>b.disabled=true);
@@ -914,8 +974,8 @@ if(tab==="Productos"){const base=defaultLimit();let p=activeProducts().find(x=>x
   if(owner&&row.photo?.id&&!hasCopy(row))await storeProductPhoto(owner,row)
  }else if(photoForm.isConnected)edit=editing},"Guardar producto");$("cat-select").onchange=()=>{const c=$("cat-select").value;$("cat-new-label").hidden=!!c;$("cat").value=c;$("cat").required=!c;if(!c)$("cat").focus()};function calc(source){const c=num("cost")+num("extra");if(source==="markup"&&c>0&&$("markup").value!==""&&$("markup").validity.valid){const target=Math.round(c*(1+Number($("markup").value)/100));if(Number.isSafeInteger(target)&&target>=0)$("price").value=target/100}const p=num("price"),g=p-c;if(source!=="markup")$("markup").value=c>0?String(Number((g/c*100).toFixed(6))):"";$("calc").textContent="Costo total: "+m(c)+" · Ganancia unitaria: "+m(g)+" · Ganancia sobre costo: "+pct(g,c)+" · Margen sobre venta: "+pct(g,p)}$("form").oninput=e=>calc(e.target.id);calc();
  const applyOptions=optionsEditor(p);const photoForm=$("form");function showDraft(){if(!photoForm.isConnected)return;$("photo-preview").innerHTML=draftPhoto?photoMarkup({...p,photo:draftPhoto}):"";$("photo-status").textContent=draftPhoto?draftPhoto.name:"Sin fotografía (opcional)";hydratePhotos($("photo-preview"))}
- Drive.prepare().catch(()=>{});showDraft();$("pick-photo").onclick=async()=>{const btn=$("pick-photo"),u=user?.uid;btn.disabled=true;const submit=photoForm.querySelector('button.primary');if(submit)submit.disabled=true;try{const photo=await Drive.selectPhoto();if(photo&&photoForm.isConnected&&user?.uid===u&&!locked()){await Drive.imageURL(photo.id);if(!photoForm.isConnected||user?.uid!==u)return;draftPhoto=photo;showDraft();hydratePhotos(v)}}catch(e){if(photoForm.isConnected)$("photo-status").textContent=e.message}finally{btn.disabled=false;if(submit)submit.disabled=false}};$("remove-photo").onclick=()=>{draftPhoto=null;showDraft()};
- catalogPanel(v,base);return}
+ Drive.prepare().catch(()=>{});showDraft();$("pick-photo").onclick=async()=>{const btn=$("pick-photo"),u=user?.uid;btn.disabled=true;const submit=photoForm.querySelector('button.primary');if(submit)submit.disabled=true;try{const photo=await Drive.selectPhoto();if(photo&&photoForm.isConnected&&user?.uid===u&&!locked()){await Drive.imageURL(photo.id);if(!photoForm.isConnected||user?.uid!==u)return;draftPhoto=photo;showDraft();hydratePhotos(v)}}catch(e){if(photoForm.isConnected)$("photo-status").textContent=e.message}finally{btn.disabled=false;if(photoForm.isConnected)refreshQuota()}};$("remove-photo").onclick=()=>{draftPhoto=null;showDraft()};
+ catalogPanel(v,base);mountQuota(v);return}
 if(tab==="Vender"){showSales(v);return}
 if(tab==="Historial"){v.innerHTML='<section><h2>Ventas registradas</h2><button id="csv">Exportar CSV</button>'+table(["Fecha","Evento","Categoría","Artículo","Cantidad","Unidades","Cobro","Total","Embalaje","Ganancia","% sobre costo"],db.sales.slice().reverse().map(s=>[s.date,esc(s.event),esc(saleCategory(s)),esc(titleOf(s)),s.qty,unitsSold(s),esc(s.pay),m(s.price*s.qty),m(s.packaging?.total||0),m((s.price*s.qty-saleCost(s))),pct(s.price*s.qty-saleCost(s),saleCost(s))]))+'</section>';$("csv").onclick=()=>download("ventas.csv",["Fecha;Evento;Categoría;Artículo;Cantidad;Unidades;Cobro;Total;Costo;Embalaje;Ganancia bruta;Ganancia sobre costo (%)",...db.sales.map(s=>[s.date,s.event,saleCategory(s),titleOf(s),s.qty,unitsSold(s),s.pay,s.price*s.qty/100,saleCost(s)/100,(s.packaging?.total||0)/100,(s.price*s.qty-saleCost(s))/100,saleCost(s)>0?((s.price*s.qty-saleCost(s))/saleCost(s)*100).toFixed(2):""].map(csv).join(";"))].join("\n"),"text/csv");return}
 if(tab==="Gastos"){
@@ -942,7 +1002,7 @@ form('<h2>Configuración</h2>'+field("Nombre de la tienda","business","text",db.
   const status=$("settings-status")
   if(status)status.textContent="Nombre de la tienda actualizado."
  }
-},"Guardar cambios");$("business").oninput=e=>e.target.setCustomValidity("");v.insertAdjacentHTML("beforeend",'<p id="settings-status" role="status"></p>');v.insertAdjacentHTML("beforeend",'<section><h2>Copia de seguridad</h2><p>Los datos se guardan en tu cuenta de Firebase. Descargá una copia de seguridad periódicamente.</p><button id="backup">Descargar respaldo JSON</button></section>');$("backup").onclick=()=>download("feriaapp-respaldo.json",JSON.stringify(db,null,2),"application/json");offlineSettings(v)}
+},"Guardar cambios");$("business").oninput=e=>e.target.setCustomValidity("");v.insertAdjacentHTML("beforeend",'<p id="settings-status" role="status"></p>');v.insertAdjacentHTML("beforeend",'<section><h2>Copia de seguridad</h2><p>Los datos se guardan en tu cuenta de Firebase. Descargá una copia de seguridad periódicamente.</p><button id="backup">Descargar respaldo JSON</button></section>');$("backup").onclick=()=>download("feriaapp-respaldo.json",JSON.stringify(db,null,2),"application/json");offlineSettings(v);mountQuota(v)}
 function csv(x){let s=String(x);if(/^[=+@\-\t\r]/.test(s))s="'"+s;return '"'+s.replace(/"/g,'""')+'"'}function download(name,data,type){let a=document.createElement("a");a.href=URL.createObjectURL(new Blob([data],{type}));a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1000) }
 function loginScreen(){$("event-bar").hidden=true;
  $("brand").textContent="Acceso privado";$("nav").innerHTML="";$("view").innerHTML='<section><h2>Ingresar a FeriaApp</h2><form id="login"><label>Correo<input id="email" type="email" required autocomplete="email"></label><label>Contraseña<input id="password" type="password" required minlength="6" autocomplete="current-password"></label><button class="primary">Ingresar</button> <button type="button" id="register">Crear cuenta · 30 días de prueba</button> <button type="button" id="reset">Recuperar contraseña</button></form><p id="status" role="status"></p></section>';
@@ -1012,7 +1072,7 @@ async function load(u) {
     subscription = snapshot.data();
     sub = subscription;
     offline = false;
-    if (trusted) await setDeviceAccess(u.uid, subscriptionEnd(), locked());
+    if (trusted) await setDeviceAccess(u.uid, deviceAccess());
     let syncError;
     if (pending && !locked()) {
       $("view").textContent = "Sincronizando las ventas de este dispositivo…";
@@ -1055,7 +1115,7 @@ async function load(u) {
     if (copy && disconnected(error)) {
       split = true;
       offline = true;
-      sub = subscription || {blocked: copy.blocked, paidUntil: {toMillis: () => copy.expires}};
+      sub = subscription || {blocked: copy.blocked, plan: copy.plan, trial: copy.trial, paidUntil: {toMillis: () => copy.expires}};
       db = copy.state;
       revision = copy.revision;
       overlayPending(db, copy.pending);

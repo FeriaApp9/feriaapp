@@ -1,0 +1,44 @@
+// La contratación es manual. El correo de solicitud nunca asigna un plan.
+// Mantener estos cupos sincronizados con productLimit() en firestore.rules.
+export const plans = [
+  {id: "basico", name: "Básico", limit: 100, price: 30000},
+  {id: "emprendedor", name: "Emprendedor", limit: 200, price: 50000},
+  {id: "profesional", name: "Profesional", limit: 1000, price: 80000}
+];
+
+export const numberAR = n => n.toLocaleString("es-AR");
+export const monthly = plan => "$" + numberAR(plan.price) + " por mes";
+export const findPlan = id => plans.find(plan => plan.id === id);
+
+// Las cuentas sin asignación mantienen el límite técnico anterior.
+export const capacity = id => findPlan(id)?.limit ?? 1000;
+export const quotaReached = id =>
+  "Alcanzaste el cupo de " + numberAR(capacity(id)) +
+  " productos, incluida la papelera. Podés seguir editando y vendiendo. Para agregar productos, consultá los planes.";
+
+// Solo se cuentan las fichas del negocio. Fotos, variantes y packs no suman.
+export function showQuota(panel, subscription, products, offline) {
+  const plan = findPlan(subscription?.plan);
+  const limit = capacity(subscription?.plan);
+  const used = products.length;
+  const removed = products.filter(p => p.trashed).length;
+  const full = used >= limit;
+  const title = plan ? "Plan " + plan.name :
+    (subscription?.trial ?? !subscription?.paidUntil) ? "Prueba gratuita" : "Sin plan asignado";
+  const summary = numberAR(used) + " de " + numberAR(limit) + " productos";
+  const note = used > limit
+    ? "Tu catálogo supera el cupo. Conservás todos los productos y podés seguir vendiendo y editando. Las altas están pausadas."
+    : full ? "Cupo completo. Podés seguir vendiendo, editando y restaurando productos." : "";
+  panel.classList.toggle("full", full);
+  panel.innerHTML = `
+    <div class="quota-heading">
+      <strong>${title}</strong>
+      <span>${summary}</span>
+    </div>
+    <progress aria-label="Productos del catálogo" aria-valuetext="${summary}" max="${limit}" value="${Math.min(used, limit)}"></progress>
+    <div class="quota-detail">
+      <small>${removed ? "Incluye " + numberAR(removed) + " en la papelera." : "La papelera cuenta para el cupo."} Cada producto cuenta una vez, con todas sus variantes.</small>
+      ${offline ? "<small>Última información guardada</small>" : '<a href="./presentacion.html#contratar" target="_blank" rel="noopener">Ver planes</a>'}
+    </div>
+    ${note ? "<p>" + note + "</p>" : ""}`;
+}

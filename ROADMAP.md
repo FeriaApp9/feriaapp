@@ -1,11 +1,13 @@
 # FeriaApp — hoja de ruta
 
-## Planes comerciales (acuerdo del 9/12/2026)
-- Básico: hasta 100 productos, una foto por producto; gestión y tienda online.
-- Emprendedor: hasta 200 productos, gestión y tienda online, creación de usuarios empleados y permisos.
-- Profesional: más de 500 productos (1.000 como tope propuesto, no definitivo), funciones de Emprendedor y diferencial adicional por recuperar/definir. Costos de fabricación por materiales es una posibilidad, no un acuerdo confirmado.
-- Al bajar de plan, conservar datos y permitir ventas y edición; impedir altas por encima del cupo. Aplicar límites del lado servidor cuando se implementen. No modificar clientes actuales sin migración.
-- La pantalla de contratación muestra los tres precios mensuales. Quedan pendientes la asignación de planes, el control por plan y los permisos de empleados.
+## Planes comerciales en 1.8.0 beta
+
+- Básico, $30.000 por mes, hasta 100 productos. Emprendedor, $50.000, hasta 200. Profesional, $80.000, hasta 1.000 por el límite técnico actual. La tienda pública muestra hasta 500 productos seleccionados.
+- El correo de contratación sigue siendo una solicitud. Desde Administración, filtrar por comercio y elegir **Asignar plan** o **Cambiar plan**. Solo un administrador habilitado puede guardar el campo `plan` de la suscripción. Los valores aceptados son `basico`, `emprendedor` y `profesional`.
+- La asignación cambia únicamente el cupo. Para registrar el pago y sumar 30 días, usar **Renovar 30 días** por separado. Las bonificaciones y los bloqueos respetan el plan elegido.
+- Mientras no haya plan asignado se conserva la capacidad anterior de 1.000 productos, también durante la prueba de 30 días. Las variantes comparten el lugar del producto. La papelera cuenta para el cupo. Una reducción de cupo conserva productos, ventas y gastos y permite vender, editar y restaurar. Se bloquean las altas si se alcanzó o superó el cupo.
+- Publicar primero los archivos web. Comparar las reglas de producción con `firestore.rules` antes de publicarlas por separado en Firebase. Hasta entonces la asignación se rechaza y la app sigue funcionando con las reglas anteriores. No se requiere una migración adicional para los planes. Mantener sincronizados los cupos de `planes.js`, `firestore.rules` y `presentacion.html`.
+- Pendientes para Emprendedor y Profesional, empleados con permisos y puestos independientes. Para Profesional queda por definir el diferencial adicional y confirmar el cupo comercial definitivo.
 
 ## Activación de la versión 1.7 beta
 

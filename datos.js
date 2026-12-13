@@ -4,7 +4,7 @@ import {
 import {tracksStock} from "./ventas.js";
 import {estimatedBytes} from "./estado.js";
 
-export const productLimit = 1000;
+import {capacity} from "./planes.js";
 
 export function checkSize(data) {
   const bytes = estimatedBytes(data);
@@ -164,8 +164,8 @@ export async function openBusiness(ref, snapshot, active, initial, copy) {
   }
 }
 
-export async function saveBusiness(ref, before, next, revision, split, unpublishId, syncShop, catalog) {
-  if (next.products.length > Math.max(productLimit, before.products.length)) throw Error("limit");
+export async function saveBusiness(ref, before, next, revision, split, unpublishId, syncShop, catalog, plan) {
+  if (next.products.length > Math.max(capacity(plan), before.products.length)) throw Error("limit");
   const data = split ? header(next, revision + 1) : {state: next, revision: revision + 1};
   let large = checkSize(data);
   const changes = [];
