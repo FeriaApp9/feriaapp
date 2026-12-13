@@ -54,7 +54,7 @@ const normalized = (text) =>
     .normalize("NFD")
     .replace(/[\u0300-\u036f]/g, "");
 
-export function quickSale(view, products, prefs, { money, escape, photo, connect, sell, warn }) {
+export function quickSale(view, products, prefs, { money, escape, photo, connect, sell, warn, staff = false }) {
   const categories = [...new Set(products.map((p) => p.cat || "General"))].sort((a, b) =>
     a.localeCompare(b, "es"),
   );
@@ -183,7 +183,9 @@ export function quickSale(view, products, prefs, { money, escape, photo, connect
   }
 
   async function charge(p, option, event) {
-    const line = saleLine(p, option, qty.valueAsNumber);
+    // A seller has no cost or inventory data.
+    const line = staff ? {pid:p.id, optionId:option?.id, name:p.name, price:option?.price ?? p.price,
+      qty:qty.valueAsNumber, packSize:option?.size || 1, cost:0} : saleLine(p, option, qty.valueAsNumber);
     if (!root.isConnected || !validLine(line)) return warn("Revisá la cantidad y el importe.");
     // Keep the guard across redraws, even when a fast save moves another card under the finger.
     const now = performance.now(),
@@ -201,14 +203,16 @@ export function quickSale(view, products, prefs, { money, escape, photo, connect
     }
     prefs.lastTap = { time: now, key, point };
     const result = await sell(line, pay);
-    if (!result || !$('#mode-quick[aria-pressed="true"]')) return;
+    if (staff && result && root.isConnected) { qty.value = "1"; update(); }
+    if (!result || (staff ? !root.isConnected : !$('#mode-quick[aria-pressed="true"]'))) return;
     const toast = document.createElement("div");
     toast.className = "quick-toast";
     toast.setAttribute("role", "status");
     const item = line.name + (option ? " · " + option.label : "");
-    toast.innerHTML = `<strong>${result === "pending" ? "Venta pendiente de sincronizar" : "Venta registrada"}</strong>
+    toast.innerHTML = `<strong>${result === "pending" ? "Venta pendiente de sincronizar" : result === "sending" ? "Venta guardada en el dispositivo" : "Venta registrada"}</strong>
       <span>${line.qty} × ${escape(item)} · ${money(line.price * line.qty)} · ${pay}</span>`;
     toast.onclick = () => toast.remove();
+    view.querySelector(".quick-toast")?.remove();
     view.append(toast);
     setTimeout(() => toast.remove(), 3400);
   }

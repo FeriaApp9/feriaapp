@@ -1,5 +1,7 @@
+import {stallsScreen} from "./puestos.js";
+import {allowsStalls} from "./menu-puesto.js";
 import {payments, tracksStock, stockOf, saleLine, validLine, salePreferences, quickSale} from "./ventas.js";
-import {openBusiness, saveBusiness, commitTicket, applyTicket, publishShop} from "./datos.js";
+import {openBusiness, saveBusiness, commitTicket, applyTicket, publishShop, pendingOrders, settleOrders} from "./datos.js";
 import {readDevice, saveDevice, removeDevice, queueTicket, setDeviceAccess} from "./sin-conexion.js";
 import {publicShop, updateCatalog} from "./tienda.js";
 import {PHOTO_SERVICE,privateImage,clearPrivatePhotos} from "./fotos.js";
@@ -9,7 +11,7 @@ import {capacity, findPlan, quotaReached, showQuota} from "./planes.js";
 import * as Drive from "./drive-photos.js";
 import {initializeApp} from "https://www.gstatic.com/firebasejs/10.12.5/firebase-app.js";
 import {getAuth,onAuthStateChanged,createUserWithEmailAndPassword,signInWithEmailAndPassword,signOut,sendPasswordResetEmail,sendEmailVerification} from "https://www.gstatic.com/firebasejs/10.12.5/firebase-auth.js";
-import {getFirestore,doc,getDocFromServer,runTransaction,serverTimestamp,updateDoc,onSnapshot} from "https://www.gstatic.com/firebasejs/10.12.5/firebase-firestore.js";
+import {getFirestore,doc,getDocFromServer,getDocsFromServer,runTransaction,serverTimestamp,updateDoc,onSnapshot} from "https://www.gstatic.com/firebasejs/10.12.5/firebase-firestore.js";
 const app=initializeApp({apiKey:"AIzaSyByODhVj4S3qApKK1CwubCBcWHY3zoD4w4",authDomain:"feriapp-35fc3.firebaseapp.com",projectId:"feriapp-35fc3",storageBucket:"feriapp-35fc3.firebasestorage.app",messagingSenderId:"347087703924",appId:"1:347087703924:web:1bc1e5c40433334b77a621"});
 const auth=getAuth(app), store=getFirestore(app);let user=null,revision=0,sub=null,busy=false,epoch=0,stopSub=null,expiryTimer=null;
 
@@ -34,15 +36,94 @@ function messageFor(error) {
   return messages[error.message] || "No se guardó. Revisá la conexión y la vigencia de la suscripción.";
 }
 
+let stopOrders, orderRetry, orderNotice = "", staffChanged = false;
+
+function closeOrders() {
+  if (stopOrders) stopOrders();
+  stopOrders = null;
+  clearTimeout(orderRetry);
+  orderNotice = "";
+  staffChanged = false;
+}
+
+// The private journal and stock are never writable by the employee. An
+// accepted order survives revocation or a plan change until it is settled.
+async function receiveOrders(ref, current) {
+  const pending = await getDocsFromServer(pendingOrders(ref));
+  return settleOrders(ref, pending.docs, updateCatalog, current);
+}
+
+function watchOrders(ref, current) {
+  if (!split || locked() || !allowsStalls(sub?.plan)) return;
+  let running = false, incoming = false;
+  function later(delay) {
+    if (!current()) return;
+    clearTimeout(orderRetry);
+    orderRetry = setTimeout(process, delay);
+  }
+  async function process() {
+    if (!current() || locked() || running) return;
+    if (busy || loading || offline || pending || !navigator.onLine) return later(3000);
+    running = true;
+    incoming = false;
+    try {
+      const updates = await receiveOrders(ref, current);
+      if (!current()) return;
+      orderNotice = "";
+      // Keep open checkouts and forms intact. Only apply a contiguous sequence
+      // of confirmed transactions, otherwise ask for the latest snapshot.
+      const idle = !busy && !loading && !pending && !offline && !locked() &&
+        ["Inicio","Historial","Puestos"].includes(tab) &&
+        !$("view").querySelector("form") && !document.querySelector("dialog[open]");
+      if (!idle) {
+        staffChanged = true;
+        syncStatus();
+      } else if (!updates.length || updates.some((result, i) => result.revision !== revision + i + 1)) {
+        await load(user);
+      } else {
+        for (const result of updates) {
+          if (result.product) db.products = db.products.map(p => p.id === result.product.id ? result.product : p);
+          db.sales.push(result.line);
+          if (result.catalog) shop = result.catalog;
+          revision = result.revision;
+        }
+        staffChanged = false;
+        render();
+        await remember(ref.id);
+      }
+    } catch {
+      if (!current()) return;
+      orderNotice = "Hay ventas de puestos por procesar. Se reintentará al sincronizar.";
+      syncStatus();
+      later(15000);
+    } finally {
+      running = false;
+      if (incoming) later(200);
+    }
+  }
+  stopOrders = onSnapshot(pendingOrders(ref), {includeMetadataChanges:true}, snap => {
+    if (!current() || snap.metadata.fromCache || snap.metadata.hasPendingWrites || !snap.size) return;
+    incoming = true;
+    later(150);
+  }, error => {
+    if (!current()) return;
+    orderNotice = error.code === "permission-denied" ?
+      "Puestos requiere actualizar las reglas de Firebase. El resto de FeriaApp sigue disponible." :
+      "No se pudieron recibir las ventas de los puestos. Tocá Actualizar.";
+    syncStatus();
+  });
+}
+
 function syncStatus() {
   const box = $("sync-status");
   const text = [];
+  if (orderNotice) text.push(orderNotice);
   if (offline || !navigator.onLine) {
     text.push(trusted ? "Sin conexión. Las ventas se guardan en este dispositivo." :
       "Sin conexión. Necesitás internet para guardar cambios.");
   }
   if (pending) text.push("Ventas pendientes de sincronizar en este dispositivo: " + pending + ".");
-  if (remoteRevision > revision && !pending && navigator.onLine && !offline) {
+  if ((staffChanged || remoteRevision > revision) && !pending && navigator.onLine && !offline) {
     text.push("Hay cambios desde otro dispositivo. Tocá Actualizar para revisar las ventas y los faltantes de stock.");
   }
   box.textContent = text.join(" ");
@@ -229,11 +310,14 @@ async function registerTicket(next, lines) {
 }
 
 function change(t){
- tab=t;edit=null;render()
+ tab=t;edit=null;
+ if(staffChanged && user && !busy && !loading && !offline && navigator.onLine) return load(user)
+ render()
  if(t==="Vender"&&salePrefs.quick)$("sale-mode")?.scrollIntoView({block:"start"})
 }
 function tile(k,v){return '<div class="tile"><small>'+k+'</small><strong>'+v+'</strong></div>'}function field(k,id,type="text",value="",attrs=""){return '<label>'+k+'<input id="'+id+'" type="'+type+'" value="'+esc(value)+'" '+attrs+' required></label>'}function table(head,rows){return '<div class="scroll"><table><thead><tr>'+head.map(x=>'<th>'+x+'</th>').join("")+'</tr></thead><tbody>'+rows.map(r=>'<tr>'+r.map(x=>'<td>'+x+'</td>').join("")+'</tr>').join("")+'</tbody></table></div>'}function form(html,fn,label){$("view").innerHTML='<section><form id="form">'+html+'<button class="primary">'+label+'</button></form></section>';$("form").onsubmit=e=>{e.preventDefault();fn()}}
 const navMeta={
+"Puestos":["#ffe4c7","#924713","<path d='M4 20V9M20 9v11M2 20h20M2 9l3-6h14l3 6M2 9h20M9 20v-7h6v7M9 3L8 9M15 3l1 6'/>"],
 "Stock":["#e0f2ed","#087f72","<path d='M4 5h3v3H4zM4 12h3v3H4zM10 6h10M10 13h10M4 20h16'/>"],
 "Inicio":["#e0f2ed","#087f72","<path d='m3 10 9-7 9 7v11h-7v-7h-4v7H3z'/>"],
 "Productos":["#e8eaff","#5554aa","<path d='m3 7 9-4 9 4v10l-9 4-9-4zM3 7l9 5 9-5M12 12v9M7 5l10 5'/>"],
@@ -299,6 +383,12 @@ function watchSub(u) {
     } else {
       subscriptionLabel();
       if (old?.plan !== sub?.plan || !!old?.paidUntil !== !!sub?.paidUntil) refreshQuota();
+    }
+    if (!now && allowsStalls(old?.plan) !== allowsStalls(sub?.plan)) {
+      closeOrders();
+      const seq = epoch;
+      watchOrders(businessRef(u.uid), () => seq === epoch && user?.uid === u.uid);
+      if (tab === "Puestos") render();
     }
     if (!now) scheduleExpiry(u);
   }, e => {
@@ -959,13 +1049,18 @@ function catalogPanel(v,base){
  v.querySelectorAll("[data-restore]").forEach(b=>b.onclick=()=>toggleTrash(b.dataset.restore,true))
  photoConnect(v)
 }
-function render(){syncStatus();updateEventBar(); $("brand").textContent=db.name+" · "+db.event;$("nav").innerHTML=["Inicio","Vender","Productos","Stock","Historial","Gastos","Mi tienda online","Configuración"].map(t=>'<button class="'+(t===tab?"primary":"")+'" data-tab="'+t+'" aria-current="'+(t===tab?'page':'false')+'">'+navIcon(t)+'<span>'+t+'</span></button>').join("");$("nav").querySelectorAll("button").forEach(b=>b.onclick=()=>change(b.dataset.tab));let v=$("view"); if(!user)return; subscriptionLabel(); $("nav").insertAdjacentHTML("beforeend",'<button id="refresh">Actualizar</button><button id="logout">Cerrar sesión</button>'); $("refresh").onclick=()=>{if(!busy)load(user)}; $("logout").onclick=logout;
+function render(){syncStatus();updateEventBar(); $("brand").textContent=db.name+" · "+db.event;$("nav").innerHTML=["Inicio","Vender","Productos","Stock","Historial","Gastos","Mi tienda online","Puestos","Configuración"].map(t=>'<button class="'+(t===tab?"primary":"")+'" data-tab="'+t+'" aria-current="'+(t===tab?'page':'false')+'">'+navIcon(t)+'<span>'+t+'</span></button>').join("");$("nav").querySelectorAll("button").forEach(b=>b.onclick=()=>change(b.dataset.tab));let v=$("view"); if(!user)return; subscriptionLabel(); $("nav").insertAdjacentHTML("beforeend",'<button id="refresh">Actualizar</button><button id="logout">Cerrar sesión</button>'); $("refresh").onclick=()=>{if(!busy)load(user)}; $("logout").onclick=logout;
 if(locked()){const notice=document.createElement("section");notice.setAttribute("role","alert");notice.innerHTML="<h2>Suscripción no activa</h2><p>Tu cuenta está suspendida o vencida. Contactá al administrador para renovarla. Tus datos siguen guardados y podés consultar o exportar el historial.</p><button id='locked-backup'>Descargar respaldo</button>";if(!["Inicio","Historial"].includes(tab)){v.replaceChildren(notice);$("locked-backup").onclick=()=>download("feriaapp-respaldo.json",JSON.stringify(db,null,2),"application/json");return}if(tab==="Inicio"){v.replaceChildren(notice);$("locked-backup").onclick=()=>download("feriaapp-respaldo.json",JSON.stringify(db,null,2),"application/json");return}}
 if(!locked()&&(!db.name.trim()||db.name==="Mi comercio")){
  $("nav").querySelectorAll("[data-tab]").forEach(b=>b.disabled=true);
  form('<h2>¡Bienvenido a FeriaApp!</h2><p>Para empezar, contanos cómo se llama tu negocio. Podés cambiar el nombre más adelante en Configuración.</p>'+field("Nombre del local o emprendimiento","welcome-name","text","","maxlength=120 placeholder='Ej. Artesanías del Sol'")+'<label>Feria, local o lugar de venta (opcional)<input id="welcome-event" maxlength="120" placeholder="Ej. Feria Plaza Martínez"></label>',()=>{const name=$("welcome-name").value.trim();if(!name||name==="Mi comercio"){aviso("Ingresá el nombre de tu emprendimiento.");return}tab="Inicio";save({...db,name,event:($("welcome-event").value.trim()||"General")})},"Guardar y comenzar");return}
 if(tab==="Stock"){stockEditor(v);return}
 if(tab==="Mi tienda online"){shopScreen();return}
+if(tab==="Puestos"){
+  stallsScreen(v, {ref:businessRef(user.uid), state:db, sub, split, online:navigator.onLine && !offline && !pending,
+    email:user.email, revision, esc, money:m, today:date()});
+  return
+}
 if(tab==="Inicio"){let sales=db.sales.filter(s=>s.date===date()),ex=db.expenses.filter(s=>s.date===date()),rev=sum(sales,s=>s.price*s.qty),cost=sum(sales,s=>saleCost(s)),expenses=sum(ex,s=>s.amount);let groups={};db.sales.forEach(s=>{let g=groups[JSON.stringify([s.pid,s.optionLabel||""])]||(groups[JSON.stringify([s.pid,s.optionLabel||""])]={name:titleOf(s),qty:0,profit:0,cost:0});g.qty+=unitsSold(s);g.cost+=saleCost(s);g.profit+=(s.price*s.qty-saleCost(s))});v.innerHTML='<h2>Hoy · '+date()+'</h2><div class="grid">'+tile("Ingresos",m(rev))+tile("Costo vendido",m(cost))+tile("Ganancia bruta",m(rev-cost))+tile("Ganancia sobre costo",pct(rev-cost,cost))+tile("Gastos",m(expenses))+tile("Resultado",m(rev-cost-expenses))+tile("Resultado sobre costos y gastos",pct(rev-cost-expenses,cost+expenses))+tile("Unidades",sum(sales,unitsSold))+'</div><section id="inventory"></section><section><h2>Cobros de hoy</h2>'+table(["Medio","Total"],payments.map(p=>[p,m(sum(sales.filter(s=>s.pay===p),s=>s.price*s.qty))]))+'</section><section><h2>Ventas por categoría · Hoy</h2>'+categoryReport(sales)+'</section><section><h2>Ventas por categoría · Histórico</h2>'+categoryReport(db.sales)+'</section><section><h2>Productos más vendidos · Histórico</h2>'+table(["Artículo","Unidades","Ganancia bruta","% sobre costo"],Object.values(groups).sort((a,b)=>b.qty-a.qty).map(g=>[esc(g.name),g.qty,m(g.profit),pct(g.profit,g.cost)]))+'</section>';inventoryPanel();return}
 if(tab==="Productos"){const base=defaultLimit();let p=activeProducts().find(x=>x.id===edit)||{},draftPhoto=p.photo||null;form('<h2>'+(edit?"Editar":"Nuevo")+' producto</h2>'+field("Nombre","name","text",p.name)+('<label>Categoría<select id="cat-select">'+categoryList().map(c=>'<option value="'+esc(c)+'" '+(c===(p.cat||"General")?"selected":"")+'>'+esc(c)+'</option>').join("")+'<option value="">＋ Agregar nueva categoría</option></select></label><label id="cat-new-label" hidden>Nueva categoría<input id="cat" maxlength="100" placeholder="Ej. Abanicos" value="'+esc(p.cat||"General")+'"></label>')+'<div id="options-editor"></div>'+field("Costo unitario ($)" ,"cost","number",(p.cost||0)/100,'min="0" step=".01"')+field("Costo adicional ($)","extra","number",(p.extra||0)/100,'min="0" step=".01"')+field("Precio de venta ($)","price","number",(p.price||0)/100,'min="0" step=".01"')+field("Stock disponible","stock","number",p.stock||0,'min="0" step="1"')+'<div class="drive-tools"><button type="button" id="pick-photo">Elegir / subir foto desde Drive</button><button type="button" id="remove-photo">Quitar foto</button></div><div id="photo-preview" class="drive-preview"></div><small id="photo-status" class="drive-status"></small><label>Ganancia deseada sobre costo (%)<input id="markup" type="number" step="any" min="-100" placeholder="Ej. 300"></label><p id="calc"></p>',async()=>{const owner=user;let row={id:edit||uid(),name:$("form").dataset.template||$("name").value.trim(),cat:$("cat").value.trim(),cost:num("cost"),extra:num("extra"),price:num("price"),stock:Number($("stock").value)};if(!row.name||!row.cat){aviso("Ingresá nombre y categoría");return}row.cat=categoryList().find(c=>c.toLocaleLowerCase("es")===row.cat.toLocaleLowerCase("es"))||row.cat;if(draftPhoto){row.photo=draftPhoto;if(p.publicPhotoId===draftPhoto.id)row.publicPhotoId=p.publicPhotoId;if(p.cloudPhotoId===draftPhoto.id)row.cloudPhotoId=p.cloudPhotoId;}let n=structuredClone(db);try{if(!await applyOptions(row,n))return}catch(e){aviso(e.message);return}if($("form").dataset.template){await save(n);return}n.products=n.products.filter(x=>x.id!==row.id).concat(row);
  const editing=edit
@@ -977,7 +1072,7 @@ if(tab==="Productos"){const base=defaultLimit();let p=activeProducts().find(x=>x
  Drive.prepare().catch(()=>{});showDraft();$("pick-photo").onclick=async()=>{const btn=$("pick-photo"),u=user?.uid;btn.disabled=true;const submit=photoForm.querySelector('button.primary');if(submit)submit.disabled=true;try{const photo=await Drive.selectPhoto();if(photo&&photoForm.isConnected&&user?.uid===u&&!locked()){await Drive.imageURL(photo.id);if(!photoForm.isConnected||user?.uid!==u)return;draftPhoto=photo;showDraft();hydratePhotos(v)}}catch(e){if(photoForm.isConnected)$("photo-status").textContent=e.message}finally{btn.disabled=false;if(photoForm.isConnected)refreshQuota()}};$("remove-photo").onclick=()=>{draftPhoto=null;showDraft()};
  catalogPanel(v,base);mountQuota(v);return}
 if(tab==="Vender"){showSales(v);return}
-if(tab==="Historial"){v.innerHTML='<section><h2>Ventas registradas</h2><button id="csv">Exportar CSV</button>'+table(["Fecha","Evento","Categoría","Artículo","Cantidad","Unidades","Cobro","Total","Embalaje","Ganancia","% sobre costo"],db.sales.slice().reverse().map(s=>[s.date,esc(s.event),esc(saleCategory(s)),esc(titleOf(s)),s.qty,unitsSold(s),esc(s.pay),m(s.price*s.qty),m(s.packaging?.total||0),m((s.price*s.qty-saleCost(s))),pct(s.price*s.qty-saleCost(s),saleCost(s))]))+'</section>';$("csv").onclick=()=>download("ventas.csv",["Fecha;Evento;Categoría;Artículo;Cantidad;Unidades;Cobro;Total;Costo;Embalaje;Ganancia bruta;Ganancia sobre costo (%)",...db.sales.map(s=>[s.date,s.event,saleCategory(s),titleOf(s),s.qty,unitsSold(s),s.pay,s.price*s.qty/100,saleCost(s)/100,(s.packaging?.total||0)/100,(s.price*s.qty-saleCost(s))/100,saleCost(s)>0?((s.price*s.qty-saleCost(s))/saleCost(s)*100).toFixed(2):""].map(csv).join(";"))].join("\n"),"text/csv");return}
+if(tab==="Historial"){v.innerHTML='<section><h2>Ventas registradas</h2><button id="csv">Exportar CSV</button>'+table(["Fecha","Evento / puesto","Vendedor","Categoría","Artículo","Cantidad","Unidades","Cobro","Total","Embalaje","Ganancia","% sobre costo"],db.sales.slice().reverse().map(s=>[esc(s.date),esc(s.event),esc(s.employee||"Titular"),esc(saleCategory(s)),esc(titleOf(s)),s.qty,unitsSold(s),esc(s.pay),m(s.price*s.qty),m(s.packaging?.total||0),m((s.price*s.qty-saleCost(s))),pct(s.price*s.qty-saleCost(s),saleCost(s))]))+'</section>';$("csv").onclick=()=>download("ventas.csv",["Fecha;Evento;Categoría;Artículo;Cantidad;Unidades;Cobro;Total;Costo;Embalaje;Ganancia bruta;Ganancia sobre costo (%);Puesto;Vendedor",...db.sales.map(s=>[s.date,s.event,saleCategory(s),titleOf(s),s.qty,unitsSold(s),s.pay,s.price*s.qty/100,saleCost(s)/100,(s.packaging?.total||0)/100,(s.price*s.qty-saleCost(s))/100,saleCost(s)>0?((s.price*s.qty-saleCost(s))/saleCost(s)*100).toFixed(2):"",s.stallId?s.event:"",s.employee||"Titular"].map(csv).join(";"))].join("\n"),"text/csv");return}
 if(tab==="Gastos"){
  const types=["Puesto / stand / alquiler de feria","Alquiler del local","Transporte / combustible","Comida y bebida","Publicidad","Servicios","Embalaje e insumos generales","Comisiones","Otros"];
  form('<h2>Gastos del negocio o feria</h2><p>Registrá lo que pagás para trabajar, como el alquiler de un puesto o stand. Se descontará de tu resultado. No repitas costos que ya cargaste en tus productos.</p><label>Tipo de gasto<select id="expense-type" required><option value="">Elegí una categoría</option>'+types.map(t=>'<option>'+esc(t)+'</option>').join("")+'</select></label><label>Detalle (opcional, obligatorio para Otros)<input id="concept" type="text" maxlength="160" placeholder="Ej. Puesto feria del domingo"></label>'+field("Importe ($)","amount","number",0,'min=".01" step=".01"')+'<p><small>Evento actual: '+esc(db.event)+'</small></p>',()=>{const category=$("expense-type").value,detail=$("concept").value.trim(),amount=num("amount");if(!types.includes(category)||!Number.isSafeInteger(amount)||amount<=0)return;if(category==="Otros"&&!detail){aviso("Ingresá un detalle del gasto.");return}let n=structuredClone(db);n.expenses.push({id:uid(),name:detail||category,category,amount,event:db.event,date:date()});save(n)},"Guardar gasto");
@@ -1042,6 +1137,7 @@ async function load(u) {
   clearTimeout(expiryTimer);
   if (stopSub) stopSub();
   stopSub = null;
+  closeOrders();
   if (stopBusiness) stopBusiness();
   stopBusiness = null;
   remoteRevision = 0;
@@ -1082,6 +1178,14 @@ async function load(u) {
         catch (error) { syncError = error; break; }
       }
     }
+    if (!locked() && (allowsStalls(sub.plan) || sub.plan === "basico")) {
+      try { await receiveOrders(ref, current); }
+      catch (error) {
+        if (!current()) return;
+        if (error.code !== "permission-denied") orderNotice = "Quedan ventas de puestos por procesar. Tocá Actualizar.";
+      }
+    }
+    if (!current()) return;
     const root = await getDocFromServer(ref);
     if (!current()) return;
     const result = await openBusiness(ref, root, !locked(), initial, copy);
@@ -1105,6 +1209,7 @@ async function load(u) {
     render();
     watchSub(u);
     watchBusiness(ref, current);
+    watchOrders(ref, current);
     if (result.migrationPending) aviso("La actualización de datos quedó pendiente. Podés seguir trabajando en línea. Se reintentará al abrir la cuenta.");
     if (syncError && pending && !disconnected(syncError)) {
       aviso("Quedaron ventas por sincronizar en el dispositivo. Usá Sincronizar cuando recuperes la conexión o el acceso a tu cuenta.");
@@ -1171,6 +1276,7 @@ onAuthStateChanged(auth, u => {
   shopReady = false;
   if (stopSub) stopSub();
   stopSub = null;
+  closeOrders();
   if (stopBusiness) stopBusiness();
   stopBusiness = null;
   remoteRevision = 0;

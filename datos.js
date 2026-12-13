@@ -1,9 +1,10 @@
 import {
   collection, doc, getDocFromServer, getDocsFromServer, increment, query, runTransaction, where
 } from "https://www.gstatic.com/firebasejs/10.12.5/firebase-firestore.js";
-import {tracksStock} from "./ventas.js";
+import {tracksStock, validLine} from "./ventas.js";
 import {estimatedBytes} from "./estado.js";
 
+import {allowsStalls, sameMenu, stallMenu} from "./menu-puesto.js";
 import {capacity} from "./planes.js";
 
 export function checkSize(data) {
@@ -184,8 +185,19 @@ export async function saveBusiness(ref, before, next, revision, split, unpublish
     if (before.sales.length !== next.sales.length) throw Error("conflict");
     if (changes.length > 498) throw Error("batch");
   }
+  const stalls = split ? await changedStalls(ref, before, next, plan) : [];
   return runTransaction(ref.firestore, async tx => {
     checkRevision(await tx.get(ref), revision, split);
+    const menus = [];
+    for (const snapshot of await Promise.all(stalls.map(target => tx.get(target)))) {
+      const s = snapshot.data();
+      if (!s?.enabled) continue;
+      const menu = stallMenu(next.products, s.selected);
+      if (sameMenu(s.menu, menu)) continue;
+      checkSize({...s, menu});
+      menus.push([snapshot.ref, menu]);
+    }
+    if (changes.length + menus.length > 498) throw Error("batch");
     let shop;
     if (syncShop) {
       const shopRef = doc(ref.firestore, "shops", ref.id);
@@ -198,6 +210,7 @@ export async function saveBusiness(ref, before, next, revision, split, unpublish
         tx.set(shopRef, shop);
       }
     }
+    for (const [target, menu] of menus) tx.update(target, {menu, version:crypto.randomUUID()});
     for (const [target, value] of changes) tx.set(target, value);
     tx.set(ref, data);
     return {shop, large};
@@ -246,7 +259,64 @@ export function applyTicket(products, lines, offline) {
   return changes;
 }
 
-export async function commitTicket(ref, lines, offline, updateCatalog) {
+// Only the owner turns a validated sale into a private accounting entry.
+// Its receipt, inventory counters, shop and pending flag commit together.
+function staffLine(id, order, product) {
+  const {pid, name, cat, mode, qty, option, choice, pay, date, employee, seller, stall, stallName} = order;
+  const variant = mode === "variants" && product?.options?.find(o => o.id === option);
+  const basis = mode === "variants" ? variant : product;
+  const cost = basis ? ((basis.cost || 0) + (basis.extra || 0)) * choice.size : 0;
+  const line = {
+    id, ticket:id, pid, name, cat, qty, price:choice.price, cost, pay, date, event:stallName,
+    stallId:stall, employee, seller,
+    ...(mode === "simple" ? {} : {
+      modeAtSale:mode, optionId:option, optionLabel:choice.label, packSize:choice.size
+    }),
+    ...(product && !tracksStock(product) ? {trackStock:false} : {})
+  };
+  if (!validLine(line)) throw Error("quantity");
+  return line;
+}
+
+export function pendingOrders(ref) {
+  return query(collection(ref, "staffOrders"), where("pending", "==", true));
+}
+
+export async function settleOrders(ref, orders, updateCatalog, current) {
+  const sorted = [...orders].sort((a,b) => a.data().received.toMillis() - b.data().received.toMillis());
+  const results = [];
+  let failed;
+  for (const order of sorted) {
+    if (!current()) break;
+    const line = {id:order.id, ticket:order.id, pid:order.data().pid};
+    try { results.push(await commitTicket(ref, [line], true, updateCatalog, order.ref)); }
+    catch (error) {
+      if (!navigator.onLine || error.code === "unavailable" || error.code === "permission-denied") throw error;
+      // A single incompatible product must not block the rest of the queue.
+      failed = error;
+    }
+  }
+  if (failed) throw failed;
+  return results;
+}
+
+// Refresh just the menus affected by catalog changes. Sales and stock
+// adjustments leave the shared price lists alone.
+async function changedStalls(ref, before, next, plan) {
+  if ((!allowsStalls(plan) && plan !== 'basico') || before.products === next.products ||
+      sameMenu(stallMenu(before.products), stallMenu(next.products))) return [];
+  try {
+    const result = await getDocsFromServer(collection(ref, "stalls"));
+    return result.docs.map(s => s.ref);
+  } catch (error) {
+    // During rollout, the previous rules deny the entire new collection.
+    if (error.code === "permission-denied") return [];
+    throw error;
+  }
+}
+
+
+export async function commitTicket(ref, lines, offline, updateCatalog, staffRef = null) {
   const ids = [...new Set(lines.map(line => line.pid))];
   if (ids.length + lines.length > 498) throw Error("batch");
   const receipts = lines.map(line => doc(ref, "sales", line.id));
@@ -264,13 +334,15 @@ export async function commitTicket(ref, lines, offline, updateCatalog) {
       if (first.data().item.ticket !== lines[0].ticket) throw Error("conflict");
       return {duplicate: true};
     }
+    const order = staffRef && (await tx.get(staffRef)).data();
+    if (staffRef && (!order?.pending || order.pid !== lines[0].pid)) throw Error("conflict");
     const products = new Map();
     for (const snapshot of snapshots) {
       if (snapshot.exists() && data.state.products.some(p => p.id === snapshot.id)) {
         products.set(snapshot.id, readProduct(snapshot.data()));
       }
     }
-    const sales = structuredClone(lines);
+    const sales = order ? [staffLine(staffRef.id, order, products.get(order.pid))] : structuredClone(lines);
     const changes = applyTicket(products, sales, offline);
     for (const [id, change] of changes) {
       const counters = {stock: increment(change.stock)};
@@ -282,13 +354,17 @@ export async function commitTicket(ref, lines, offline, updateCatalog) {
     sales.forEach((item, i) => {
       tx.set(receipts[i], {item, position: data.saleCount + i});
     });
+    let catalog;
     if (shop.exists() && shop.data().products.some(p => changes.has(p.id))) {
-      const catalog = updateCatalog(shop.data(), products);
+      catalog = updateCatalog(shop.data(), products);
       checkSize(catalog);
       tx.set(shopRef, catalog);
     }
+    if (staffRef) tx.update(staffRef, {pending:false});
     tx.update(ref, {revision: increment(1), saleCount: increment(sales.length)});
-    return {revision: data.revision + 1};
+    const revision = data.revision + 1;
+    if (staffRef) return {revision, line:sales[0], product:products.get(order.pid), catalog};
+    return {revision};
   });
   // Rules can see a newer journal position before the SDK detects a
   // transaction conflict. Retry only when the server confirms a new revision.

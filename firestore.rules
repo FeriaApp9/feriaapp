@@ -125,6 +125,71 @@ service cloud.firestore {
               && business(uid).state.products[request.resource.data.position].id == pid)
             : (advancing() && {'id': pid} in afterBusiness(uid).state.products));
       }
+      // A stall is an isolated, price-only projection. Its URL grants no access.
+      function teamEnabled() {
+        return active(uid) && sub(uid).get('plan', '') in ['emprendedor','profesional']
+          && business(uid).get('schemaVersion', 1) == 2;
+      }
+      function assigned(stall) {
+        return request.auth != null && !own(uid) && stall.enabled == true
+          && request.auth.token.email_verified == true
+          && request.auth.token.email.lower() == stall.email
+          && teamEnabled();
+      }
+      match /stalls/{stallId} {
+        function validStall(s) {
+          return s.keys().hasOnly(['name','employee','email','enabled','selected','menu','version'])
+            && s.name is string && s.name.size() > 0 && s.name.size() <= 80
+            && s.employee is string && s.employee.size() > 0 && s.employee.size() <= 80
+            && s.email is string && s.email.size() <= 254 && s.email == s.email.lower()
+            && s.enabled is bool && s.version is string
+            && (s.selected == null || (s.selected is list && s.selected.size() <= 1000))
+            && s.menu is map && s.menu.size() <= 1000;
+        }
+        allow get: if own(uid) || assigned(resource.data);
+        allow list: if own(uid);
+        allow create: if own(uid) && teamEnabled() && validStall(request.resource.data);
+        allow update: if own(uid) && validStall(request.resource.data)
+          && (teamEnabled()
+            || (active(uid) && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['menu','version']))
+            || (request.resource.data.enabled == false
+            && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['enabled','version'])));
+      }
+
+      // An authorized seller can only append a priced line to this inbox.
+      // No client-supplied cost, inventory value, or amount is accepted.
+      match /staffOrders/{orderId} {
+        function priced(s, d) {
+          let p = s.menu[d.pid];
+          return assigned(s) && d.stallName == s.name && d.employee == s.employee
+            && d.name == p.name && d.cat == p.cat && d.mode == p.mode
+            && d.choice == p.choices[d.option] && d.choice.price is int
+            && d.choice.price >= 0 && d.choice.size is int && d.choice.size > 0
+            && d.choice.price * d.qty <= 9007199254740991
+            && d.choice.size * d.qty <= 9007199254740991;
+        }
+        function validOrder(d) {
+          return d.keys().hasOnly(['seller','stall','stallName','employee','pid','name','cat',
+            'mode','option','choice','qty','pay','date','received','pending'])
+            && d.seller == request.auth.uid && d.received == request.time && d.pending == true
+            && d.stall is string && d.stall.matches('^[a-f0-9-]{36}$')
+            && d.pid is string && d.option is string
+            && d.qty is int && d.qty >= 1 && d.qty <= 99999
+            && d.date is string && d.date.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$')
+            && d.pay in ['Efectivo','Transferencia','QR','Tarjeta']
+            && priced(get(/databases/$(database)/documents/businesses/$(uid)/stalls/$(d.stall)).data, d);
+        }
+        allow create: if request.auth != null && !own(uid)
+          && orderId.matches('^[a-f0-9-]{36}$') && validOrder(request.resource.data)
+          && !exists(/databases/$(database)/documents/businesses/$(uid)/sales/$(orderId));
+        allow get: if own(uid) || (request.auth != null && resource.data.seller == request.auth.uid);
+        allow list: if own(uid);
+        allow update: if own(uid) && active(uid)
+          && resource.data.pending == true && request.resource.data.pending == false
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['pending'])
+          && getAfter(/databases/$(database)/documents/businesses/$(uid)/sales/$(orderId)).data.item.stallId == resource.data.stall;
+      }
+
       match /{group}/{entry} {
         function journal() {
           return group in ['sales','expenses'];

@@ -1,0 +1,92 @@
+<!doctype html>
+<html lang="es-AR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="referrer" content="strict-origin-when-cross-origin">
+  <meta name="theme-color" content="#123d40">
+  <title>FeriaApp · Acceso al puesto</title>
+  <link rel="icon" href="./feriaapp-icon.svg">
+  <link rel="stylesheet" href="./venta-rapida.css">
+  <style>
+    *{box-sizing:border-box}
+    :root{--ink:#172e35;--green:#08796c;--muted:#496362;--line:#dce8e5;--paper:#fff;--bg:#f1f6f5}
+    @media(prefers-color-scheme:dark){
+      :root{color-scheme:dark;--ink:#eef4f3;--green:#73e0bc;--muted:#b6ceca;--line:#415356;--paper:#19272e;--bg:#10191e}
+    }
+    body{font:16px system-ui;margin:0;background:var(--bg);color:var(--ink)}
+    header{display:flex;align-items:center;gap:12px;justify-content:space-between;background:#123d40;color:white;padding:15px max(14px,calc((100vw - 886px)/2))}
+    header img{max-width:46vw;height:auto;display:block}
+    header small{display:block;color:#c8eae3;margin-top:6px}
+    button,input{font:inherit;min-height:44px;padding:11px;border-radius:12px;border:1px solid var(--line);color:var(--ink);background:var(--paper)}
+    button{font-weight:650;cursor:pointer}
+    button:disabled{opacity:.55;cursor:default}
+    button.primary{background:#08796c;border-color:#08796c;color:white}
+    input{width:100%;display:block;margin:7px 0 14px}
+    main{max-width:916px;margin:auto;padding:16px 14px 60px;overflow-wrap:anywhere}
+    section,details{background:var(--paper);border:1px solid var(--line);border-radius:18px;padding:18px;margin-bottom:14px}
+    h1,h2{font-size:21px;margin:0 0 12px;letter-spacing:-.4px}
+    p,small{color:var(--muted);line-height:1.4}
+    #access{max-width:460px;margin:5vh auto 0}
+    #access button{width:100%;margin:5px 0}
+    #message:empty{display:none}
+    #message{border-left:4px solid var(--green);padding:10px 12px;background:var(--paper);border-radius:8px;white-space:pre-line}
+    #message[data-warn="true"]{border-color:#df8729}
+    #identity{margin:5px 0 14px;display:flex;gap:6px 12px;align-items:baseline;flex-wrap:wrap}
+    #identity:empty{display:none}
+    #identity h1{margin:0}
+    summary{cursor:pointer;font-weight:650}
+    label{font-size:14px;font-weight:650}
+    .quick-head label{margin:0}
+    #quick-sale .quick-tools input{width:100%}
+    #quick-sale .quick-row{display:flex}
+    #outbox button{margin:4px}
+    #pending-list{font-size:14px;padding-left:20px}
+    a{color:var(--green)}
+    footer{text-align:center;font-size:14px;margin-top:18px}
+    #device button{margin-top:12px}
+    [hidden]{display:none!important}
+  </style>
+</head>
+<body>
+<header>
+  <div><img src="./feriaapp-logo.svg" width="170" height="37" alt="FeriaApp"><small>Acceso de vendedor</small></div>
+  <button id="exit" hidden>Cerrar sesión</button>
+</header>
+<main>
+  <div id="identity"></div>
+  <p id="message" role="status">Abriendo el puesto…</p>
+  <section id="access" hidden>
+    <h1>Ingresar al puesto</h1>
+    <p>Usá el correo que el titular autorizó para este puesto y tu propia contraseña.</p>
+    <form id="login">
+      <label>Correo del vendedor<input id="email" type="email" autocomplete="email" required></label>
+      <label>Contraseña<input id="password" type="password" autocomplete="current-password" minlength="6" required></label>
+      <button class="primary">Ingresar</button>
+      <button type="button" id="register">Crear mi cuenta de vendedor</button>
+      <button type="button" id="reset">Recuperar contraseña</button>
+    </form>
+  </section>
+  <section id="verify" hidden>
+    <h1>Verificá tu correo</h1>
+    <p>Abrí el enlace de verificación que recibiste en <strong id="mail"></strong>. Si ya lo hiciste, volvé a esta página y tocá el botón de abajo.</p>
+    <button class="primary" id="verified">Ya verifiqué mi correo</button>
+    <button id="resend">Enviar verificación</button>
+  </section>
+  <details id="outbox" hidden>
+    <summary id="pending-count"></summary>
+    <ol id="pending-list"></ol>
+    <p>Si cambió un precio o tu acceso, coordiná con el titular para registrar la venta una sola vez. No vuelvas a cobrarle al cliente.</p>
+    <button id="retry">Reintentar envío</button>
+  </details>
+  <div id="view"></div>
+  <details id="device" hidden>
+    <summary>Ventas sin conexión</summary>
+    <p>Activá esta opción solo en tu dispositivo. Guarda el catálogo de este puesto durante 24 horas. Cuando vuelva la señal, abrí el mismo enlace para enviar las ventas pendientes.</p>
+    <button id="enable"></button>
+  </details>
+  <footer><a href="./ayuda.html#puestos" target="_blank" rel="noopener">Ayuda para vender</a> · <a href="./privacidad.html" target="_blank" rel="noopener">Privacidad</a></footer>
+</main>
+<script type="module" src="./puesto.js"></script>
+</body>
+</html>

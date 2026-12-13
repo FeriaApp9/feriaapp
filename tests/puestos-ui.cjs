@@ -1,0 +1,187 @@
+const {doc, collection, getDocs, updateDoc, setDoc} = require("firebase/firestore");
+const assert = require("node:assert/strict");
+
+module.exports = async function({env,page,open,state,loaded,ready,tab,origin,email,pass,errors}) {
+  async function capture(p,selector,file) {
+    if (!process.env.GUIDE_SHOTS) return;
+    const session = await p.context().newCDPSession(p);
+    const box = await p.locator(selector).evaluate(el => {
+      const {x,y,width,height} = el.getBoundingClientRect();
+      return {x:x+scrollX,y:y+scrollY,width,height,scale:2};
+    });
+    const {data} = await session.send("Page.captureScreenshot",
+      {format:"webp",quality:90,clip:box,captureBeyondViewport:true});
+    require("node:fs").writeFileSync("/tmp/"+file+".webp",Buffer.from(data,"base64"));
+    await session.detach();
+  }
+  const owner = await page();
+  await open(owner,true);
+  const {uid} = await state(owner);
+  const root = doc(env.authenticatedContext(uid,{email}).firestore(),"businesses",uid);
+  const base = {id:"simple",name:"Pin",stock:1,cost:35700,extra:100,price:100000,cat:"Diseños"};
+  const variant = {...base,id:"var",name:"Pañuelo",mode:"variants",axis:"Tamaño",stock:6,options:[
+    {id:"ch",label:"Chico",stock:1,size:1,price:100000,cost:8000,extra:100},
+    {id:"gr",label:"Grande",stock:5,size:1,price:200000,cost:15000,extra:100}
+  ]};
+  const pack = {...base,id:"pack",name:"Calcos",mode:"packs",axis:"Cantidad",stock:12,
+    options:[{id:"x5",label:"Pack de 5",price:250000,size:5}]};
+  const service = {...base,id:"free",name:"Grabado",trackStock:false,stock:0};
+  const hidden = {...base,id:"private",name:"Oculto",cat:"Otros"};
+  await env.withSecurityRulesDisabled(async context => {
+    const db = context.firestore();
+    await setDoc(doc(db,root.path),{revision:1,state:{name:"Tienda del Sol",event:"Paseo",sales:[],expenses:[],
+      products:[base,variant,pack,service,hidden]}});
+    await updateDoc(doc(db,"subscriptions",uid),{plan:"emprendedor"});
+  });
+  const reload = async () => { await owner.goto(origin+"/cloud.html"); await loaded(owner); };
+  await reload();
+  await tab(owner,"Puestos");
+  const add = async (name,employee,all) => {
+    const mail = employee.toLowerCase()+"@example.org";
+    await owner.click("#add-stall");
+    await owner.fill("[name=stall]",name);
+    await owner.fill("[name=employee]",employee);
+    await owner.fill("[name=email]",mail);
+    if (!all) {
+      await owner.uncheck("[name=all]");
+      await owner.locator("details").filter({hasText:"Diseños"}).locator("[data-category]").check();
+    }
+    if (!all) {
+      await owner.evaluate(() => document.activeElement.blur());
+      await capture(owner,"#stall-form","nuevo-puesto");
+    }
+    await owner.click("#stall-form button.primary");
+    await owner.locator(".stall-card").filter({hasText:name}).waitFor();
+    const result = await getDocs(collection(root,"stalls"));
+    const entry = result.docs.find(d => d.data().email === mail);
+    assert.equal(Object.keys(entry.data().menu).length,all?5:4);
+    assert(!/stock|cost|extra|profit|photo|trackStock/i.test(JSON.stringify(entry.data().menu)));
+    return {mail,url:origin+"/puesto.html#"+uid+"/"+entry.id};
+  };
+  const first = await add("Playa Norte","Ana",false);
+  await capture(owner,".stall-card","enlace-puesto");
+  const second = await add("Playa Sur","Luis",true);
+  console.log("PASS two stalls, private catalogs, separate emails and category selection");
+
+  const register = async ({url,mail}) => {
+    const p = await page();
+    await p.goto(url);
+    await p.fill("#email",mail);
+    await p.fill("#password",pass);
+    await p.click("#register");
+    await p.locator("#verify").waitFor();
+    await p.waitForFunction(() => document.querySelector("#message").textContent.includes("Te enviamos"));
+    const base = "http://127.0.0.1:9099/";
+    const {oobCodes} = await (await fetch(base+"emulator/v1/projects/demo-feria/oobCodes")).json();
+    const {oobCode} = oobCodes.find(c => c.email === mail);
+    const response = await fetch(base+"identitytoolkit.googleapis.com/v1/accounts:update?key=demo-test-key",{
+      method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({oobCode})
+    });
+    assert(response.ok);
+    await p.click("#verified");
+    await p.locator("#quick-sale").waitFor();
+    assert(!/stock|costo|ganancia|35700|Tienda del Sol/i.test(await p.locator("body").innerText()));
+    assert(await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+    await ready(p);
+    await p.click("#device summary");
+    await p.click("#enable");
+    await p.waitForFunction(() => document.querySelector("#enable").textContent.includes("Quitar"));
+    return p;
+  };
+  const a = await register(first), b = await register(second);
+  assert.equal(await a.locator("[data-quick-id=private]").count(),0);
+  assert.equal(await b.locator("[data-quick-id=private]").count(),1);
+  const waitSales = async count => {
+    await owner.waitForFunction(n => getAppState().db.sales.length===n,count,{timeout:15000});
+    await loaded(owner);
+    return (await state(owner)).db;
+  };
+  await tab(owner,"Inicio");
+  await a.click("[data-payment=Transferencia]");
+  await a.click("#quick-plus");
+  await a.evaluate(() => { document.activeElement.blur(); window.scrollTo(0,0); });
+  await capture(a,"#quick-sale","vendedor");
+  await a.click("[data-quick-id=pack]");
+  await a.locator(".quick-options button").first().click();
+  let db = await waitSales(1);
+  const stock = id => db.products.find(p => p.id===id).stock;
+  assert.equal(stock("pack"),2);
+  assert.equal(db.sales[0].pay,"Transferencia");
+  assert.equal(db.sales[0].cost,179000);
+  assert.equal(db.sales[0].employee,"Ana");
+  assert.equal(db.sales[0].event,"Playa Norte");
+  await b.click("[data-quick-id=var]");
+  await b.locator(".quick-options button").filter({hasText:"Grande"}).click();
+  db = await waitSales(2);
+  assert.equal(stock("var"),5);
+  assert.equal(db.products.find(p=>p.id==="var").options[1].stock,4);
+  assert.equal(db.sales[1].cost,15100);
+  await a.click("[data-quick-id=free]");
+  db = await waitSales(3);
+  assert.equal(stock("free"),0);
+  assert.equal(db.sales[2].trackStock,false);
+  console.log("PASS employee verification, online sales, private costs, packs, variants and untracked products");
+  await owner.goto("about:blank");
+  for (const p of [a,b]) {
+    await p.context().setOffline(true);
+    await p.reload();
+    await p.click("[data-quick-id=simple]");
+    await p.locator("#pending-count").waitFor();
+    assert.match(await p.locator("#pending-count").innerText(),/1 venta/);
+    await p.reload();
+    await p.locator("#pending-count").waitFor();
+  }
+  await Promise.all([a,b].map(async p => {
+    await p.context().setOffline(false);
+    await p.waitForFunction(() => document.querySelector("#message").textContent.includes("enviadas"),null,{timeout:18000});
+  }));
+  const orders = () => getDocs(collection(root,"staffOrders"));
+  assert.equal((await orders()).docs.filter(d=>d.data().pending).length,2);
+  await reload();
+  db = await waitSales(5);
+  assert.equal(stock("simple"),-1);
+  assert.match(await owner.locator(".shortages").innerText(),/Falta 1 unidad/);
+  assert.equal((await orders()).docs.filter(d=>d.data().pending).length,0);
+  await reload();
+  db = await waitSales(5);
+  assert.equal(stock("simple"),-1);
+  await tab(owner,"Historial");
+  assert.match(await owner.locator("#view").innerText(),/Playa Sur/);
+  assert.match(await owner.locator("#view").innerText(),/Ana/);
+  console.log("PASS both phones offline, reload, two pending sales, owner returns, no replay, one missing");
+  await a.context().setOffline(true);
+  await a.waitForFunction(() => document.querySelector("#message").textContent.includes("Sin conexión"));
+  await a.click("[data-quick-id=free]");
+  await a.locator("#pending-count").waitFor();
+  await tab(owner,"Productos");
+  await owner.click("[data-edit=free]");
+  await owner.fill("#price","3500");
+  await owner.click("#form button.primary");
+  await loaded(owner);
+  await a.context().setOffline(false);
+  await a.locator("#pending-list button").waitFor({timeout:16000});
+  assert.equal((await orders()).size,5);
+  await a.click("#pending-list button");
+  await tab(a,"Cancelar");
+  assert(await a.locator("#pending-count").isVisible());
+  await a.waitForFunction(() => document.querySelector("[data-quick-id=free]")?.textContent.includes("3.500"));
+  console.log("PASS stale offline prices stay pending for manual review without a second charge");
+  await owner.fill("#name","Borrador pendiente");
+  await b.click("[data-quick-id=free]");
+  await owner.waitForFunction(() => document.querySelector("#sync-status")?.textContent.includes("Hay cambios"));
+  assert.equal(await owner.inputValue("#name"),"Borrador pendiente");
+  await tab(owner,"Puestos");
+  const card = owner.locator(".stall-card").filter({hasText:"Playa Norte"});
+  await card.locator("[data-toggle]").click();
+  await tab(owner,"Aceptar");
+  await a.waitForFunction(() => document.querySelector("#message").textContent.includes("sin acceso"));
+  assert.equal(await a.locator("[data-quick-id]").count(),0);
+  await a.reload();
+  await a.waitForFunction(() => document.querySelector("#message").textContent.includes("sin acceso"));
+  assert(await b.locator("#quick-sale").isVisible());
+  assert(await a.locator("#pending-count").isVisible());
+  const latest = await waitSales(6);
+  assert.equal(latest.sales.at(-1).price,350000);
+  assert.equal(errors.length,0);
+  console.log("PASS updating prices, pausing one stall and revoking its cached catalog");
+};

@@ -1,13 +1,21 @@
 # FeriaApp — hoja de ruta
 
+## Puestos y empleados en 1.9.0 beta
+
+1. Publicar la web y comprobar [las pruebas con emuladores](tests/README.md). Comparar las reglas de Firebase con la versión anterior y conservar cualquier cambio local antes de publicar `firestore.rules` por separado. No hace falta modificar el Worker. Los puestos requieren esquema 2, suscripción activa y plan Emprendedor o Profesional asignado por administración.
+2. Crear cada puesto desde la cuenta del titular. El documento `businesses/{uid}/stalls/{id}` contiene la asignación por correo, la selección y los precios. El vendedor ingresa en `puesto.html` con su propia cuenta y correo verificado. El enlace por sí solo no concede acceso. El titular puede pausar el puesto o cambiar el correo. Elegir todo el catálogo incluye futuras altas. Seleccionar una categoría marca los productos actuales.
+3. El vendedor solo puede crear comprobantes con precios y presentaciones validados en `staffOrders`. Los envíos usan un ID único y permanecen en el navegador hasta la confirmación. La opción sin conexión habilita el catálogo local por 24 horas. Una pausa impide nuevos envíos al servidor. Sincronizar antes de cambiar precios, empleados o planes. Si se rechaza un envío, revisar juntos los pendientes antes de resolverlos manualmente.
+4. La app del titular conectada procesa los comprobantes en transacciones que registran la venta, descuentan unidades del inventario general y actualizan la tienda cuando corresponde. Si está cerrada, se procesan al volver a abrirla. El costo se calcula con los datos privados disponibles al procesar el comprobante. Los productos sin control de stock conservan su cantidad. Las ventas que superan las existencias se registran y el faltante se muestra en Inicio.
+5. Para probar, usar un comercio de prueba y dos correos de vendedores. Abrir los enlaces en dispositivos o perfiles separados. Comprobar en Historial el puesto y el vendedor, comprobar el stock y pausar un acceso. Evitar compartir un perfil en el que haya quedado abierta la cuenta del titular.
+
 ## Planes comerciales en 1.8.0 beta
 
 - Básico, $30.000 por mes, hasta 100 productos. Emprendedor, $50.000, hasta 200. Profesional, $80.000, hasta 1.000 por el límite técnico actual. La tienda pública muestra hasta 500 productos seleccionados.
 - El correo de contratación sigue siendo una solicitud. Desde Administración, filtrar por comercio y elegir **Asignar plan** o **Cambiar plan**. Solo un administrador habilitado puede guardar el campo `plan` de la suscripción. Los valores aceptados son `basico`, `emprendedor` y `profesional`.
-- La asignación cambia únicamente el cupo. Para registrar el pago y sumar 30 días, usar **Renovar 30 días** por separado. Las bonificaciones y los bloqueos respetan el plan elegido.
+- La asignación determina el cupo y, desde la versión 1.9, el acceso a puestos. Para registrar el pago y sumar 30 días, usar **Renovar 30 días** por separado. Las bonificaciones y los bloqueos respetan el plan elegido.
 - Mientras no haya plan asignado se conserva la capacidad anterior de 1.000 productos, también durante la prueba de 30 días. Las variantes comparten el lugar del producto. La papelera cuenta para el cupo. Una reducción de cupo conserva productos, ventas y gastos y permite vender, editar y restaurar. Se bloquean las altas si se alcanzó o superó el cupo.
 - Publicar primero los archivos web. Comparar las reglas de producción con `firestore.rules` antes de publicarlas por separado en Firebase. Hasta entonces la asignación se rechaza y la app sigue funcionando con las reglas anteriores. No se requiere una migración adicional para los planes. Mantener sincronizados los cupos de `planes.js`, `firestore.rules` y `presentacion.html`.
-- Pendientes para Emprendedor y Profesional, empleados con permisos y puestos independientes. Para Profesional queda por definir el diferencial adicional y confirmar el cupo comercial definitivo.
+- Para Profesional queda por definir el diferencial adicional y confirmar el cupo comercial definitivo.
 
 ## Activación de la versión 1.7 beta
 
@@ -15,7 +23,7 @@
 2. Comparar las reglas activas de Firestore con `firestore.rules` y conservar cualquier cambio independiente. Verificar la [prueba local](tests/README.md) antes de activar las reglas nuevas. GitHub Pages y Firebase se publican por separado.
 3. Al publicar las reglas se habilita la migración al abrir cada cuenta activa. La aplicación copia productos, ventas y gastos por lotes. La operación final conserva el original en `businesses/{uid}/migration/v1` y cambia el esquema a 2. Una interrupción previa deja vigente el documento original. Si dos equipos coinciden se vuelve a consultar la revisión. Las pestañas con la versión vieja deben recargarse.
 4. En un dispositivo propio, activar **Configuración → Ventas sin conexión** antes de salir. La opción se habilita al completar la migración. Las ventas pendientes se guardan por cuenta en el navegador. Abrir la app al recuperar señal y esperar la sincronización antes de borrar datos del navegador. Los demás cambios requieren internet.
-5. Si dos equipos de la misma cuenta venden sin conexión la última unidad, Inicio muestra el faltante. Ajustar la cantidad física desde Stock. La tienda nunca publica cantidades negativas. El acceso separado para empleados sigue pendiente.
+5. Si dos equipos de la misma cuenta venden sin conexión la última unidad, Inicio muestra el faltante. Ajustar la cantidad física desde Stock. La tienda nunca publica cantidades negativas.
 
 Después de la primera migración, conservar el cliente y las reglas compatibles con el esquema 2. El respaldo original sirve para comparar y recuperar el estado previo, y carece de los movimientos posteriores. El tope técnico de 1.000 productos incluye la papelera y permite conservar y editar cuentas existentes que superen esa cantidad.
 

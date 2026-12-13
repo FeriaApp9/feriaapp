@@ -1,0 +1,76 @@
+#sale-mode,#quick-sale,.quick-options{
+  --sale-surface:#fff;--sale-tint:#e1f4ee;--sale-ink:#075b50;
+  --sale-selected:#087566;--sale-on:#fff;
+}
+html[data-theme=dark] :is(#sale-mode,#quick-sale,.quick-options){
+  --sale-surface:#19272e;--sale-tint:#21453e;--sale-ink:#a6f1d5;
+  --sale-selected:#73e0bc;--sale-on:#123d40;
+}
+#sale-mode{
+  display:grid;grid-template-columns:1fr 1fr;gap:4px;padding:4px;
+  background:var(--line);border-radius:16px;margin-bottom:12px;scroll-margin:10px;
+}
+#sale-mode button{background:transparent;border:0;padding:8px 4px;color:var(--ink);font-size:15px}
+#sale-mode [aria-pressed=true]{color:var(--sale-ink);background:var(--sale-surface);box-shadow:0 1px 5px #10282020}
+#sale-mode button,.quick-grid button,.quick-options button,#quick-sale button{touch-action:manipulation}
+#quick-sale{padding-top:0;padding-bottom:24px}
+#quick-sale button,#sale-mode button{min-width:0}
+.quick-head{
+  background:var(--sale-surface);position:sticky;z-index:2;top:0;
+  padding:14px 0 10px;border-bottom:1px solid var(--line);border-radius:10px 10px 0 0
+}
+.quick-pay,.quick-step,.quick-row,.quick-tools,.quick-cats{display:flex;align-items:center;gap:7px}
+.quick-pay button{flex:1 0 auto;padding:9px 7px;font-size:14px}
+#quick-sale [aria-pressed=true]{color:var(--sale-on);background:var(--sale-selected);border-color:var(--sale-selected)}
+.quick-row{justify-content:space-between;margin-top:10px}
+.quick-row label{font-size:15px}
+.quick-step button{font-size:23px;padding:2px;width:46px}
+#quick-sale .quick-step button{background:var(--sale-tint);color:var(--sale-ink);border-color:transparent}
+#quick-qty{width:76px;margin:0;padding:8px 3px;text-align:center;font-weight:700;font-size:19px;appearance:textfield}
+#quick-qty::-webkit-inner-spin-button,#quick-qty::-webkit-outer-spin-button{appearance:none}
+.quick-tools{margin-top:12px}
+.quick-tools input{margin:0;min-width:0}
+.quick-tools button{padding:6px;font-size:12px;flex:none}
+.quick-cats{overflow-x:auto;padding:3px 0 5px;margin-top:8px}
+.quick-cats button{flex:none;border-radius:24px;min-height:38px;font-size:13px;white-space:nowrap;padding:8px 14px}
+.quick-hint{font-size:14px;line-height:1.35;margin:12px 0}
+.quick-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(155px,100%),1fr));gap:10px}
+.quick-grid button{
+  display:flex;flex-direction:column;align-items:stretch;justify-content:center;
+  min-height:104px;gap:6px;overflow-wrap:anywhere;line-height:1.25;
+  border-radius:15px;padding:12px 8px;box-shadow:0 2px 5px #183e4009
+}
+.quick-grid .drive-photo{height:96px;object-fit:contain}
+.quick-grid small{font-size:12px;font-weight:500}
+.quick-grid .quick-price{color:var(--green);font-size:17px;font-weight:750}
+#quick-sale .quick-grid button:not(:disabled):active{background:var(--sale-tint);border-color:var(--green)}
+#quick-sale .quick-grid button:disabled{opacity:.68;box-shadow:none}
+.quick-options{width:min(92vw,420px);padding:20px;border:0;border-radius:18px;color:var(--ink);background:var(--sale-surface);overflow-wrap:anywhere}
+.quick-options::backdrop{background:#10282a9c}
+.quick-options p{margin:0 0 16px}
+.quick-options h2{margin-bottom:6px}
+.quick-options button{display:flex;justify-content:space-between;align-items:center;gap:12px;text-align:left;width:100%;margin-top:9px}
+.quick-options button:last-child{justify-content:center}
+.quick-options button strong{color:var(--green);text-align:right}
+.quick-toast{
+  display:grid;gap:4px;position:fixed;bottom:max(16px,env(safe-area-inset-bottom));
+  left:50%;transform:translateX(-50%);padding:13px 16px;border-radius:15px;
+  background:#123d40;color:white;box-shadow:0 5px 18px #10282838;width:min(92vw,410px);
+  z-index:4;cursor:pointer;overflow-wrap:anywhere;font-size:14px
+}
+.quick-toast strong{color:#a5ead4}
+#view[inert] #quick-sale .quick-row::before{
+  content:"Guardando venta…";font-size:14px;font-weight:700;color:var(--sale-ink)
+}
+#view[inert] #quick-sale .quick-row label{display:none}
+@media(max-width:480px){
+  .quick-grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:9px}
+  .quick-pay{gap:5px}
+  .quick-pay button{padding:8px 4px;font-size:13px}
+  #sale-mode button{font-size:14px}
+}
+@media(max-width:355px){
+  .quick-pay{display:grid;grid-template-columns:1fr 1fr}
+  .quick-grid button{font-size:14px}
+}
+@media(max-height:420px){.quick-head{position:static}}

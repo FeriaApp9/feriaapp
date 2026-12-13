@@ -37,19 +37,26 @@ const server = http.createServer((req, res) => {
   let s = fs
     .readFileSync(path, "utf8")
     .replaceAll("https://www.gstatic.com/firebasejs/10.12.5/", origin + "/");
-  if (["cloud.js", "tienda.html", "admin.html"].includes(name)) {
+  if (["cloud.js", "tienda.html", "admin.html", "puesto.js"].includes(name)) {
     s = s.replace(
       /initializeApp\(\{[^}]+\}\)/g,
       'initializeApp({apiKey:"demo-test-key",appId:"demo",projectId:"demo-feria",authDomain:"demo-feria.firebaseapp.com"})',
     );
     const extra = 'import {connectFirestoreEmulator} from "./firebase-firestore.js";\n';
+    if (name === "puesto.js") {
+      s = extra + 'import {connectAuthEmulator} from "./firebase-auth.js";\n' +
+        s.replace(/initializeApp\(\{[^}]+\},"puesto"\)/g,
+          'initializeApp({apiKey:"demo-test-key",appId:"demo",projectId:"demo-feria",authDomain:"demo-feria.firebaseapp.com"},"puesto")')
+          .replace("auth.languageCode =",
+            'connectAuthEmulator(auth,"http://127.0.0.1:9099",{disableWarnings:true});connectFirestoreEmulator(store,"127.0.0.1",8790);auth.languageCode =');
+    }
     if (name === "cloud.js") {
       s =
         extra +
         'import {connectAuthEmulator} from "./firebase-auth.js";\n' +
         s.replace(
           "const $=id=>",
-          'connectAuthEmulator(auth,"http://127.0.0.1:9099");connectFirestoreEmulator(store,"127.0.0.1",8790);window.getAppState=()=>({uid:user?.uid,db,revision,split,trusted,pending,offline,busy,loading});\nconst $=id=>',
+          'connectAuthEmulator(auth,"http://127.0.0.1:9099",{disableWarnings:true});connectFirestoreEmulator(store,"127.0.0.1",8790);window.getAppState=()=>({uid:user?.uid,db,revision,split,trusted,pending,offline,busy,loading});\nconst $=id=>',
         );
     }
     if (name === "admin.html") {
@@ -84,7 +91,7 @@ const loaded = (p) =>
       document.querySelector("#refresh"),
   );
 const state = (p) => p.evaluate(() => getAppState());
-const ready = (p) => p.evaluate(() => navigator.serviceWorker.ready.then(() => true));
+const ready = (p) => p.waitForFunction(async () => (await navigator.serviceWorker.getRegistration())?.active?.state === "activated");
 const tab = async (p, name) => {
   current = p;
   await btn(p, name).click();
@@ -261,8 +268,17 @@ async function helpTests(app) {
   await app.click("a.help-link");
   const help = await popup;
   await help.waitForSelector("#inicio h2");
-  assert.equal(await help.locator("#topics a").count(), 15);
-  assert.equal(await help.locator("article img").count(), 27);
+  assert.equal(await help.locator("#topics a").count(), 16);
+  assert.equal(await help.locator("article img").count(), 30);
+  await help.fill("#query", "empleado");
+  await help.locator('#matches a[href="#puestos"]').click();
+  await help.waitForSelector("#puestos h2");
+  await help.locator("#puestos img").evaluateAll(imgs => Promise.all(imgs.map(img => {
+    img.loading = "eager";
+    return img.decode();
+  })));
+  await help.goBack();
+  await help.waitForSelector("#inicio h2");
   await help.fill("#query", "venta rapida");
   await help.locator("#matches a").first().click();
   await help.waitForSelector("#venta-rapida h2");
@@ -433,6 +449,7 @@ async function planTests() {
 
 async function run() {
   await setup();
+  if (process.env.STALL_TESTS) return require('./puestos-ui.cjs')({env,page,open,state,loaded,ready,tab,btn,origin,email,pass,errors});
   if (process.env.PLAN_TESTS) return planTests();
   const a = await page();
   await open(a, true);

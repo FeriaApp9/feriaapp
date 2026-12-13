@@ -1,9 +1,9 @@
 // A device copy is opt-in and partitioned by the authenticated account.
 // The queue and the last confirmed snapshot are committed in the same IDB
 // transaction, including when two tabs append a ticket at the same time.
-function access(uid, edit) {
+function access(uid, edit, database = "feriaapp-offline") {
   return new Promise((resolve, reject) => {
-    const request = indexedDB.open("feriaapp-offline", 1);
+    const request = indexedDB.open(database, 1);
     request.onupgradeneeded = () => request.result.createObjectStore("accounts");
     request.onerror = () => reject(request.error);
     request.onsuccess = () => {
@@ -61,3 +61,6 @@ export function removeDevice(uid) {
 export function setDeviceAccess(uid, accessInfo) {
   return access(uid, current => current && {...current, ...accessInfo});
 }
+
+// Separate the register from all private business snapshots.
+export const staffStorage = (key, edit) => access(key, edit, "feriaapp-puestos");

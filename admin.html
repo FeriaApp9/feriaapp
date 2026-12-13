@@ -128,6 +128,9 @@ function openPlan(row) {
     $("save-plan").disabled = !selected || selected.id === row.plan;
     $("plan-summary").textContent = (selected && (!current || selected.limit < current.limit)
       ? "Si supera el cupo, podrá seguir vendiendo y editando sus productos, pero no agregar más. " : "") +
+      (selected?.id === "basico" && current && current.id !== "basico"
+        ? "El plan Básico suspende el acceso de vendedores. Antes de cambiar, pediles que sincronicen sus ventas. "
+        : selected && selected.id !== "basico" ? "Incluye puestos con acceso para vendedores. " : "") +
       "El cambio conserva el vencimiento y el estado de la cuenta. Para registrar un pago, usá «Renovar 30 días».";
   };
   form.onchange = summarize;
