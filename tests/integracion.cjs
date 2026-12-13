@@ -263,6 +263,36 @@ async function setup() {
     executablePath: process.env.CHROMIUM_PATH || undefined,
   });
 }
+async function contactTests(app) {
+  // Inspect the links locally. Never open an external chat or send a message.
+  const check = async (p, count) => {
+    const links = await p.locator("a.wa-contact").evaluateAll(rows => rows.map(el => ({
+      href:el.href, label:el.getAttribute("aria-label"), plan:el.closest(".plan")?.querySelector("h3").textContent,
+      icon:getComputedStyle(el,"::before").content, width:el.getBoundingClientRect().width
+    })));
+    assert.equal(links.length,count);
+    for (const {href,label,plan,icon,width} of links) {
+      const link = new URL(href);
+      assert.equal(link.origin + link.pathname,"https://wa.me/5491172639584");
+      const draft = link.searchParams.get("text");
+      assert(draft.includes("FeriaApp") && !draft.includes(email));
+      if (plan) assert(draft.includes(plan));
+      assert(label.includes("WhatsApp") && icon !== "none" && width >= 40);
+    }
+  };
+  await check(app,2);
+  const p = await page();
+  await p.goto(origin+"/presentacion.html#contratar");
+  await check(p,4);
+  assert.equal(await p.locator(".plan a[href^='mailto:']").count(),3);
+  await p.goto(origin+"/ayuda.html");
+  await check(p,1);
+  await p.goto(origin+"/instalar.html");
+  await check(p,1);
+  assert.match(await p.getAttribute("#whatsapp","href"),/^https:\/\/wa\.me\/\?text=/);
+  await p.close();
+  console.log("PASS FeriaApp WhatsApp, plan-specific drafts, email and separate share link");
+}
 async function helpTests(app) {
   const popup = app.waitForEvent("popup");
   await app.click("a.help-link");
@@ -453,6 +483,7 @@ async function run() {
   if (process.env.PLAN_TESTS) return planTests();
   const a = await page();
   await open(a, true);
+  await contactTests(a);
   await helpTests(a);
   const uid = (await state(a)).uid;
   const root = "businesses/" + uid;
@@ -496,6 +527,7 @@ async function run() {
   } else assert.equal((await getDocs(collection(ref, "expenses"))).size, 1);
   const publicPage = await page();
   await publicPage.goto(origin + "/tienda.html?local=" + uid);
+  assert.equal(await publicPage.locator("a.wa-contact").count(),0);
   await tab(publicPage, "Agregar al pedido");
   await publicPage.reload();
   await publicPage.locator(".cartrow").waitFor();

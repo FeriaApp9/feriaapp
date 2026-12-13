@@ -1,0 +1,19 @@
+/* Contacto de FeriaApp. Los pedidos de las tiendas usan el teléfono de cada comercio. */
+a.wa-contact {
+  display:inline-flex; align-items:center; justify-content:center; gap:8px;
+  min-height:44px; padding:7px 13px; box-sizing:border-box; vertical-align:middle;
+  background:#087747; color:#fff; border-radius:12px;
+  font:650 15px/1.3 system-ui,sans-serif; text-decoration:none;
+}
+a.wa-contact::before {
+  content:""; flex:none; width:23px; height:23px;
+  background:url("./whatsapp.svg") center/contain no-repeat;
+}
+a.wa-contact:hover { background:#065e39 }
+a.wa-contact:focus-visible { outline:3px solid #ed892b; outline-offset:3px }
+a.wa-contact.wa-number { color:#065f3b; background:#e0f8eb; flex-wrap:wrap; gap:6px }
+a.wa-number::before { background-color:#087747; background-size:20px; border-radius:50%; width:28px; height:28px }
+a.wa-number:hover { background:#c9f1dc }
+.wa-number span { white-space:nowrap }
+.support-options { display:flex; align-items:center; flex-wrap:wrap; gap:10px 16px }
+@media print { a.wa-contact::before { display:none } }
