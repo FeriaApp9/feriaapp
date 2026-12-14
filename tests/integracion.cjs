@@ -479,6 +479,7 @@ async function planTests() {
 
 async function run() {
   await setup();
+  if (process.env.FAIR_TESTS) return require('./ferias-ui.cjs')({page,open,state,loaded,tab,btn,sell,trust,errors});
   if (process.env.STALL_TESTS) return require('./puestos-ui.cjs')({env,page,open,state,loaded,ready,tab,btn,origin,email,pass,errors});
   if (process.env.PLAN_TESTS) return planTests();
   const a = await page();

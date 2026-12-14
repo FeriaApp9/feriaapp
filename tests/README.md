@@ -1,4 +1,4 @@
-# Cómo probar FeriaApp 1.9.0 beta
+# Cómo probar FeriaApp 1.10.0 beta
 
 La web se sigue publicando sin compilación. Estas dependencias se usan solamente para las pruebas locales. Usá una copia de trabajo con el historial de Git, Node 22 y Java 17 o posterior.
 
@@ -7,11 +7,14 @@ Desde la carpeta `tests`, en bash, ejecutá
 ```sh
 npm install --no-save --package-lock=false --prefix . firebase@10.12.5 @firebase/rules-unit-testing@3.0.4 firebase-tools@13.35.1 playwright-core@1.49.1
 npx playwright-core install chromium
+node ferias.mjs
+npx firebase emulators:exec --project demo-feria --only auth,firestore "FAIR_TESTS=1 node integracion.cjs && LEGACY=1 FAIR_TESTS=1 node integracion.cjs"
 npx firebase emulators:exec --project demo-feria --only auth,firestore "node reglas.cjs && node planes.cjs && node puestos.cjs && PLAN_TESTS=1 node integracion.cjs && STALL_TESTS=1 node integracion.cjs && node integracion.cjs && LEGACY=1 node integracion.cjs"
 ```
 
 También se puede indicar la ruta de un Chromium ya instalado mediante `CHROMIUM_PATH`. Los emuladores usan los puertos locales 8790 y 9099. El servidor de prueba usa el 8912. Cada script carga sus reglas en el emulador antes de crear los datos de prueba. Los rechazos de permisos durante las pruebas negativas son esperables. La ejecución completa debe terminar con código 0.
 
+- `ferias.mjs` verifica fechas, centavos, ediciones con un mismo nombre y filtros. `FAIR_TESTS=1` prueba el calendario, los gastos compartidos e individuales, los resultados, la exportación filtrada, el cambio de lugar y la persistencia. Con el esquema 2 también prueba una venta sin señal y la sincronización posterior. `GUIDE_SHOTS=1` genera las capturas locales de la guía en `/tmp`.
 - `reglas.cjs` comprueba propiedad, aislamiento, tope de productos, respaldo inmutable, suscripción y escrituras atómicas.
 - `planes.cjs` comprueba los cupos por plan, las cuentas sin plan, los permisos de administración y la continuidad de las ventas tras una reducción de cupo.
 - `puestos.cjs` prueba los permisos por identidad, verificación de correo, plan y estado del puesto. Rechaza cambios de precio, cantidad inválida, suplantación, edición de comprobantes y acceso al inventario privado.

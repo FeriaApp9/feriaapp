@@ -1,5 +1,12 @@
 # FeriaApp — hoja de ruta
 
+## Ferias de varios días en 1.10.0 beta
+
+- La feria elegida sigue en `state.event`. Su etiqueta combina el nombre y los días seleccionados, sin hora, ordenados y sin repetidos. El nombre y las fechas identifican una edición. Los lugares sin fechas y los movimientos existentes conservan su valor. La lista se arma con el lugar seleccionado y los que tienen movimientos. Elegir otro lugar antes de registrar el primer movimiento reemplaza la selección anterior.
+- Las ventas del titular usan la fecha local del cobro, también cuando se sincronizan más tarde. Fuera de las jornadas seleccionadas se registran en General. Los comprobantes de empleados siguen identificados por puesto.
+- Un gasto repartido se guarda una sola vez con su monto en centavos, la primera fecha y `allocationDates`. Inicio e Historial calculan la porción de cada día antes de aplicar filtros. Los gastos anteriores y los individuales cuentan íntegros en su fecha. Las dos exportaciones se limitan a la selección.
+- Publicar los archivos web y el service worker juntos. No requiere modificar las reglas, el Worker de imágenes ni el APK. Sincronizar y cerrar todas las pestañas anteriores antes de volver a abrir la aplicación. Los clientes anteriores no calculan el reparto.
+
 ## Android · primera beta instalable
 
 El [proyecto de Android](_android/README.md) abre el sistema publicado con el navegador del teléfono. Antes de ampliar la distribución, probar en teléfonos reales el acceso, las fotos de Drive y la sincronización sin señal con un comercio de prueba. Falta verificar la asociación en la raíz de GitHub Pages. La publicación en Google Play queda para otra etapa.

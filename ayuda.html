@@ -496,24 +496,24 @@
           <p class="tip"><b>Cuándo se descuenta el stock.</b> Con FeriaApp abierta y conectada en la cuenta del titular, los envíos se procesan automáticamente. Si está cerrada, el stock general y la tienda se actualizan al volver a abrirla. Si dos puestos venden la última unidad, se registran ambas ventas y el titular ve el faltante en <b>Inicio</b>.</p>
         </article>
 
-        <article id="gastos" data-group="En la feria" data-title="Gastos y ganancias" data-terms="gastos ganancias resultado costos feria transporte puesto alquiler comision ingresos total del dia margen">
+        <article id="gastos" data-group="En la feria" data-title="Gastos y ganancias" data-terms="gastos ganancias resultado costos feria dividir repartir prorratear jornadas días transporte puesto alquiler comision ingresos total del dia margen">
           <h2 tabindex="-1">Calcular el resultado del día</h2>
           <p class="lead">Registrá los gastos del puesto para saber cuánto te quedó después de vender.</p>
           <div class="lesson">
             <div>
               <h3>Registrar un gasto</h3>
               <ol>
-                <li>Revisá la <a href="#configuracion">feria actual</a> y entrá en <b>Gastos</b>. Elegí el tipo, como puesto, transporte o comisiones.</li>
-                <li>Escribí el importe y, si querés, un detalle. Si elegís <b>Otros</b>, el detalle es obligatorio.</li>
-                <li>Tocá <b>Guardar gasto</b>. Abajo podés revisar los gastos registrados.</li>
+                <li>En <b>Gastos</b>, revisá la <a href="#configuracion">feria</a> y elegí el tipo de gasto. Ingresá el importe total una sola vez. Si elegís <b>Otros</b>, completá el detalle.</li>
+                <li>Si marcaste varios días de feria, el puesto se reparte entre todos por defecto. Para transporte, comida y otros gastos podés elegir una sola fecha o repartirlos también.</li>
+                <li>Revisá los importes de cada día y tocá <b>Guardar gasto</b>. En <b>Gastos registrados</b> podés abrir el detalle de las jornadas.</li>
               </ol>
-              <p class="tip">Evitá contar dos veces los mismos costos. Por ejemplo, si cargaste la bolsa al cobrar el carrito, ya está descontada.</p>
+              <p class="tip">Si el puesto salió $90.000 por tres días, cada jornada descuenta $30.000, incluso si ese día no vendiste. Cuando sobran centavos, se asignan a los primeros días. Evitá repetir costos ya incluidos en tus ventas.</p>
             </div>
             <figure>
-              <a href="./ayuda/gastos.webp" aria-label="Ampliar imagen. Gasto de transporte asociado a la feria">
-                <img src="./ayuda/gastos.webp" width="716" height="1118" alt="Gasto de transporte asociado a la feria" loading="lazy">
+              <a href="./ayuda/gastos.webp" aria-label="Ampliar imagen. Reparto del costo del puesto entre tres días">
+                <img src="./ayuda/gastos.webp" width="716" height="1490" alt="Reparto del costo del puesto entre tres días" loading="lazy">
               </a>
-              <figcaption>Gasto de transporte asociado a la feria</figcaption>
+              <figcaption>Reparto del costo del puesto entre tres días</figcaption>
             </figure>
           </div>
           <div class="lesson">
@@ -535,23 +535,25 @@
           </div>
         </article>
 
-        <article id="historial" data-group="En la feria" data-title="Historial y respaldo" data-terms="historial ver ventas registradas reportes informes exportar csv excel descargar respaldo copia de seguridad json">
+        <article id="historial" data-group="En la feria" data-title="Historial y respaldo" data-terms="historial día mes año período fechas feria puesto filtros ver ventas registradas reportes informes exportar csv excel descargar respaldo copia de seguridad json">
           <h2 tabindex="-1">Consultar ventas y descargar una copia</h2>
           <p class="lead">Usá el historial para revisar una venta o llevar los datos a una planilla.</p>
           <div class="lesson">
             <div>
               <ol>
-                <li>Entrá en <b>Historial</b>. Las ventas más recientes aparecen primero. En el celular, deslizá la tabla hacia el costado para ver el resto de las columnas.</li>
+                <li>En <b>Historial</b>, elegí un día, mes, año o período. El período incluye las dos fechas que marcás.</li>
+                <li>En <b>Feria o puesto</b> podés combinar ese filtro con un lugar. Para ver toda una edición, dejá <b>Todas las fechas</b> y elegí la feria. Las ventas de empleados conservan el nombre del puesto. Usá <b>Ver todo</b> para quitar los filtros.</li>
+                <li>Revisá los ingresos, el costo vendido, los gastos y el resultado. Si hay varias fechas, abrí <b>Resultado por día</b>. En el celular, deslizá las tablas hacia el costado.</li>
                 <li>Revisá la fecha, la feria, el artículo, el medio de cobro y el total. <b>Cantidad</b> indica cuántas presentaciones vendiste. <b>Unidades</b> incluye las piezas de cada pack.</li>
-                <li>Tocá <b>Exportar CSV</b> para descargar las ventas y abrirlas en una planilla. Si todo aparece en una columna, elegí el punto y coma como separador.</li>
+                <li>Tocá <b>Exportar CSV</b> para descargar las ventas o <b>Exportar gastos</b> para ver cuánto corresponde a cada jornada. Ambos archivos respetan los filtros. Si todo aparece en una columna, elegí el punto y coma como separador.</li>
               </ol>
               <p class="tip">Para guardar además los productos y gastos, entrá en <b>Configuración → Copia de seguridad → Descargar respaldo JSON</b>. Guardá el archivo en un lugar privado.</p>
             </div>
             <figure>
-              <a href="./ayuda/historial.webp" aria-label="Ampliar imagen. Historial de ventas y exportación CSV">
-                <img src="./ayuda/historial.webp" width="716" height="528" alt="Historial de ventas y exportación CSV" loading="lazy">
+              <a href="./ayuda/historial.webp" aria-label="Ampliar imagen. Filtros de fecha y feria del historial">
+                <img src="./ayuda/historial.webp" width="716" height="598" alt="Filtros de fecha y feria del historial" loading="lazy">
               </a>
-              <figcaption>Historial de ventas y exportación CSV</figcaption>
+              <figcaption>Filtros de fecha y feria del historial</figcaption>
             </figure>
           </div>
         </article>
@@ -618,7 +620,7 @@
           </div>
         </article>
 
-        <article id="configuracion" data-group="Tu negocio" data-title="Nombre, feria y planes" data-terms="cambiar nombre tienda negocio configurar lugar feria evento sucursal suscripcion contratacion contratar renovar planes cupo limite productos basico emprendedor profesional vencimiento pagar servicio abono dias prueba bloqueada">
+        <article id="configuracion" data-group="Tu negocio" data-title="Nombre, feria y planes" data-terms="cambiar nombre tienda negocio configurar lugar feria calendario elegir fechas días evento sucursal suscripcion contratacion contratar renovar planes cupo limite productos basico emprendedor profesional vencimiento pagar servicio abono dias prueba bloqueada">
           <h2 tabindex="-1">Configurar tu negocio</h2>
           <p class="lead">Cambiá el nombre de la tienda, indicá dónde estás vendiendo o consultá los planes.</p>
           <div class="lesson">
@@ -642,15 +644,17 @@
               <h3>Empezar otra feria</h3>
               <ol>
                 <li>En la parte superior de la app tocá <b>Cambiar / nueva feria</b>.</li>
-                <li>Escribí el nombre del evento o del lugar y tocá <b>Guardar lugar</b>.</li>
-                <li>Las próximas ventas y gastos quedarán asociados a ese lugar. Los movimientos anteriores conservan la feria original.</li>
+                <li>Elegí <b>Nueva feria</b> y escribí el nombre. Tocá cada día en el calendario. Podés marcar días separados, cambiar de mes con las flechas o volver a tocar una fecha para quitarla.</li>
+                <li>Revisá las fechas y tocá <b>Guardar lugar</b>. Tus ventas se asignan a esa feria en los días marcados. Fuera de esas fechas van a <b>General</b>. Para un local fijo, desmarcá <b>Elegir días de la feria</b>.</li>
+                <li>Podés volver a elegir una feria con movimientos desde la misma lista. Cambiar las fechas crea otra edición y conserva las ventas y gastos anteriores.</li>
+                <li>En <a href="#gastos">Gastos</a> cargá el importe total del puesto y revisá el reparto.</li>
               </ol>
             </div>
             <figure>
-              <a href="./ayuda/feria.webp" aria-label="Ampliar imagen. Lugar asociado a los próximos movimientos">
-                <img src="./ayuda/feria.webp" width="716" height="666" alt="Lugar asociado a los próximos movimientos" loading="lazy">
+              <a href="./ayuda/feria.webp" aria-label="Ampliar imagen. Calendario con tres jornadas de feria">
+                <img src="./ayuda/feria.webp" width="716" height="1912" alt="Calendario con tres jornadas de feria" loading="lazy">
               </a>
-              <figcaption>Lugar asociado a los próximos movimientos</figcaption>
+              <figcaption>Calendario con tres jornadas de feria</figcaption>
             </figure>
           </div>
           <div class="lesson">

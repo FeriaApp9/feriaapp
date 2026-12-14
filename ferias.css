@@ -1,0 +1,45 @@
+#event-bar>div{min-width:0}
+#event-place.outside-fair{color:#965000}
+#fair-dates{margin:4px 0 18px}
+#fair-dates .fair-toggle{display:flex;align-items:center;gap:9px;min-height:44px;cursor:pointer}
+#fair-dates input[type="checkbox"]{margin:0;width:20px;height:20px;min-height:20px;accent-color:#087f72}
+.fair-calendar{max-width:460px;padding:14px;border-radius:16px;border:1px solid var(--line);margin-top:6px}
+.fair-calendar small,#history-summary{display:block;line-height:1.5;overflow-wrap:anywhere}
+.month-nav,.fair-actions,.history-heading,#expense-preview div{display:flex;align-items:center;justify-content:space-between;gap:8px}
+.month-nav{margin:12px 0}
+.month-nav strong{font-size:17px}
+.month-nav strong::first-letter{text-transform:uppercase}
+.month-nav button{font-size:26px;width:44px;padding:0;line-height:1}
+.weekdays,.month-days{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:4px;text-align:center}
+.weekdays{margin-bottom:6px;font-size:13px;font-weight:650;color:var(--muted)}
+.month-days button{position:relative;padding:0;border-color:transparent;background:transparent;border-radius:10px;min-height:42px}
+.month-days [aria-current=date]{border-color:var(--green)}
+.month-days button[aria-pressed=true]{background:#087f72;color:white;font-weight:750}
+.month-days button[aria-pressed=true]::after{content:"";display:block;position:absolute;bottom:4px;left:calc(50% - 2px);width:4px;height:4px;background:currentColor;border-radius:50%}
+.fair-actions{margin-top:12px}
+.fair-actions button,.history-heading button{padding:8px 12px;font-size:14px}
+.fair-summary{font-size:14px;line-height:1.5;margin:12px 0 0}
+#expense-preview,.fair-summary:not(:empty){background:#e5f7ef;color:#075b50;border-radius:12px;padding:12px}
+#expense-preview div{font-size:14px;margin-top:6px;flex-wrap:wrap}
+#history-filters{margin-bottom:14px}
+.history-heading{flex-wrap:wrap;margin-bottom:14px}
+.history-heading h2{margin:0}
+.history-controls{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,240px),1fr));column-gap:14px}
+.history-controls label,.history-controls input,.history-controls select,#form select{min-width:0;max-width:100%}
+#history-totals{margin-bottom:16px}
+#history-results td,#registered-expenses td{white-space:nowrap}
+#history-results td:nth-child(2),#registered-expenses td:nth-child(2){white-space:normal;min-width:130px;max-width:280px;overflow-wrap:anywhere}
+#history-results summary,#registered-expenses summary{cursor:pointer;font-weight:700;color:var(--green);padding:10px 0}
+html[data-theme=dark] :is(.fair-summary,#expense-preview){background:#193b35;color:#a5ead4}
+html[data-theme=dark] #event-place.outside-fair{color:#ffc47c}
+html[data-theme=dark] .month-days button[aria-pressed=true]{background:#a5ead4;color:#133335}
+@media(max-width:480px){
+  .fair-calendar{padding:10px 6px}
+  .month-days,.weekdays{gap:2px}
+  #history-totals{grid-template-columns:repeat(2,minmax(0,1fr))}
+  #history-totals .tile{padding:10px}
+}
+#expense-event,#history-event,#fair-choice{text-overflow:ellipsis}
+#fair-note,#registered-expenses details{overflow-wrap:anywhere}
+#registered-expenses details{min-width:185px}
+#fair-dates>.fair-calendar+small+small{display:block;margin-top:10px}
