@@ -32,6 +32,17 @@ html[data-dark] .shop-access a:hover{background:#21453e}
 html[data-dark] #plan-dialog{background:#19272e;color:#eff8f7;border-color:#40565b}
 html[data-dark] #plan-dialog label:has(:checked),html[data-dark] button.plan-button{background:#21453e;color:#a6f1d5;border-color:#70d7b6}
 @media(max-width:550px){article .row button{flex:auto;font-size:14px;padding:11px 9px}.subscription-plan button{width:100%}#panel select{flex:auto}#plan-dialog{padding:16px}.row input#search{flex-basis:100%}}
+#payment-dialog{color:inherit;background:white;border:1px solid #c9d9d6;border-radius:20px;padding:22px;width:min(440px,94vw);max-height:94dvh;overflow:auto;overflow-wrap:anywhere}
+#payment-dialog::backdrop{background:#071d25a6}
+#payment-dialog select{display:block;width:100%;margin-top:6px}
+#payment-dialog select:disabled{opacity:1}
+#payment-dialog [hidden]{display:none}
+#payment-dialog [type=checkbox]{width:auto}
+#payment-dialog .row{justify-content:flex-end}
+#payment-summary{border-radius:12px;background:#e6f6f2;color:#075b50;padding:14px;font-weight:650}
+#referral-result{font-weight:650;line-height:1.45}
+html[data-dark] #payment-dialog{background:#19272e;color:#eff8f7;border-color:#40565b}
+html[data-dark] #payment-summary{background:#21453e;color:#a6f1d5}
 </style><header><div class="row"><div><h1>FeriaApp ADMIN</h1><small style="color:#c3dfda">Gestión de suscripciones</small></div><div class="spacer"></div><button id="theme">Claro / oscuro</button></div></header><main><p id="notice" role="status">Conectando…</p><section id="login" hidden><h2>Acceso exclusivo</h2><form id="form"><label>Correo<input id="email" type="email" required autocomplete="email"></label><label>Contraseña<input id="pass" type="password" required autocomplete="current-password"></label><button class="primary">Ingresar</button></form></section><section id="session" hidden><div class="row"><strong id="account"></strong><div class="spacer"></div><button id="logout">Cerrar sesión</button></div></section><div id="panel" hidden><div id="stats" class="grid"></div><section class="row"><input id="search" type="search" placeholder="Buscar comercio, correo o UID"><select id="filter" aria-label="Estado de suscripción"><option value="all">Todos</option><option value="active">Activos</option><option value="trial">En prueba</option><option value="soon">Por vencer</option><option value="expired">Vencidos</option><option value="blocked">Bloqueados</option></select><select id="plan-filter" aria-label="Filtrar por plan"><option value="all">Todos los planes</option><option value="none">Sin plan asignado</option></select><button id="refresh">Actualizar</button></section><div id="plan-feedback" role="status"></div><div id="list"></div></div></main>
 <dialog id="plan-dialog" aria-labelledby="plan-title">
   <form id="plan-form" method="dialog">
@@ -45,7 +56,27 @@ html[data-dark] #plan-dialog label:has(:checked),html[data-dark] button.plan-but
     </div>
   </form>
 </dialog>
+<dialog id="payment-dialog" aria-labelledby="payment-title">
+  <form method="dialog">
+    <h2 id="payment-title">Registrar pago</h2>
+    <p id="payment-client"></p>
+    <label>Plan<select name="paymentPlan" required></select></label>
+    <label hidden><input type="checkbox" name="previous"> Ya pagó anteriormente y corresponde una renovación de 30 días</label>
+    <p id="payment-summary" role="status"></p>
+    <label>Código de recomendación (opcional)
+      <input name="referral" placeholder="FA-XXXXX-XXXXX" autocomplete="off" maxlength="24" aria-describedby="referral-result">
+    </label>
+    <p id="referral-result" role="status"></p>
+    <p>Confirmá solo si recibiste el pago. Los días se suman al tiempo que queda en la cuenta.</p>
+    <div class="row">
+      <button type="button" id="cancel-payment">Cancelar</button>
+      <button class="primary" disabled>Aceptar</button>
+    </div>
+  </form>
+</dialog>
 <script type="module">
+import {firstPayment} from "./primer-pago.js";
+import {bonusDays} from "./referidos.js";
 import {plans, findPlan, monthly, numberAR} from "./planes.js";
 import {aviso, confirmar, solicitar} from "./dialogos.js";
 
@@ -117,6 +148,7 @@ function render(){const valid=rows.filter(s=>!s.blocked&&expiry(s)>Date.now());$
     const st = status(s);
     const tone = ["blocked", "expired"].includes(st) ? "bad" : ["soon", "trial"].includes(st) ? "warn" : "";
     const plan = findPlan(s.plan);
+    const welcome = plan?.id === "basico" && !s.lastPaymentAt;
     const id = esc(s.id);
     return `<article>
       <div class="row">
@@ -126,20 +158,20 @@ function render(){const valid=rows.filter(s=>!s.blocked&&expiry(s)>Date.now());$
       <div class="client-details">
         <p><small>${esc(s.email || "Correo aún no registrado")}<br>UID: ${id}
           <br>Registro: ${fmt(s.createdAt?.toMillis())} · Vence: ${fmt(expiry(s))}
-          <br>Última renovación: ${fmt(s.lastPaymentAt?.toMillis())} · Último acceso registrado: ${fmt(s.lastSeenAt?.toMillis())}
+          <br>Último pago: ${fmt(s.lastPaymentAt?.toMillis())} · Último acceso registrado: ${fmt(s.lastSeenAt?.toMillis())}
         </small></p>
         ${!["blocked","expired"].includes(st) && /^[A-Za-z0-9_-]{1,128}$/.test(s.id)
           ? `<span class="shop-access" data-shop="${id}"><small>Consultando tienda…</small></span>` : ""}
       </div>
       <div class="subscription-plan">
         <div><strong>${plan ? "Plan " + plan.name : "Sin plan asignado"}</strong>
-          <small>${plan ? monthly(plan) + " · Hasta " + numberAR(plan.limit) + " productos" :
+          <small>${plan ? (welcome ? "Primer pago · 60 días por $" + numberAR(plan.price) : monthly(plan)) + " · Hasta " + numberAR(plan.limit) + " productos" :
             "Conserva el cupo actual hasta que le asignes un plan."}</small>
         </div>
         <button class="plan-button" data-id="${id}" data-action="plan">${plan ? "Cambiar" : "Asignar"} plan</button>
       </div>
       <div class="row">
-        <button class="primary" data-id="${id}" data-action="renew">Renovar 30 días</button>
+        <button class="primary" data-id="${id}" data-action="renew">${s.lastPaymentAt ? "Renovar 30 días" : s.plan === "basico" ? "Registrar pago · Promo bienvenida" : "Registrar primer pago"}</button>
         <button data-id="${id}" data-action="gift">Bonificar días</button>
         <button class="danger" data-id="${id}" data-action="${s.blocked ? "unblock" : "block"}">${s.blocked ? "Desbloquear" : "Bloquear"}</button>
       </div>
@@ -192,7 +224,8 @@ function openPlan(row) {
       (selected?.id === "basico" && current && current.id !== "basico"
         ? "El plan Básico suspende el acceso de vendedores. Antes de cambiar, pediles que sincronicen sus ventas. "
         : selected && selected.id !== "basico" ? "Incluye puestos con acceso para vendedores. " : "") +
-      "El cambio conserva el vencimiento y el estado de la cuenta. Para registrar un pago, usá «Renovar 30 días».";
+      (selected?.id === "basico" && !row.lastPaymentAt ? "Promo bienvenida en la primera contratación, 60 días por $" + numberAR(selected.price) + " en total. " : "") +
+      "El cambio conserva el vencimiento y el estado de la cuenta. Para acreditar los días, registrá el pago en la ficha del cliente.";
   };
   form.onchange = summarize;
   summarize();
@@ -251,7 +284,16 @@ async function modify(id, action) {
     block: "¿Bloquear este comercio?",
     unblock: "¿Desbloquear este comercio? El vencimiento seguirá vigente."
   };
-  if (!await confirmar(name + "\n" + questions[action]) || auth.currentUser?.uid !== adminId) return;
+  let first = null;
+  if (action === "renew" && !row.lastPaymentAt) {
+    first = await firstPayment(row, rows);
+    if (!first) return;
+    n = first.days;
+  } else if (!await confirmar(name + "\n" + questions[action])) return;
+  if (auth.currentUser?.uid !== adminId || busy) return;
+  const referrer = first?.referrer;
+  const feedback = $("plan-feedback");
+  feedback.classList.remove("error");
   busy = true;
   try {
     await runTransaction(db, async tx => {
@@ -259,21 +301,40 @@ async function modify(id, action) {
       const snap = await tx.get(ref);
       if (!snap.exists()) throw Error("Cliente inexistente");
       const s = snap.data();
-      if (s.plan !== row.plan || expiry(s) !== expiry(row) || !!s.blocked !== !!row.blocked) {
+      if (s.plan !== row.plan || expiry(s) !== expiry(row) || !!s.blocked !== !!row.blocked ||
+          s.lastPaymentAt?.toMillis() !== row.lastPaymentAt?.toMillis() || auth.currentUser?.uid !== adminId) {
         throw Error("La suscripción cambió. Actualizá el panel antes de continuar.");
       }
       if (action === "renew" || action === "gift") {
         const changes = {paidUntil:Timestamp.fromMillis(Math.max(Date.now(), expiry(s)) + n * day), blocked:false};
         if (action === "renew") changes.lastPaymentAt = serverTimestamp();
+        if (first?.plan && !s.plan) changes.plan = first.plan;
+        // lastPaymentAt consumes the first payment in the same transaction as
+        // the bonus. Retrying a stale confirmation cannot credit a second time.
+        if (referrer) {
+          if (s.lastPaymentAt || referrer.id === id) throw Error("Revisá la recomendación.");
+          const source = doc(db, "subscriptions", referrer.id);
+          const other = await tx.get(source);
+          if (!other.exists() || auth.currentUser?.uid !== adminId) throw Error("Actualizá el panel y revisá el código.");
+          const base = Math.max(Date.now(), expiry(other.data()));
+          tx.update(source, {paidUntil:Timestamp.fromMillis(base + bonusDays * day)});
+        }
         tx.update(ref, changes);
       } else tx.update(ref, {blocked:action === "block"});
     });
+    if (auth.currentUser?.uid !== adminId) return;
     await load();
+    if (action === "renew" && auth.currentUser?.uid === adminId) {
+      feedback.textContent = "Pago registrado. Se sumaron " + n + " días a " + name + "." +
+        (referrer ? " Se acreditaron " + bonusDays + " días gratis a " + (referrer.name || referrer.email || referrer.id) + "." : "");
+    }
   } catch (e) {
-    notice("No se guardó. " + (e.code || e.message));
+    if (auth.currentUser?.uid !== adminId) return;
+    feedback.classList.add("error");
+    feedback.textContent = "No se guardó. " + (e.code || e.message);
   } finally { busy = false; }
 }
 $("form").onsubmit=async e=>{e.preventDefault();try{await signInWithEmailAndPassword(auth,$("email").value,$("pass").value);$("pass").value=""}catch(e){notice("No se pudo ingresar: "+e.code)}};$("logout").onclick=()=>signOut(auth);$("refresh").onclick=()=>{if(!busy){$("plan-feedback").textContent="";load()}};$("search").oninput=render;$("filter").onchange=render;
-onAuthStateChanged(auth,u=>{resetShops();if(picker.open)picker.close();$("plan-feedback").textContent="";generation++;rows=[];$("list").innerHTML="";$("panel").hidden=true;$("login").hidden=!!u;$("session").hidden=!u;if(u){$("account").textContent=u.email+" · UID: "+u.uid;load()}else notice("Ingresá con tu cuenta de administrador.")});
+onAuthStateChanged(auth,u=>{if($("payment-dialog").open)$("payment-dialog").close();resetShops();if(picker.open)picker.close();$("plan-feedback").textContent="";generation++;rows=[];$("list").innerHTML="";$("panel").hidden=true;$("login").hidden=!!u;$("session").hidden=!u;if(u){$("account").textContent=u.email+" · UID: "+u.uid;load()}else notice("Ingresá con tu cuenta de administrador.")});
 try{if(localStorage.getItem("feriaapp-theme")==="dark")document.documentElement.dataset.dark=""}catch(e){}$("theme").onclick=()=>{document.documentElement.toggleAttribute("data-dark");try{localStorage.setItem("feriaapp-theme",document.documentElement.hasAttribute("data-dark")?"dark":"light")}catch(e){}};
 </script></html>

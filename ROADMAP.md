@@ -1,5 +1,14 @@
 # FeriaApp — hoja de ruta
 
+## Promo bienvenida y recomendaciones en 1.11.0 beta
+
+- El Básico ofrece dos períodos de 30 días por $30.000 ARS en total en la primera contratación de FeriaApp. La prueba de 30 días se conserva. El resto de los contratos y todas las renovaciones siguen siendo de 30 días.
+- En Configuración, el titular comparte su código o el enlace. El código se deriva de su UID mediante SHA-256 y se abrevia a 10 caracteres en base 32. El código identifica una recomendación y no otorga permisos. En la página de planes, el cliente puede ingresarlo, cambiarlo o quitarlo antes de mandar su solicitud por WhatsApp o correo.
+- En Administración, una vez recibido el pago, abrir la ficha del cliente nuevo y registrar el primer pago. Si aún no hay plan, elegirlo. Pegar el código que llegó en el mensaje y comprobar el comercio que se muestra antes de aceptar. Si el plan asignado es incorrecto, corregirlo primero con **Cambiar plan**.
+- El panel toma como primer pago la ausencia de `lastPaymentAt`. Si una cuenta tiene `paidUntil` sin fecha de pago, distinguir las bonificaciones de los pagos anteriores cargados a mano. Si ya pagó, marcar la casilla de renovación. Los códigos propios, desconocidos o ambiguos se rechazan.
+- La confirmación registra el pago y añade 15 días al vencimiento del recomendador, o desde hoy si ya venció, en una sola transacción. El plan, el bloqueo y la última fecha de pago del recomendador se mantienen. La misma cuenta puede recibir varias bonificaciones por clientes distintos. La relación entre cuentas no se guarda en Firestore, se conserva en el mensaje de solicitud.
+- No se cambian los permisos ni los datos históricos. Cerrar las pestañas viejas del panel antes de registrar pagos. No hay cobros automáticos.
+
 ## Ferias de varios días en 1.10.0 beta
 
 - La feria elegida sigue en `state.event`. Su etiqueta combina el nombre y los días seleccionados, sin hora, ordenados y sin repetidos. El nombre y las fechas identifican una edición. Los lugares sin fechas y los movimientos existentes conservan su valor. La lista se arma con el lugar seleccionado y los que tienen movimientos. Elegir otro lugar antes de registrar el primer movimiento reemplaza la selección anterior.

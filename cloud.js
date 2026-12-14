@@ -1,3 +1,4 @@
+import {accountContractLink, contractLink, rememberInvitation, showInvitation} from "./referidos.js";
 import {calendar, editFair, eventForSale, eventLabel, fairInfo, portions, showExpenses} from "./ferias.js";
 import {historySelection, showHistory} from "./historial.js";
 import {stallsScreen} from "./puestos.js";
@@ -342,6 +343,10 @@ function scheduleExpiry(u){
  },Math.min(2147483647,Math.max(1,delay+50)))
 }
 function subscriptionLabel() {
+  const href = accountContractLink(user.uid, !!sub?.lastPaymentAt);
+  document.querySelector(".subscription-link").href = href;
+  const quotaLink = $("catalog-quota")?.querySelector("a");
+  if (quotaLink) quotaLink.href = href;
   const plan = findPlan(sub?.plan);
   const remaining = Math.ceil((subscriptionEnd() - Date.now()) / 86400000);
   $("brand").textContent = db.name + " · " + fairInfo(db.event).name + (plan ? " · " + plan.name : "") +
@@ -353,6 +358,8 @@ function refreshQuota() {
   const panel = $("catalog-quota");
   if (!panel) return;
   showQuota(panel, sub, db.products, offline);
+  const link = panel.querySelector("a");
+  if (link) link.href = accountContractLink(user.uid, !!sub?.lastPaymentAt);
   if (tab === "Productos") {
     const form = $("form");
     const atLimit = db.products.length >= capacity(sub?.plan);
@@ -1131,13 +1138,14 @@ form('<h2>Configuración</h2>'+field("Nombre de la tienda","business","text",db.
 },"Guardar cambios");
 const settingsCalendar=calendar($("fair-dates"),date(),activeFair.days,activeFair.days.length>0);
 if(activeFair.days.length)$("fair-dates").insertAdjacentHTML("beforeend", "<small>Si cambiás el nombre del lugar o las fechas, se crea otra edición. Los movimientos anteriores se conservan.</small>");
-$("business").oninput=e=>e.target.setCustomValidity("");v.insertAdjacentHTML("beforeend",'<p id="settings-status" role="status"></p>');v.insertAdjacentHTML("beforeend",'<section><h2>Copia de seguridad</h2><p>Los datos se guardan en tu cuenta de Firebase. Descargá una copia de seguridad periódicamente.</p><button id="backup">Descargar respaldo JSON</button></section>');$("backup").onclick=()=>download("feriaapp-respaldo.json",JSON.stringify(db,null,2),"application/json");offlineSettings(v);mountQuota(v)}
+$("business").oninput=e=>e.target.setCustomValidity("");v.insertAdjacentHTML("beforeend",'<p id="settings-status" role="status"></p>');v.insertAdjacentHTML("beforeend",'<section><h2>Copia de seguridad</h2><p>Los datos se guardan en tu cuenta de Firebase. Descargá una copia de seguridad periódicamente.</p><button id="backup">Descargar respaldo JSON</button></section>');$("backup").onclick=()=>download("feriaapp-respaldo.json",JSON.stringify(db,null,2),"application/json");offlineSettings(v);mountQuota(v);showInvitation(v,user.uid)}
 function csv(x){let s=String(x);if(/^[=+@\-\t\r]/.test(s))s="'"+s;return '"'+s.replace(/"/g,'""')+'"'}function download(name,data,type){let a=document.createElement("a");a.href=URL.createObjectURL(new Blob([data],{type}));a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1000) }
 function loginScreen(){$("event-bar").hidden=true;
+ document.querySelector(".subscription-link").href=contractLink(new URLSearchParams(location.search).get("ref"));
  $("brand").textContent="Acceso privado";$("nav").innerHTML="";$("view").innerHTML='<section><h2>Ingresar a FeriaApp</h2><form id="login"><label>Correo<input id="email" type="email" required autocomplete="email"></label><label>Contraseña<input id="password" type="password" required minlength="6" autocomplete="current-password"></label><button class="primary">Ingresar</button> <button type="button" id="register">Crear cuenta · 30 días de prueba</button> <button type="button" id="reset">Recuperar contraseña</button></form><p id="status" role="status"></p></section>';
  async function act(fn){try{ $("status").textContent="Conectando…";await fn();if($("status"))$("status").textContent=""}catch(e){if($("status"))$("status").textContent="No se pudo completar: "+e.code}}
  $("login").onsubmit=e=>{e.preventDefault();act(()=>signInWithEmailAndPassword(auth,$("email").value,$("password").value))};
- $("register").onclick=()=>{if($("login").reportValidity())act(async()=>{const account=await createUserWithEmailAndPassword(auth,$("email").value,$("password").value);try{await sendEmailVerification(account.user);aviso("Te enviamos un correo para verificar tu dirección.")}catch{aviso("Tu cuenta se creó, pero el correo de verificación no se pudo enviar.")}})};
+ $("register").onclick=()=>{if($("login").reportValidity())act(async()=>{const account=await createUserWithEmailAndPassword(auth,$("email").value,$("password").value);rememberInvitation(account.user.uid);if(user?.uid===account.user.uid && sub)subscriptionLabel();try{await sendEmailVerification(account.user);aviso("Te enviamos un correo para verificar tu dirección.")}catch{aviso("Tu cuenta se creó, pero el correo de verificación no se pudo enviar.")}})};
  $("reset").onclick=()=>{if($("email").reportValidity())act(async()=>{await sendPasswordResetEmail(auth,$("email").value);aviso("Si existe la cuenta, revisá tu correo.")})};
 }
 let loading = false;

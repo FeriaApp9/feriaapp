@@ -11,19 +11,59 @@ header .wa-number{font-size:15px}
 @media(max-width:535px){header{justify-content:center;padding:18px 12px}}
 @media(max-width:350px){.plan .wa-contact{font-size:14px;padding-inline:6px}}
 .plan .email-plan:focus-visible{outline:3px solid #163c39;outline-offset:3px}
-</style><header><img src="./feriaapp-logo.svg" alt="FeriaApp" width="210" height="46" class="feriaapp-logo"><a class="wa-contact wa-number" href="https://wa.me/5491172639584?text=%C2%A1Hola%21%20Tengo%20una%20consulta%20sobre%20FeriaApp." target="_blank" rel="noopener noreferrer" aria-label="Escribir a FeriaApp por WhatsApp al 11 7263-9584">WhatsApp <span>11 7263-9584</span></a></header><main><h1>Organizá tu emprendimiento</h1><p>FeriaApp es una herramienta web para feriantes, emprendedores y pequeños comercios. Registrá ventas, calculá costos y ganancias, controlá stock y gastos, y organizá tus ferias.</p><p>Podés conectar opcionalmente tu Google Drive para elegir o subir fotografías de tus productos y visualizarlas al vender. Tus archivos originales permanecen en tu cuenta de Google.</p><p>Versión beta · prueba inicial de 30 días.</p><p><a class="button" href="cloud.html">Ingresar a FeriaApp</a></p><section id="contratar" aria-labelledby="titulo-contratar">
+
+#contratar [hidden]{display:none!important}
+#contratar h2{margin-bottom:8px}
+#contratar .intro{margin:0 0 18px}
+.contract-switch{display:inline-flex;padding:4px;border-radius:12px;background:#e7efec;gap:3px;max-width:100%;box-sizing:border-box}
+.contract-switch button{font:650 15px/1.25 system-ui;cursor:pointer;border:0;padding:11px 16px;min-height:44px;border-radius:9px;color:#365550;background:transparent}
+.contract-switch [aria-pressed=true]{background:#123d40;color:white}
+.ref-entry{display:flex;flex-wrap:wrap;align-items:center;gap:10px 22px;margin:16px 0;padding:14px 16px;border:1px solid #d5e4de;border-radius:12px;background:#f6faf8}
+.ref-entry label{flex:1 1 290px;font-size:15px;font-weight:650}
+.ref-entry small{display:block;font-size:14px;font-weight:400;line-height:1.4;color:#45615e}
+.ref-entry input{flex:1 1 175px;min-width:0;font:600 16px/1.3 system-ui;letter-spacing:.04em;border-radius:9px;border:1px solid #92b9af;padding:12px;text-transform:uppercase;color:inherit}
+#codigo-aviso:not(:empty){width:100%;font-size:14px}
+.ref-entry input:invalid{border-color:#ac3526}
+.ref-entry input:invalid + #codigo-aviso{color:#982714}
+#contratar.renewal .planes{margin-top:18px}
+#contratar:not(.renewal) [data-plan=basico]{border:2px solid #087f72;padding:15px;background:#f4fcf8}
+.plan .welcome{line-height:1.35;margin-bottom:10px}
+.welcome span{display:inline-block;padding:5px 9px;background:#ffebd7;color:#8e3608;border-radius:7px;font-size:14px;font-weight:700}
+.welcome strong{display:block;color:#075c54;font-size:22px;line-height:1.2;margin:9px 0 6px}
+.welcome small{display:block;font-size:14px;color:#365550}
+.plan p{font-size:16px;line-height:1.5}
+.plan a:not([href]){opacity:.65;cursor:pointer}
+#contratar :focus-visible{outline:3px solid #d37828;outline-offset:3px}
+@media(max-width:480px){main{padding:18px}.contract-switch{display:flex}.contract-switch button{flex:1 1 auto;font-size:14px;padding:9px}.ref-entry{padding:12px}.ref-entry input{box-sizing:border-box;width:100%}}
+</style><header><img src="./feriaapp-logo.svg" alt="FeriaApp" width="210" height="46" class="feriaapp-logo"><a class="wa-contact wa-number" href="https://wa.me/5491172639584?text=%C2%A1Hola%21%20Tengo%20una%20consulta%20sobre%20FeriaApp." target="_blank" rel="noopener noreferrer" aria-label="Escribir a FeriaApp por WhatsApp al 11 7263-9584">WhatsApp <span>11 7263-9584</span></a></header><main><h1>Organizá tu emprendimiento</h1><p>FeriaApp es una herramienta web para feriantes, emprendedores y pequeños comercios. Registrá ventas, calculá costos y ganancias, controlá stock y gastos, y organizá tus ferias.</p><p>Podés conectar opcionalmente tu Google Drive para elegir o subir fotografías de tus productos y visualizarlas al vender. Tus archivos originales permanecen en tu cuenta de Google.</p><p>Versión beta · prueba inicial de 30 días.</p><p><a class="button" id="ingresar" href="cloud.html">Ingresar a FeriaApp</a></p><section id="contratar" aria-labelledby="titulo-contratar">
 <h2 id="titulo-contratar">Contratar o renovar FeriaApp</h2>
-<p>Tenés 30 días de prueba. Elegí un plan y solicitalo por WhatsApp o por correo. Los precios están en pesos argentinos. Te enviamos los datos de pago para activar o renovar tu cuenta por 30 días.</p>
+<p class="intro">Tenés 30 días de prueba gratis. Los precios están en pesos argentinos. Elegí tu plan y pedí los datos de pago por WhatsApp o correo.</p>
+<div class="contract-switch" role="group" aria-label="Tipo de contratación">
+  <button type="button" data-contract="first" aria-pressed="true">Primera contratación</button>
+  <button type="button" data-contract="renew" aria-pressed="false">Renovación</button>
+</div>
+<div class="ref-entry" data-first>
+  <label for="codigo">Código de recomendación (opcional)
+    <small>Quien te recomendó gana 15 días gratis cuando pagás tu primer contrato.</small>
+  </label>
+  <input id="codigo" placeholder="FA-XXXXX-XXXXX" maxlength="24" autocomplete="off" spellcheck="false" aria-describedby="codigo-aviso">
+  <span id="codigo-aviso" role="status"></span>
+</div>
 <div class="planes">
-  <article class="plan">
+  <article class="plan" data-plan="basico">
     <h3>Básico</h3>
-    <p><strong>$30.000</strong> por mes</p>
+    <div class="welcome" data-first>
+      <span>Promo bienvenida</span>
+      <strong>2 meses por $30.000 en total</strong>
+      <small>Tus primeros 60 días de contrato. Después, $30.000 por mes.</small>
+    </div>
+    <p data-renew hidden><strong>$30.000</strong> por mes</p>
     <p class="capacity">Hasta 100 productos</p>
     <p>Gestión de ventas y stock, tienda online y una foto por producto.</p>
-    <a class="wa-contact" href="https://wa.me/5491172639584?text=%C2%A1Hola%21%20Quiero%20contratar%20o%20renovar%20el%20plan%20B%C3%A1sico%20de%20FeriaApp%20por%2030%20d%C3%ADas.%20%C2%BFMe%20pasan%20los%20datos%20de%20pago%3F" target="_blank" rel="noopener noreferrer" aria-label="Solicitar Básico por WhatsApp">Por WhatsApp</a>
-    <a class="email-plan" href="mailto:feriaapp9@gmail.com?subject=FeriaApp%20%C2%B7%20Solicitud%20del%20plan%20B%C3%A1sico&amp;body=Hola%2C%20quiero%20contratar%20o%20renovar%20el%20plan%20B%C3%A1sico%20de%20FeriaApp%20por%2030%20d%C3%ADas.%20El%20importe%20es%20de%20%2430.000%20ARS.%0D%0A%0D%0ANombre%20de%20mi%20negocio%3A%20%0D%0ACorreo%20de%20mi%20cuenta%20en%20FeriaApp%3A%20" aria-label="Solicitar Básico por correo">Por correo</a>
+    <a class="wa-contact" href="https://wa.me/5491172639584?text=%C2%A1Hola%21%20Quiero%20solicitar%20el%20plan%20B%C3%A1sico%20de%20FeriaApp.%20Para%20mi%20primera%20contrataci%C3%B3n%2C%20quiero%20la%20promo%20bienvenida%20de%202%20meses%20por%20%2430.000%20en%20total.%20%C2%BFMe%20pasan%20los%20datos%20de%20pago%3F" target="_blank" rel="noopener noreferrer" aria-label="Solicitar Básico por WhatsApp">Por WhatsApp</a>
+    <a class="email-plan" href="mailto:feriaapp9@gmail.com?subject=FeriaApp%20%C2%B7%20Solicitud%20del%20plan%20B%C3%A1sico&amp;body=Hola%2C%20quiero%20solicitar%20el%20plan%20B%C3%A1sico%20de%20FeriaApp.%20Para%20mi%20primera%20contrataci%C3%B3n%2C%20quiero%20la%20promo%20bienvenida%20de%202%20meses%20por%20%2430.000%20en%20total.%0D%0A%0D%0ANombre%20de%20mi%20negocio%3A%20%0D%0ACorreo%20de%20mi%20cuenta%20en%20FeriaApp%3A%20" aria-label="Solicitar Básico por correo">Por correo</a>
   </article>
-  <article class="plan">
+  <article class="plan" data-plan="emprendedor">
     <h3>Emprendedor</h3>
     <p><strong>$50.000</strong> por mes</p>
     <p class="capacity">Hasta 200 productos</p>
@@ -31,7 +71,7 @@ header .wa-number{font-size:15px}
     <a class="wa-contact" href="https://wa.me/5491172639584?text=%C2%A1Hola%21%20Quiero%20contratar%20o%20renovar%20el%20plan%20Emprendedor%20de%20FeriaApp%20por%2030%20d%C3%ADas.%20%C2%BFMe%20pasan%20los%20datos%20de%20pago%3F" target="_blank" rel="noopener noreferrer" aria-label="Solicitar Emprendedor por WhatsApp">Por WhatsApp</a>
     <a class="email-plan" href="mailto:feriaapp9@gmail.com?subject=FeriaApp%20%C2%B7%20Solicitud%20del%20plan%20Emprendedor&amp;body=Hola%2C%20quiero%20contratar%20o%20renovar%20el%20plan%20Emprendedor%20de%20FeriaApp%20por%2030%20d%C3%ADas.%20El%20importe%20es%20de%20%2450.000%20ARS.%0D%0A%0D%0ANombre%20de%20mi%20negocio%3A%20%0D%0ACorreo%20de%20mi%20cuenta%20en%20FeriaApp%3A%20" aria-label="Solicitar Emprendedor por correo">Por correo</a>
   </article>
-  <article class="plan">
+  <article class="plan" data-plan="profesional">
     <h3>Profesional</h3>
     <p><strong>$80.000</strong> por mes</p>
     <p class="capacity">Hasta 1.000 productos</p>
@@ -43,4 +83,4 @@ header .wa-number{font-size:15px}
 <p>En los planes con <a href="./ayuda.html#puestos">puestos y empleados</a>, el stock se actualiza al recibir las ventas en la cuenta del titular. Si la app está cerrada, se actualiza al volver a abrirla.</p>
 <p>Cada producto cuenta una vez, aunque tenga varios tamaños o presentaciones. Los productos en la papelera también ocupan un lugar.</p>
 <p class="contact-email">Para identificar tu cuenta, indicá el nombre de tu negocio y el correo con el que ingresás. También podés escribirnos a <a href="mailto:feriaapp9@gmail.com">feriaapp9@gmail.com</a>.</p>
-</section><p>Antes de usar el servicio, consultá nuestra <a href="privacidad.html">política de privacidad</a> y los <a href="terminos.html">términos de uso</a>.</p></main><footer><a href="presentacion.html">Inicio</a> · <a href="./ayuda.html">Ayuda</a> · <a href="privacidad.html">Privacidad</a> · <a href="terminos.html">Términos</a> · <a href="mailto:feriaapp9@gmail.com">Contacto</a></footer></html>
+</section><p>Antes de usar el servicio, consultá nuestra <a href="privacidad.html">política de privacidad</a> y los <a href="terminos.html">términos de uso</a>.</p></main><footer><a href="presentacion.html">Inicio</a> · <a href="./ayuda.html">Ayuda</a> · <a href="privacidad.html">Privacidad</a> · <a href="terminos.html">Términos</a> · <a href="mailto:feriaapp9@gmail.com">Contacto</a></footer><script type="module" src="./contratacion.js"></script></html>
