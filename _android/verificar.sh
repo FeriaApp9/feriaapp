@@ -24,6 +24,11 @@ else:
     sys.exit("La firma o el identificador no coincide con la asociación de la beta.")
 PY
 grep -F "launchable-activity: name='io.github.feriaapp9.feriaapp.FeriaActivity'" <<<"$info" >/dev/null
+manifest=$(aapt dump xmltree "$apk" AndroidManifest.xml)
+grep -F '"com.google.androidbrowserhelper.trusted.ManageDataLauncherActivity"' <<<"$manifest" >/dev/null || {
+    echo 'Falta la actividad que Android Browser Helper necesita para abrir los ajustes del sitio.' >&2
+    exit 1
+}
 resources=$(aapt2 dump resources "$apk")
 grep -F '"https://feriaapp9.github.io/feriaapp/cloud.html"' <<<"$resources" >/dev/null
 printf 'APK verificado (%s). Firma, alineación, actividad y URL correctas.\n' "$pkg"
