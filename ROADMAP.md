@@ -1,5 +1,9 @@
 # FeriaApp — hoja de ruta
 
+## Android · primera beta instalable
+
+El [proyecto de Android](_android/README.md) abre el sistema publicado con el navegador del teléfono. Antes de ampliar la distribución, probar en teléfonos reales el acceso, las fotos de Drive y la sincronización sin señal con un comercio de prueba. Falta verificar la asociación en la raíz de GitHub Pages. La publicación en Google Play queda para otra etapa.
+
 ## Puestos y empleados en 1.9.0 beta
 
 1. Publicar la web y comprobar [las pruebas con emuladores](tests/README.md). Comparar las reglas de Firebase con la versión anterior y conservar cualquier cambio local antes de publicar `firestore.rules` por separado. No hace falta modificar el Worker. Los puestos requieren esquema 2, suscripción activa y plan Emprendedor o Profesional asignado por administración.

@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name" translatable="false">FeriaApp Beta</string>
+    <string name="start_url" translatable="false">https://feriaapp9.github.io/feriaapp/cloud.html</string>
+    <string name="asset_statements" translatable="false">[{
+      \"relation\": [\"delegate_permission/common.handle_all_urls\"],
+      \"target\": {\"namespace\": \"web\", \"site\": \"https://feriaapp9.github.io\"}
+    }]</string>
+    <color name="header">#123D40</color>
+    <color name="cream">#FFFDF6</color>
+</resources>

@@ -1,0 +1,29 @@
+plugins {
+    id 'com.android.application'
+}
+
+android {
+    namespace 'io.github.feriaapp9.feriaapp'
+    compileSdk 36
+
+    defaultConfig {
+        // Keep sideloaded previews separate from a future Google Play release.
+        applicationId 'io.github.feriaapp9.feriaapp.beta'
+        minSdk 24
+        targetSdk 36
+        versionCode 1
+        versionName '1.9.0-beta.1'
+    }
+
+    buildTypes {
+        release {
+            minifyEnabled true
+            shrinkResources true
+            proguardFiles getDefaultProguardFile('proguard-android-optimize.txt')
+        }
+    }
+}
+
+dependencies {
+    implementation 'com.google.androidbrowserhelper:androidbrowserhelper:2.8.0'
+}

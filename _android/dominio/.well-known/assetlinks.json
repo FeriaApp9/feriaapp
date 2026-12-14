@@ -1,0 +1,12 @@
+[
+  {
+    "relation": ["delegate_permission/common.handle_all_urls"],
+    "target": {
+      "namespace": "android_app",
+      "package_name": "io.github.feriaapp9.feriaapp.beta",
+      "sha256_cert_fingerprints": [
+        "59:29:C0:7E:05:16:09:94:0C:CC:7B:D7:C9:C9:82:96:BC:AF:1F:91:7E:1E:11:31:0D:4F:DE:D2:62:41:72:E8"
+      ]
+    }
+  }
+]
