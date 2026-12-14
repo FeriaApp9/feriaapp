@@ -9,7 +9,7 @@ npm install --no-save --package-lock=false --prefix . firebase@10.12.5 @firebase
 npx playwright-core install chromium
 node ferias.mjs
 npx firebase emulators:exec --project demo-feria --only auth,firestore "FAIR_TESTS=1 node integracion.cjs && LEGACY=1 FAIR_TESTS=1 node integracion.cjs"
-npx firebase emulators:exec --project demo-feria --only auth,firestore "node reglas.cjs && node planes.cjs && node puestos.cjs && PLAN_TESTS=1 node integracion.cjs && STALL_TESTS=1 node integracion.cjs && node integracion.cjs && LEGACY=1 node integracion.cjs"
+npx firebase emulators:exec --project demo-feria --only auth,firestore "node reglas.cjs && node planes.cjs && node puestos.cjs && SHOP_TESTS=1 node integracion.cjs && PLAN_TESTS=1 node integracion.cjs && STALL_TESTS=1 node integracion.cjs && node integracion.cjs && LEGACY=1 node integracion.cjs"
 ```
 
 También se puede indicar la ruta de un Chromium ya instalado mediante `CHROMIUM_PATH`. Los emuladores usan los puertos locales 8790 y 9099. El servidor de prueba usa el 8912. Cada script carga sus reglas en el emulador antes de crear los datos de prueba. Los rechazos de permisos durante las pruebas negativas son esperables. La ejecución completa debe terminar con código 0.
@@ -19,6 +19,7 @@ También se puede indicar la ruta de un Chromium ya instalado mediante `CHROMIUM
 - `planes.cjs` comprueba los cupos por plan, las cuentas sin plan, los permisos de administración y la continuidad de las ventas tras una reducción de cupo.
 - `puestos.cjs` prueba los permisos por identidad, verificación de correo, plan y estado del puesto. Rechaza cambios de precio, cantidad inválida, suplantación, edición de comprobantes y acceso al inventario privado.
 - `STALL_TESTS=1 node integracion.cjs` abre el comercio y dos puestos en perfiles independientes. Verifica el registro con correo simulado, la selección de productos, packs, variantes, productos sin stock, la doble venta de la última unidad sin conexión, el regreso del dueño, un cambio de precio y la pausa de un puesto. Con `GUIDE_SHOTS=1` también captura las tres pantallas de ayuda en `/tmp`.
+- `SHOP_TESTS=1 node integracion.cjs` comprueba que Administración abra la tienda pública del cliente en otra pestaña y conserve la búsqueda. También verifica las cuentas sin tienda, los borradores, el bloqueo, el vencimiento y la despublicación al actualizar.
 - `PLAN_TESTS=1 node integracion.cjs` abre los paneles de administrador y comercio por separado. Prueba asignación, cancelación, filtros, cambios de cupo en vivo con un borrador abierto, edición, venta, reinicio sin internet y renovación.
 - `integracion.cjs` reemplaza Firebase por el proyecto local de demostración, sirve el SDK desde npm y usa Chromium con dos perfiles independientes. Verifica el registro, catálogo, carrito, edición de stock, gastos, papelera y migración de un historial de más de 300 filas.
 - En Ayuda se verifican el acceso desde la app, el buscador, la ampliación de capturas, la navegación hacia atrás y la lectura sin conexión de una guía ya consultada.

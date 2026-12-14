@@ -2,6 +2,14 @@
 *{box-sizing:border-box}body{margin:0;background:#f1f6f5;color:#172e35;font:16px system-ui}header{background:#123d40;color:white;padding:22px max(16px,calc((100vw - 940px)/2))}h1{margin:0;font-size:25px}main{max-width:970px;margin:auto;padding:16px}section,article,.tile{background:white;border:1px solid #dce8e5;border-radius:16px;padding:16px;margin-bottom:12px}button,input,select{font:inherit;padding:12px;border:1px solid #c9d9d6;border-radius:10px;background:white;color:inherit}button{cursor:pointer;font-weight:650}button.primary{background:#087f72;color:white;border-color:#087f72}button.danger{color:#a82d36}button:disabled{opacity:.5}label{display:block;margin:10px 0}label input{display:block;width:100%;margin-top:5px}.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:10px}.tile strong{display:block;font-size:26px;color:#087f72}.row{display:flex;gap:8px;align-items:center;flex-wrap:wrap}.row input{flex:1;min-width:120px}.spacer{flex:1}small{color:#60767b}.status{border-radius:20px;padding:5px 10px;font-size:12px;font-weight:700;background:#e0f2ed;color:#075b50}.warn{background:#fff0d9;color:#85500f}.bad{background:#fbe2e2;color:#a82d36}h2,h3{margin:0 0 10px}p{overflow-wrap:anywhere}#notice{white-space:pre-wrap}article strong{overflow-wrap:anywhere}html[data-dark] body{background:#10191e;color:#eef4f3}html[data-dark] section,html[data-dark] article,html[data-dark] .tile,html[data-dark] input,html[data-dark] select,html[data-dark] button:not(.primary){background:#19272e;color:#eef4f3;border-color:#40565b}html[data-dark] small{color:#b4c6c5}html[data-dark] .tile strong{color:#73e0bc}
 #theme{background:#effaf6;color:#123d40;border-color:transparent}
 #account{overflow-wrap:anywhere;min-width:0}
+.client-details{display:flex;align-items:center;flex-wrap:wrap;gap:10px 18px;margin:12px 0}
+.client-details p{flex:1 1 390px;min-width:0;margin:0}
+.shop-access{display:flex;align-items:center;min-height:44px}
+.shop-access a{display:inline-flex;align-items:center;gap:8px;min-height:44px;padding:9px 14px;color:#07665c;border:1px solid #85bfb4;border-radius:10px;font-weight:650;text-decoration:none}
+.shop-access a:hover{background:#e6f6f2}
+.shop-access a:focus-visible{outline:3px solid #d4771a;outline-offset:3px}
+html[data-dark] .shop-access a{color:#a6f1d5;border-color:#519585}
+html[data-dark] .shop-access a:hover{background:#21453e}
 .subscription-plan{display:flex;flex-wrap:wrap;align-items:center;gap:8px 14px;border-block:1px solid #82989855;padding:12px 0;margin-bottom:14px}
 .subscription-plan>div{flex:1 1 220px}.subscription-plan small{display:block;margin-top:3px}
 .plan-button{color:#08695f;border-color:#85bfb4;background:#e6f6f2}
@@ -51,6 +59,50 @@ const expiry=s=>s.paidUntil?.toMillis()??((s.createdAt?.toMillis()??0)+30*day);
 const status=s=>s.blocked?"blocked":expiry(s)<=Date.now()?"expired":expiry(s)-Date.now()<=5*day?"soon":!s.paidUntil?"trial":"active";
 const labels={blocked:"Bloqueado",expired:"Vencido",soon:"Por vencer",trial:"En prueba",active:"Activo"};
 const fmt=t=>t?new Date(t).toLocaleString("es-AR",{dateStyle:"short",timeStyle:"short"}):"—";
+// Use the same public read as tienda.html. Keep only the availability result
+// across searches, never a second copy of each catalog in the panel.
+const shopChecks = new Map();
+async function publishedShop(id) {
+  try {
+    const snap = await getDocFromServer(doc(db, "shops", id));
+    return snap.exists() && snap.get("published") === true;
+  } catch (error) {
+    // Firestore deliberately hides both drafts and missing shops.
+    return ["permission-denied", "not-found"].includes(error.code) ? false : null;
+  }
+}
+async function showShopLink(slot) {
+  const id = slot.dataset.shop;
+  if (!slot.isConnected || !auth.currentUser) return;
+  if (!shopChecks.has(id)) shopChecks.set(id, publishedShop(id));
+  const available = await shopChecks.get(id);
+  if (!slot.isConnected) return;
+  if (!available) {
+    slot.querySelector("small").textContent = available === false
+      ? "Sin tienda pública" : "No se pudo verificar la tienda. Tocá Actualizar.";
+    return;
+  }
+  const url = new URL("tienda.html", location.href);
+  url.searchParams.set("local", id);
+  const link = document.createElement("a");
+  link.href = url.href;
+  link.target = "_blank";
+  link.rel = "noopener noreferrer";
+  link.title = "Abrir la tienda pública en otra pestaña";
+  link.innerHTML = 'Ver tienda <svg aria-hidden="true" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 4h6v6m0-6L9 15M10 5H5a1 1 0 0 0-1 1v13a1 1 0 0 0 1 1h13a1 1 0 0 0 1-1v-5"/></svg>';
+  slot.replaceChildren(link);
+}
+const shopObserver = "IntersectionObserver" in window ? new IntersectionObserver(entries => {
+  for (const {target, isIntersecting} of entries) {
+    if (!isIntersecting) continue;
+    shopObserver.unobserve(target);
+    showShopLink(target);
+  }
+}) : null;
+function resetShops() {
+  shopObserver?.disconnect();
+  shopChecks.clear();
+}
 function render(){const valid=rows.filter(s=>!s.blocked&&expiry(s)>Date.now());$("stats").innerHTML=[["Registrados",rows.length],["Activos",valid.length],["En prueba",valid.filter(s=>!s.paidUntil).length],["Por vencer",valid.filter(s=>expiry(s)-Date.now()<=5*day).length],["Vencidos",rows.filter(s=>status(s)==="expired").length],["Bloqueados",rows.filter(s=>s.blocked).length]].map(([k,v])=>'<div class="tile"><small>'+k+'</small><strong>'+v+'</strong></div>').join("");
   const filter = $("filter").value;
   const byPlan = $("plan-filter").value;
@@ -71,10 +123,14 @@ function render(){const valid=rows.filter(s=>!s.blocked&&expiry(s)>Date.now());$
         <strong>${esc(s.name || s.email || "Comercio sin nombre")}</strong>
         <div class="spacer"></div><span class="status ${tone}">${labels[st]}</span>
       </div>
-      <p><small>${esc(s.email || "Correo aún no registrado")}<br>UID: ${id}
-        <br>Registro: ${fmt(s.createdAt?.toMillis())} · Vence: ${fmt(expiry(s))}
-        <br>Última renovación: ${fmt(s.lastPaymentAt?.toMillis())} · Último acceso registrado: ${fmt(s.lastSeenAt?.toMillis())}
-      </small></p>
+      <div class="client-details">
+        <p><small>${esc(s.email || "Correo aún no registrado")}<br>UID: ${id}
+          <br>Registro: ${fmt(s.createdAt?.toMillis())} · Vence: ${fmt(expiry(s))}
+          <br>Última renovación: ${fmt(s.lastPaymentAt?.toMillis())} · Último acceso registrado: ${fmt(s.lastSeenAt?.toMillis())}
+        </small></p>
+        ${!["blocked","expired"].includes(st) && /^[A-Za-z0-9_-]{1,128}$/.test(s.id)
+          ? `<span class="shop-access" data-shop="${id}"><small>Consultando tienda…</small></span>` : ""}
+      </div>
       <div class="subscription-plan">
         <div><strong>${plan ? "Plan " + plan.name : "Sin plan asignado"}</strong>
           <small>${plan ? monthly(plan) + " · Hasta " + numberAR(plan.limit) + " productos" :
@@ -89,6 +145,11 @@ function render(){const valid=rows.filter(s=>!s.blocked&&expiry(s)>Date.now());$
       </div>
     </article>`;
   }).join("") || "<section>No hay clientes para mostrar.</section>";
+  shopObserver?.disconnect();
+  $("list").querySelectorAll("[data-shop]").forEach(slot => {
+    if (shopObserver) shopObserver.observe(slot);
+    else showShopLink(slot);
+  });
   $("list").querySelectorAll("button").forEach(b => b.onclick = () => {
     if (busy) return;
     $("plan-feedback").textContent = "";
@@ -168,7 +229,7 @@ function openPlan(row) {
   };
   picker.showModal();
 }
-async function load(){const seq=++generation;notice("Consultando clientes…");try{const u=auth.currentUser;if(!u)return;const admin=await getDocFromServer(doc(db,"admins",u.uid));if(!admin.exists()||admin.data().enabled!==true)throw Error("Esta cuenta no tiene permisos de administrador.");const snap=await getDocsFromServer(collection(db,"subscriptions"));if(seq!==generation||auth.currentUser?.uid!==u.uid)return;rows=snap.docs.map(d=>({ ...d.data(),id:d.id}));$("panel").hidden=false;render();notice("Datos actualizados.")}catch(e){if(seq===generation){$("panel").hidden=true;rows=[];$("list").innerHTML="";notice(e.message||e.code)}}}
+async function load(){const seq=++generation;notice("Consultando clientes…");try{const u=auth.currentUser;if(!u)return;const admin=await getDocFromServer(doc(db,"admins",u.uid));if(!admin.exists()||admin.data().enabled!==true)throw Error("Esta cuenta no tiene permisos de administrador.");const snap=await getDocsFromServer(collection(db,"subscriptions"));if(seq!==generation||auth.currentUser?.uid!==u.uid)return;resetShops();rows=snap.docs.map(d=>({ ...d.data(),id:d.id}));$("panel").hidden=false;render();notice("Datos actualizados.")}catch(e){if(seq===generation){resetShops();$("panel").hidden=true;rows=[];$("list").innerHTML="";notice(e.message||e.code)}}}
 async function modify(id, action) {
   const row = rows.find(s => s.id === id);
   if (busy || !row || !auth.currentUser) return;
@@ -213,6 +274,6 @@ async function modify(id, action) {
   } finally { busy = false; }
 }
 $("form").onsubmit=async e=>{e.preventDefault();try{await signInWithEmailAndPassword(auth,$("email").value,$("pass").value);$("pass").value=""}catch(e){notice("No se pudo ingresar: "+e.code)}};$("logout").onclick=()=>signOut(auth);$("refresh").onclick=()=>{if(!busy){$("plan-feedback").textContent="";load()}};$("search").oninput=render;$("filter").onchange=render;
-onAuthStateChanged(auth,u=>{if(picker.open)picker.close();$("plan-feedback").textContent="";generation++;rows=[];$("list").innerHTML="";$("panel").hidden=true;$("login").hidden=!!u;$("session").hidden=!u;if(u){$("account").textContent=u.email+" · UID: "+u.uid;load()}else notice("Ingresá con tu cuenta de administrador.")});
+onAuthStateChanged(auth,u=>{resetShops();if(picker.open)picker.close();$("plan-feedback").textContent="";generation++;rows=[];$("list").innerHTML="";$("panel").hidden=true;$("login").hidden=!!u;$("session").hidden=!u;if(u){$("account").textContent=u.email+" · UID: "+u.uid;load()}else notice("Ingresá con tu cuenta de administrador.")});
 try{if(localStorage.getItem("feriaapp-theme")==="dark")document.documentElement.dataset.dark=""}catch(e){}$("theme").onclick=()=>{document.documentElement.toggleAttribute("data-dark");try{localStorage.setItem("feriaapp-theme",document.documentElement.hasAttribute("data-dark")?"dark":"light")}catch(e){}};
 </script></html>

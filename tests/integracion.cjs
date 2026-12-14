@@ -477,10 +477,85 @@ async function planTests() {
   console.log("PASS admin cancel, filter, assignment, live quota, preserved draft, downgrade, editing, selling, offline and renewal");
 }
 
+async function adminShopTests() {
+  const panel = await page();
+  await open(panel,true);
+  const admin = (await state(panel)).uid;
+  const prefix = "feria-" + Date.now() + "_";
+  const catalog = {
+    name:"Artesanías del Sol", description:"Catálogo público", delivery:"Retiro en feria",
+    color:"#087f72", showStock:false, selected:["a"], phone:"5491100000000",
+    products:[{id:"a",name:"Pañuelo",cat:"Accesorios",price:350000,stock:1}]
+  };
+  await env.withSecurityRulesDisabled(async c => {
+    const store = c.firestore();
+    await setDoc(doc(store,"admins",admin),{enabled:true});
+    for (const key of ["activa","borrador","sin-tienda","bloqueada","vencida"]) {
+      const id = prefix + key;
+      await setDoc(doc(store,"subscriptions",id),{
+        name:key==="activa"?catalog.name:key, email:key+"@example.org",
+        createdAt:new Date(Date.now() - (key==="vencida"?40:1)*86400000),
+        blocked:key==="bloqueada"
+      });
+      if (key !== "sin-tienda") await setDoc(doc(store,"shops",id),{
+        ...catalog,published:key!=="borrador"
+      });
+    }
+  });
+  await panel.goto(origin+"/admin.html");
+  const find = async key => {
+    await panel.fill("#search",prefix+key);
+    await panel.locator("#list article").waitFor();
+    assert.equal(await panel.locator("#list article").count(),1);
+    await panel.locator("#list article").scrollIntoViewIfNeeded();
+  };
+  await find("activa");
+  const link = panel.getByRole("link",{name:"Ver tienda"});
+  await link.waitFor();
+  const url = origin+"/tienda.html?local="+prefix+"activa";
+  assert.equal(await link.getAttribute("href"),url);
+  assert.match(await link.getAttribute("rel"),/noopener/);
+  await panel.setViewportSize({width:340,height:760});
+  assert(await panel.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth));
+  if (process.env.SHOP_SHOTS) await panel.locator("#list article").screenshot({path:"/tmp/tienda-admin.png"});
+  await panel.click("#theme");
+  if (process.env.SHOP_SHOTS) await panel.locator("#list article").screenshot({path:"/tmp/tienda-admin-dark.png"});
+  const popup = panel.waitForEvent("popup");
+  await link.click();
+  const shop = await popup;
+  await shop.waitForSelector("#catalog");
+  assert.equal(shop.url(),url);
+  assert.equal(await shop.locator("#name").textContent(),catalog.name);
+  assert.match(await shop.locator("#products").innerText(),/Pañuelo/);
+  assert.equal(await panel.inputValue("#search"),prefix+"activa");
+  await shop.close();
+  for (const key of ["borrador","sin-tienda","bloqueada","vencida"]) {
+    await find(key);
+    if (key==="borrador" || key==="sin-tienda") {
+      await panel.getByText("Sin tienda pública",{exact:true}).waitFor();
+    } else assert.equal(await panel.locator("[data-shop]").count(),0);
+    assert.equal(await link.count(),0);
+  }
+  await find("activa");
+  await link.waitFor();
+  await env.withSecurityRulesDisabled(async c => {
+    await updateDoc(doc(c.firestore(),"shops",prefix+"activa"),{published:false});
+  });
+  await panel.click("#refresh");
+  await panel.getByText("Sin tienda pública",{exact:true}).waitFor();
+  assert.equal(await link.count(),0);
+  await panel.click("#logout");
+  await panel.locator("#login").waitFor();
+  assert.equal(await panel.locator("#list article").count(),0);
+  assert(!errors.length);
+  console.log("PASS admin public shop, popup, mobile, drafts, missing, blocked, expired, refresh and logout");
+}
+
 async function run() {
   await setup();
   if (process.env.FAIR_TESTS) return require('./ferias-ui.cjs')({page,open,state,loaded,tab,btn,sell,trust,errors});
   if (process.env.STALL_TESTS) return require('./puestos-ui.cjs')({env,page,open,state,loaded,ready,tab,btn,origin,email,pass,errors});
+  if (process.env.SHOP_TESTS) return adminShopTests();
   if (process.env.PLAN_TESTS) return planTests();
   const a = await page();
   await open(a, true);
