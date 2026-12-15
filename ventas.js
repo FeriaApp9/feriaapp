@@ -54,41 +54,46 @@ const normalized = (text) =>
     .normalize("NFD")
     .replace(/[\u0300-\u036f]/g, "");
 
-export function quickSale(view, products, prefs, { money, escape, photo, connect, sell, warn, staff = false }) {
+// Both modes share the picker. Only the caller decides whether a tap can charge.
+export function salePicker(root, products, prefs, {
+  money, escape, photo, connect, pick, remaining = stockOf, onFilter, onQuantity, onPayment,
+}) {
+  const full = root.id === "full-sale";
+  const qtyId = full ? "qty" : "quick-qty";
   const categories = [...new Set(products.map((p) => p.cat || "General"))].sort((a, b) =>
     a.localeCompare(b, "es"),
   );
   if (!categories.includes(prefs.category)) prefs.category = "";
   const hasPhotos = products.some((p) => p.photo?.id);
-  view.innerHTML = `
-    <section id="quick-sale" aria-label="Venta rápida">
+  root.insertAdjacentHTML("afterbegin", `
       <div class="quick-head">
         <div class="quick-pay" role="group" aria-label="Medio de pago">
           ${payments.map((name) => `<button type="button" data-payment="${name}" aria-pressed="${prefs.pay === name}">${name}</button>`).join("")}
         </div>
         <div class="quick-row">
-          <label for="quick-qty">Cantidad</label>
+          <label for="${qtyId}">Cantidad</label>
           <div class="quick-step">
             <button type="button" aria-label="Restar una unidad" id="quick-minus" disabled>−</button>
-            <input id="quick-qty" type="number" inputmode="numeric" step="1" min="1" required value="1">
+            <input id="${qtyId}" type="number" inputmode="numeric" step="1" min="1" required value="1">
             <button type="button" aria-label="Sumar una unidad" id="quick-plus">+</button>
           </div>
         </div>
+        ${full ? '<button type="button" id="see-basket" hidden></button>' : ""}
       </div>
       <div class="quick-tools">
         <input type="search" aria-label="Buscar producto" placeholder="Buscar producto…" id="quick-search">
-        ${hasPhotos ? '<button type="button" data-connect-drive data-compact="Fotos de Drive" title="Conectar o cambiar cuenta de Drive">Fotos de Drive</button>' : ""}
+        ${hasPhotos || full ? '<button type="button" data-connect-drive data-compact="Fotos de Drive" title="Conectar o cambiar cuenta de Drive">Fotos de Drive</button>' : ""}
       </div>
       <div class="quick-cats" role="group" aria-label="Categorías" ${categories.length < 2 ? "hidden" : ""}>
         ${["", ...categories].map((name) => `<button type="button" data-cat="${escape(name)}" aria-pressed="${prefs.category === name}">${escape(name || "Todas")}</button>`).join("")}
       </div>
-      <p class="quick-hint">Tocá el producto o su variante para registrar la venta.</p>
+      <p class="quick-hint">${full
+        ? "Tocá un producto para elegirlo y revisar la venta."
+        : "Tocá el producto o su variante para registrar la venta."}</p>
       <div class="quick-grid"></div>
-      <p id="quick-empty" hidden>Sin resultados. Probá otra categoría o búsqueda.</p>
-    </section>`;
-  const $ = (selector) => view.querySelector(selector);
-  const root = $("#quick-sale"),
-    qty = $("#quick-qty"),
+      <p id="quick-empty" role="status" hidden>Sin resultados. Probá otra categoría o búsqueda.</p>`);
+  const $ = (selector) => root.querySelector(selector);
+  const qty = $("#" + qtyId),
     search = $("#quick-search");
   const grid = $(".quick-grid"),
     minus = $("#quick-minus");
@@ -96,7 +101,8 @@ export function quickSale(view, products, prefs, { money, escape, photo, connect
   const cards = products.map((p) => {
     const button = document.createElement("button");
     button.type = "button";
-    button.dataset.quickId = p.id;
+    if (full) button.dataset.saleId = p.id;
+    else button.dataset.quickId = p.id;
     const options = p.options?.length ? p.options : null;
     const label = options
       ? p.mode === "packs"
@@ -110,8 +116,7 @@ export function quickSale(view, products, prefs, { money, escape, photo, connect
     const keywords = normalized([p.name, p.cat, ...(options || []).map((o) => o.label)].join(" "));
     button.onclick = (event) => {
       if (!root.isConnected || !qty.reportValidity() || button.disabled) return;
-      if (options) choose(p, options);
-      else charge(p, null, event);
+      pick(p, event);
     };
     grid.append(button);
     return { p, button, keywords, options, label, price, note };
@@ -121,15 +126,11 @@ export function quickSale(view, products, prefs, { money, escape, photo, connect
     const count = qty.valueAsNumber;
     const valid = Number.isSafeInteger(count) && count > 0;
     minus.disabled = !valid || count === 1;
-    const query = normalized(search.value.trim());
-    let shown = 0;
-    for (const { p, button, keywords, options, label, price, note } of cards) {
-      button.hidden =
-        !!(prefs.category && prefs.category !== (p.cat || "General")) || !keywords.includes(query);
+    for (const { p, button, options, label, price, note } of cards) {
       if (button.hidden) continue;
-      shown++;
-      const enough = options ? options.filter((o) => stockOf(p, o) >= count) : null;
-      const available = options ? enough.length > 0 : stockOf(p) >= count;
+      const enough = options ? options.filter((o) => remaining(p, o) >= count) : null;
+      const left = options ? null : remaining(p);
+      const available = options ? enough.length > 0 : left >= count;
       button.disabled = !valid || !available;
       const value = options ? Math.min(...(available ? enough : options).map((o) => o.price)) : p.price;
       price.textContent =
@@ -143,12 +144,71 @@ export function quickSale(view, products, prefs, { money, escape, photo, connect
           : options
             ? label + " ›"
             : tracksStock(p)
-              ? "Stock " + p.stock
+              ? "Stock " + left
               : "";
       note.hidden = !note.textContent;
     }
-    $("#quick-empty").hidden = shown > 0;
   }
+
+  function filter() {
+    const query = normalized(search.value.trim());
+    const shown = [];
+    for (const { p, button, keywords } of cards) {
+      button.hidden =
+        !!(prefs.category && prefs.category !== (p.cat || "General")) || !keywords.includes(query);
+      if (!button.hidden) shown.push(p);
+    }
+    $("#quick-empty").hidden = shown.length > 0;
+    update();
+    onFilter?.(shown);
+  }
+
+  function bindButtons(selector, field, attr) {
+    const buttons = root.querySelectorAll(selector);
+    for (const button of buttons) {
+      button.onclick = () => {
+        prefs[field] = button.dataset[attr];
+        buttons.forEach((b) => b.setAttribute("aria-pressed", String(b === button)));
+        if (field === "category") filter();
+        else onPayment?.();
+      };
+    }
+  }
+  bindButtons("[data-payment]", "pay", "payment");
+  bindButtons("[data-cat]", "category", "cat");
+  search.oninput = () => {
+    prefs.search = search.value;
+    filter();
+  };
+  function quantityChanged() {
+    update();
+    onQuantity?.();
+  }
+  qty.oninput = quantityChanged;
+  qty.onfocus = () => qty.select();
+  minus.onclick = () => {
+    qty.stepDown();
+    quantityChanged();
+  };
+  $("#quick-plus").onclick = () => {
+    qty.stepUp();
+    quantityChanged();
+  };
+  filter();
+  if (hasPhotos || full) connect(root);
+  return {qty, update};
+}
+
+export function quickSale(view, products, prefs, { money, escape, photo, connect, sell, warn, staff = false }) {
+  view.innerHTML = '<section id="quick-sale" aria-label="Venta rápida"></section>';
+  const root = view.querySelector("#quick-sale");
+  const {qty, update} = salePicker(root, products, prefs, {
+    money, escape, photo, connect,
+    pick(p, event) {
+      if (p.options?.length) choose(p, p.options);
+      else charge(p, null, event);
+    },
+  });
 
   function choose(p, options) {
     const dialog = document.createElement("dialog");
@@ -204,7 +264,7 @@ export function quickSale(view, products, prefs, { money, escape, photo, connect
     prefs.lastTap = { time: now, key, point };
     const result = await sell(line, pay);
     if (staff && result && root.isConnected) { qty.value = "1"; update(); }
-    if (!result || (staff ? !root.isConnected : !$('#mode-quick[aria-pressed="true"]'))) return;
+    if (!result || (staff ? !root.isConnected : !view.querySelector('#mode-quick[aria-pressed="true"]'))) return;
     const toast = document.createElement("div");
     toast.className = "quick-toast";
     toast.setAttribute("role", "status");
@@ -216,36 +276,4 @@ export function quickSale(view, products, prefs, { money, escape, photo, connect
     view.append(toast);
     setTimeout(() => toast.remove(), 3400);
   }
-
-  function bindButtons(selector, field, attr) {
-    const buttons = view.querySelectorAll(selector);
-    for (const button of buttons) {
-      button.onclick = () => {
-        prefs[field] = button.dataset[attr];
-        buttons.forEach((b) => b.setAttribute("aria-pressed", String(b === button)));
-        if (field === "category") update();
-      };
-    }
-  }
-  bindButtons("[data-payment]", "pay", "payment");
-  bindButtons("[data-cat]", "category", "cat");
-  search.oninput = () => {
-    prefs.search = search.value;
-    update();
-  };
-  qty.oninput = update;
-  qty.onfocus = () => qty.select();
-  minus.onclick = () => {
-    qty.stepDown();
-    update();
-  };
-  $("#quick-plus").onclick = () => {
-    qty.stepUp();
-    update();
-  };
-  update();
-  const strip = $(".quick-cats");
-  const active = strip.querySelector('[aria-pressed="true"]');
-  if (active) strip.scrollLeft = active.offsetLeft - strip.offsetLeft - 8;
-  if (hasPhotos) connect(view);
 }

@@ -3,7 +3,7 @@ import {calendar, editFair, eventForSale, eventLabel, fairInfo, portions, showEx
 import {historySelection, showHistory} from "./historial.js";
 import {stallsScreen} from "./puestos.js";
 import {allowsStalls} from "./menu-puesto.js";
-import {payments, tracksStock, stockOf, saleLine, validLine, salePreferences, quickSale} from "./ventas.js";
+import {payments, tracksStock, stockOf, saleLine, validLine, salePreferences, salePicker, quickSale} from "./ventas.js";
 import {openBusiness, saveBusiness, commitTicket, applyTicket, publishShop, pendingOrders, settleOrders} from "./datos.js";
 import {readDevice, saveDevice, removeDevice, queueTicket, setDeviceAccess} from "./sin-conexion.js";
 import {publicShop, updateCatalog} from "./tienda.js";
@@ -316,7 +316,7 @@ function change(t){
  tab=t;edit=null;
  if(staffChanged && user && !busy && !loading && !offline && navigator.onLine) return load(user)
  render()
- if(t==="Vender"&&salePrefs.quick)$("sale-mode")?.scrollIntoView({block:"start"})
+ if(t==="Vender")$("sale-mode")?.scrollIntoView({block:"start"})
 }
 function tile(k,v){return '<div class="tile"><small>'+k+'</small><strong>'+v+'</strong></div>'}function field(k,id,type="text",value="",attrs=""){return '<label>'+k+'<input id="'+id+'" type="'+type+'" value="'+esc(value)+'" '+attrs+' required></label>'}function table(head,rows){return '<div class="scroll"><table><thead><tr>'+head.map(x=>'<th>'+x+'</th>').join("")+'</tr></thead><tbody>'+rows.map(r=>'<tr>'+r.map(x=>'<td>'+x+'</td>').join("")+'</tr>').join("")+'</tbody></table></div>'}function form(html,fn,label){$("view").innerHTML='<section><form id="form">'+html+'<button class="primary">'+label+'</button></form></section>';$("form").onsubmit=e=>{e.preventDefault();fn()}}
 const navMeta={
@@ -794,36 +794,26 @@ function showSales(view) {
       sell: (line, pay) => chargeSale([line], pay)
     });
   } else {
-    fullSale(view, available);
+    fullSale(available);
   }
   view.prepend(mode);
 }
 
-function fullSale(v, available) {
+function fullSale(available) {
   const presets = [
     ...new Map(
       db.sales.filter((s) => s.packaging?.name).map((s) => [s.packaging.name, s.packaging]),
     ).values(),
   ];
-  const categories = [...new Set(available.map(p => p.cat || "General"))].sort((a,b) => a.localeCompare(b,"es"));
-  const productOptions = items => items.map(p =>
-    `<option value="${esc(p.id)}">${esc(p.name)} · ${priceOf(p)}${tracksStock(p) ? " · stock " + p.stock : ""}</option>`
-  ).join("");
   form(`
-    <h2>Nueva venta</h2>
-    <button type="button" data-connect-drive>Conectar Drive para ver fotos</button>
-    <label>Categoría<select id="sale-category">
-      <option value="">Todas las categorías</option>
-      ${categories.map(c => `<option value="${esc(c)}">${esc(c)}</option>`).join("")}
-    </select></label>
-    <div class="sale-photo-grid">
-      ${available.map(p => `<button type="button" data-sale-id="${esc(p.id)}" data-category="${esc(p.cat || "General")}" aria-pressed="false">
-        ${photoMarkup(p)}<strong>${esc(p.name)}</strong><small>${priceOf(p)}</small></button>`).join("")}
-    </div>
-    <label>Artículo<select id="product">${productOptions(available)}</select></label>
+    <label>Artículo<select id="product"></select></label>
     <div id="sale-options" class="drive-tools"></div>
-    ${field('<span id="qty-caption">Cantidad</span>', "qty", "number", 1, 'min="1" step="1"')}
-    <label>Medio de pago<select id="pay">${payments.map(pay => `<option>${pay}</option>`).join("")}</select></label>
+    <p id="line-info"></p>
+    <div class="drive-tools">
+      <button type="button" id="add-line">+ Agregar al carrito</button>
+      <button type="button" id="back-products">Volver a productos</button>
+    </div>
+    <div id="basket"></div>
     <details id="packing">
       <summary>Bolsa o embalaje de esta venta (opcional)</summary>
       <label>Embalajes anteriores<select id="pack-preset"><option value="">Nuevo / sin embalaje</option>
@@ -835,9 +825,7 @@ function fullSale(v, available) {
       <label>Cantidad utilizada en esta venta<input id="pack-used" type="number" min="0" step="1" value="0"></label>
       <p id="pack-unit"></p><small>No incluyas embalajes que ya forman parte del costo del producto.</small>
     </details>
-    <p id="line-info"></p>
-    <button type="button" id="add-line">+ Agregar al carrito</button>
-    <div id="basket"></div><p id="total"></p>`, () => {}, "Registrar venta");
+    <p id="total"></p>`, () => {}, "Registrar venta");
   function pack() {
     const name = $("pack-name").value.trim(),
       units = Number($("pack-units").value),
@@ -873,91 +861,157 @@ function fullSale(v, available) {
     }
     total();
   };
-  const total = wireSale(available, pack);
-  $("sale-category").onchange = () => {
-    const c = $("sale-category").value,
-      items = available.filter((p) => !c || (p.cat || "General") === c);
-    $("product").innerHTML = productOptions(items);
-    v.querySelectorAll("[data-sale-id]").forEach((b) => {
-      b.hidden = !!c && b.dataset.category !== c;
-      b.setAttribute("aria-pressed", "false");
-    });
+  const formEl = $("form"), section = formEl.parentElement;
+  section.id = "full-sale";
+  section.setAttribute("aria-label", "Venta completa");
+  const product = $("product"), submit = formEl.querySelector("button.primary");
+  const basket = [], byId = new Map(available.map(p => [p.id, p]));
+  const prefs = {pay: payments[0], category: "", search: ""};
+  let selected = "", last = "";
+  const get = () => byId.get(product.value);
+  // Different packs use the same units. Each variant has its own inventory.
+  const reserved = new Map();
+  function remaining(p, o) {
+    if (!tracksStock(p)) return Infinity;
+    const item = p.mode === "variants" ? o : p;
+    return Math.floor((item.stock - (reserved.get(item) || 0)) / (o?.size || 1));
+  }
+  function basketChanged() {
+    reserved.clear();
+    for (const l of basket) {
+      const p = byId.get(l.pid);
+      const item = p.mode === "variants" ? p.options.find(o => o.id === l.optionId) : p;
+      reserved.set(item, (reserved.get(item) || 0) + unitsSold(l));
+    }
+    picker.update();
+    for (const option of product.options) option.textContent = productLabel(byId.get(option.value));
     total();
-  };
-  v.querySelectorAll("[data-sale-id]").forEach(
-    (b) =>
-      (b.onclick = () => {
-        $("product").value = b.dataset.saleId;
-        total();
-        v.querySelectorAll("[data-sale-id]").forEach((x) =>
-          x.setAttribute("aria-pressed", String(x === b)),
-        );
-      }),
-  );
-  total();
-  photoConnect(v);
-  return;
-}
+  }
+  function productLabel(p) {
+    const label = p.name + " · " + priceOf(p);
+    if (!tracksStock(p)) return label;
+    const left = p.mode === "variants" ? sum(p.options, o => remaining(p, o)) : remaining(p);
+    return label + " · stock " + left;
+  }
 
-function wireSale(available,pack){
- const basket=[],product=$("product"),qty=$("qty"),form=$("form"),submit=form.querySelector("button.primary")
- let selected="",last=""
- const get=()=>available.find(x=>x.id===product.value)
- const remaining=(p,o)=>!tracksStock(p)?Infinity:Math.floor(((p.mode==="variants"?o.stock:p.stock)-sum(basket.filter(l=>l.pid===p.id&&(p.mode!=="variants"||l.optionId===o.id)),unitsSold))/(o?.size||1))
- function line(){
-  const p=get(),o=p.options?.find(x=>x.id===selected),q=Number(qty.value)
-  if(p.options&&!o)return null
-  return {...saleLine(p,o,q),max:remaining(p,o)}
- }
- function total(){
-  const p=get()
-  if(last!==p.id){selected="";last=p.id;qty.value=1}
-  form.querySelectorAll("[data-sale-id]").forEach(b=>b.setAttribute("aria-pressed",String(b.dataset.saleId===p.id)))
-  const options=$("sale-options")
-  options.replaceChildren()
-  if(p.options){
-   const text=document.createElement("strong");text.textContent=p.axis;options.append(text)
-   for(const o of p.options){
-    const b=document.createElement("button"),left=remaining(p,o)
-    b.type="button";b.className=selected===o.id?"primary":""
-    b.textContent=o.label+" · "+m(o.price)+(left>0?"":" · Agotado")
-    b.disabled=left<=0;b.onclick=()=>{form.dataset.dirty="true";selected=o.id;qty.value=1;total()}
-    options.append(b)
-   }
+  function jumpTo(target) {
+    const head = section.querySelector(".quick-head");
+    const offset = getComputedStyle(head).position === "sticky" ? head.offsetHeight : 0;
+    target.style.scrollMarginTop = (offset + 12) + "px";
+    target.scrollIntoView({block: "start"});
   }
-  $("qty-caption").textContent=p.mode==="packs"?"Cantidad de promociones":"Cantidad"
-  const l=line(),extra=pack()?.total||0,units=Number($("pack-units").value)
-  $("pack-unit").textContent=units>0?"Costo por unidad: "+money(num("pack-price")/units/100):"Revisá la cantidad"
-  $("line-info").textContent=l?(tracksStock(p)?"Disponibles: "+l.max+" · ":"")+unitsSold(l)+" unidades · "+m(l.qty*l.price):"Elegí una opción para continuar."
-  const lines=basket.length?basket:l?[l]:[],cost=sum(lines,x=>x.cost*x.qty)+extra,rev=sum(lines,x=>x.price*x.qty)
-  $("total").textContent=(basket.length?"Total carrito: ":"Total: ")+m(rev)+" · Embalaje: "+m(extra)+" · Ganancia bruta: "+m(rev-cost)+" · "+pct(rev-cost,cost)+" sobre costo"
-  $("basket").innerHTML=basket.length?'<h3>Carrito</h3><small>Solo se cobran los artículos agregados. El embalaje se aplica una vez.</small>'+basket.map((x,i)=>'<p>'+esc(titleOf(x))+' × '+x.qty+' · '+m(x.qty*x.price)+' <button type="button" data-remove="'+i+'">Quitar</button></p>').join(""):""
-  $("basket").querySelectorAll("button").forEach(b=>b.onclick=()=>{basket.splice(+b.dataset.remove,1);total()})
-  submit.textContent=basket.length?"Cobrar carrito · "+m(rev):"Registrar venta"
- }
- function checked(){
-  const l=line()
-  if(!l||!validLine(l)||l.qty>l.max){
-   aviso(l?"Revisá la cantidad, el importe y el stock disponible.":"Elegí una opción.");return
+
+  const picker = salePicker(section, available, prefs, {
+    money: m, escape: esc, photo: photoMarkup, connect: photoConnect, remaining,
+    pick(p) {
+      product.value = p.id;
+      formEl.dataset.dirty = "true";
+      total();
+      jumpTo(formEl);
+    },
+    onPayment() { formEl.dataset.dirty = "true"; },
+    onQuantity() {
+      formEl.dataset.dirty = "true";
+      total();
+    },
+    onFilter(items) {
+      const previous = product.value;
+      product.replaceChildren(...items.map(p => new Option(productLabel(p), p.id)));
+      if (items.some(p => p.id === previous)) product.value = previous;
+      product.disabled = !items.length;
+      total();
+    },
+  });
+  $("see-basket").onclick = () => jumpTo($("basket"));
+  $("back-products").onclick = () => jumpTo(section.querySelector(".quick-tools"));
+
+  function line() {
+    const p = get();
+    if (!p) return null;
+    const o = p.options?.find(x => x.id === selected);
+    if (p.options?.length && !o) return null;
+    return {...saleLine(p, o, Number($("qty").value)), max: remaining(p, o)};
   }
-  delete l.max;return l
- }
- $("add-line").onclick=()=>{const l=checked();if(l){form.dataset.dirty="true";basket.push(l);qty.value=1;selected="";total()}}
- form.onsubmit=async e=>{
-  e.preventDefault()
-  if(busy)return
-  if(basket.length&&selected&&!await confirmar("La opción seleccionada todavía no se agregó. ¿Cobrar solo los artículos del carrito?"))return
-  const packaging=pack()
-  if(!packaging)return aviso("Revisá los datos del embalaje")
-  const lines=basket.length?basket:[checked()]
-  if(!lines[0])return
-  if(!form.isConnected)return
-  await chargeSale(lines,$("pay").value,packaging)
- }
- form.oninput=e=>{if(e.target!==product&&e.target!==$("sale-category"))total()}
- product.onchange=total
- total()
- return total
+  function total() {
+    const p = get();
+    if (last !== product.value) {
+      selected = "";
+      last = product.value;
+      section.querySelectorAll("[data-sale-id]").forEach(b =>
+        b.setAttribute("aria-pressed", String(b.dataset.saleId === last)));
+    }
+    const options = $("sale-options");
+    options.replaceChildren();
+    if (p?.options?.length) {
+      const text = document.createElement("strong");
+      text.textContent = p.axis;
+      options.append(text);
+      for (const o of p.options) {
+        const b = document.createElement("button"), left = remaining(p, o);
+        b.type = "button";
+        b.className = selected === o.id ? "primary" : "";
+        b.setAttribute("aria-pressed", String(selected === o.id));
+        b.textContent = o.label + " · " + m(o.price) + (left > 0 ? "" : " · Agotado");
+        b.disabled = left <= 0;
+        b.onclick = () => { formEl.dataset.dirty = "true"; selected = o.id; total(); };
+        options.append(b);
+      }
+    }
+    section.querySelector('label[for="qty"]').textContent = p?.mode === "packs" ? "Cantidad de packs" : "Cantidad";
+    const l = line(), extra = pack()?.total || 0, units = Number($("pack-units").value);
+    $("pack-unit").textContent = units > 0 ? "Costo por unidad: " + money(num("pack-price") / units / 100) : "Revisá la cantidad";
+    $("add-line").disabled = !p;
+    submit.disabled = !p && !basket.length;
+    $("line-info").textContent = !p ? "Elegí un producto." : !l ? "Elegí una opción para continuar."
+      : !validLine(l) ? "Revisá la cantidad." : l.qty > l.max ? "Stock insuficiente. Disponibles: " + l.max
+      : (tracksStock(p) ? "Disponibles: " + l.max + " · " : "") + unitsSold(l) + " unidades · " + m(l.qty * l.price);
+    const lines = basket.length ? basket : l && validLine(l) ? [l] : [];
+    const cost = sum(lines, x => x.cost * x.qty) + extra, rev = sum(lines, x => x.price * x.qty);
+    $("total").textContent = (basket.length ? "Total carrito: " : "Total: ") + m(rev) + " · Embalaje: " + m(extra)
+      + " · Ganancia bruta: " + m(rev - cost) + " · " + pct(rev - cost, cost) + " sobre costo";
+    $("basket").innerHTML = basket.length
+      ? '<h3>Carrito</h3><small>Solo se cobran los artículos agregados. El embalaje se aplica una vez.</small>'
+        + basket.map((x,i) => '<p>' + esc(titleOf(x)) + ' × ' + x.qty + ' · ' + m(x.qty * x.price)
+          + ' <button type="button" data-remove="' + i + '">Quitar</button></p>').join("")
+      : "";
+    $("basket").querySelectorAll("button").forEach(b => b.onclick = () => {
+      basket.splice(+b.dataset.remove, 1);
+      basketChanged();
+    });
+    $("see-basket").hidden = !basket.length;
+    $("see-basket").textContent = "Ver carrito · " + m(rev);
+    submit.textContent = basket.length ? "Cobrar carrito · " + m(rev) : "Registrar venta";
+  }
+  function checked() {
+    const l = line();
+    if (!l || !validLine(l) || l.qty > l.max) {
+      aviso(l ? "Revisá la cantidad, el importe y el stock disponible." : "Elegí una opción.");
+      return;
+    }
+    delete l.max;
+    return l;
+  }
+  $("add-line").onclick = () => {
+    const l = checked();
+    if (!l) return;
+    formEl.dataset.dirty = "true";
+    basket.push(l);
+    picker.qty.value = 1;
+    selected = "";
+    basketChanged();
+  };
+  formEl.onsubmit = async e => {
+    e.preventDefault();
+    if (busy) return;
+    if (basket.length && selected && !await confirmar("La opción seleccionada todavía no se agregó. ¿Cobrar solo los artículos del carrito?")) return;
+    const packaging = pack();
+    if (!packaging) return aviso("Revisá los datos del embalaje");
+    const lines = basket.length ? basket : [checked()];
+    if (!lines[0] || !formEl.isConnected) return;
+    if (await chargeSale(lines, prefs.pay, packaging)) $("sale-mode")?.scrollIntoView({block:"start"});
+  };
+  formEl.oninput = e => { if (e.target !== product) total(); };
+  product.onchange = total;
 }
 function stockEditor(view){
  const rows=stockList(db,defaultLimit()).sort((a,b)=>a.cat.localeCompare(b.cat,"es")||a.name.localeCompare(b.name,"es"))

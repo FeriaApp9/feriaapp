@@ -1,5 +1,11 @@
 # FeriaApp — hoja de ruta
 
+## Botones de venta en 1.11.1 beta
+
+- Venta rápida y Venta completa comparten los botones de pago y cantidad, el buscador y los filtros de categorías. Los botones se acomodan en filas al agregar categorías o cambiar el ancho de pantalla.
+- En Venta rápida, tocar un producto simple registra la venta. En Venta completa, el toque abre el detalle. El carrito descuenta las cantidades elegidas de la disponibilidad en pantalla hasta que se quite el artículo o se confirme el cobro.
+- Se actualizan la interfaz, la ayuda y la caché de la aplicación. Se conservan el formato de los comprobantes y los permisos.
+
 ## Promo bienvenida y recomendaciones en 1.11.0 beta
 
 - El Básico ofrece dos períodos de 30 días por $30.000 ARS en total en la primera contratación de FeriaApp. La prueba de 30 días se conserva. El resto de los contratos y todas las renovaciones siguen siendo de 30 días.

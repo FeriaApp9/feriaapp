@@ -1,4 +1,4 @@
-# Cómo probar FeriaApp 1.11.0 beta
+# Cómo probar FeriaApp 1.11.1 beta
 
 La web se sigue publicando sin compilación. Estas dependencias se usan solamente para las pruebas locales. Usá una copia de trabajo con el historial de Git, Node 22 y Java 17 o posterior.
 
@@ -8,6 +8,7 @@ Desde la carpeta `tests`, en bash, ejecutá
 npm install --no-save --package-lock=false --prefix . firebase@10.12.5 @firebase/rules-unit-testing@3.0.4 firebase-tools@13.35.1 playwright-core@1.49.1
 npx playwright-core install chromium
 node ferias.mjs
+npx firebase emulators:exec --project demo-feria --only auth,firestore "SALE_TESTS=1 node integracion.cjs && LEGACY=1 SALE_TESTS=1 node integracion.cjs"
 npx firebase emulators:exec --project demo-feria --only auth,firestore "FAIR_TESTS=1 node integracion.cjs && LEGACY=1 FAIR_TESTS=1 node integracion.cjs"
 npx firebase emulators:exec --project demo-feria --only auth,firestore "node reglas.cjs && node planes.cjs && node puestos.cjs && SHOP_TESTS=1 node integracion.cjs && PROMO_TESTS=1 node integracion.cjs && PLAN_TESTS=1 node integracion.cjs && STALL_TESTS=1 node integracion.cjs && node integracion.cjs && LEGACY=1 node integracion.cjs"
 ```
@@ -24,6 +25,7 @@ También se puede indicar la ruta de un Chromium ya instalado mediante `CHROMIUM
 - `PLAN_TESTS=1 node integracion.cjs` abre los paneles de administrador y comercio por separado. Prueba asignación, cancelación, filtros, cambios de cupo en vivo con un borrador abierto, edición, venta, reinicio sin internet y renovación.
 - `integracion.cjs` reemplaza Firebase por el proyecto local de demostración, sirve el SDK desde npm y usa Chromium con dos perfiles independientes. Verifica el registro, catálogo, carrito, edición de stock, gastos, papelera y migración de un historial de más de 300 filas.
 - En Ayuda se verifican el acceso desde la app, el buscador, la ampliación de capturas, la navegación hacia atrás y la lectura sin conexión de una guía ya consultada.
+- `SALE_TESTS=1` comprueba que las categorías se distribuyan en filas en ambos modos, de 320 a 1152 px de ancho. Prueba filtros combinados, variantes, packs, cantidades, stock reservado en el carrito y un único cobro con tarjeta. Con `GUIDE_SHOTS=1` genera las capturas de venta rápida y carrito en `/tmp`.
 - En venta rápida se comprueban el medio de pago, la cantidad, los filtros, el doble toque y las ventas con y sin control de stock. La venta completa incluye un carrito mixto con embalaje.
 - Con ambos equipos sin señal, cada uno vende la última unidad de un producto simple y de una variante, vuelve a abrir desde el enlace de inicio y sincroniza. Se comprueban los faltantes privados, el stock público, la repetición de un comprobante y la suspensión de la cuenta. La prueba incluye packs, varias líneas por venta y límites de tamaño.
 - `LEGACY=1` repite el recorrido inicial con las reglas anteriores a 1.7. Se conservan los datos en el formato original.

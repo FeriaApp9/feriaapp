@@ -553,6 +553,7 @@ async function adminShopTests() {
 
 async function run() {
   await setup();
+  if (process.env.SALE_TESTS) return require('./ventas-ui.cjs')({env,page,open,state,loaded,tab,errors});
   if (process.env.FAIR_TESTS) return require('./ferias-ui.cjs')({page,open,state,loaded,tab,btn,sell,trust,errors});
   if (process.env.STALL_TESTS) return require('./puestos-ui.cjs')({env,page,open,state,loaded,ready,tab,btn,origin,email,pass,errors});
   if (process.env.SHOP_TESTS) return adminShopTests();
