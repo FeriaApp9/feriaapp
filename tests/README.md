@@ -1,4 +1,4 @@
-# Cómo probar FeriaApp 1.11.3 beta
+# Cómo probar FeriaApp 1.11.4 beta
 
 La web se sigue publicando sin compilación. Estas dependencias se usan solamente para las pruebas locales. Usá una copia de trabajo con el historial de Git, Node 22 y Java 17 o posterior.
 
@@ -10,7 +10,7 @@ npx playwright-core install chromium
 node ferias.mjs
 npx firebase emulators:exec --project demo-feria --only auth,firestore "SALE_TESTS=1 node integracion.cjs && LEGACY=1 SALE_TESTS=1 node integracion.cjs"
 npx firebase emulators:exec --project demo-feria --only auth,firestore "FAIR_TESTS=1 node integracion.cjs && LEGACY=1 FAIR_TESTS=1 node integracion.cjs"
-npx firebase emulators:exec --project demo-feria --only auth,firestore "node reglas.cjs && node planes.cjs && node puestos.cjs && SHOP_TESTS=1 node integracion.cjs && PROMO_TESTS=1 node integracion.cjs && PLAN_TESTS=1 node integracion.cjs && STALL_TESTS=1 node integracion.cjs && node integracion.cjs && LEGACY=1 node integracion.cjs"
+npx firebase emulators:exec --project demo-feria --only auth,firestore "node reglas.cjs && node planes.cjs && node puestos.cjs && PHOTO_TESTS=1 node integracion.cjs && SHOP_TESTS=1 node integracion.cjs && PROMO_TESTS=1 node integracion.cjs && PLAN_TESTS=1 node integracion.cjs && STALL_TESTS=1 node integracion.cjs && node integracion.cjs && LEGACY=1 node integracion.cjs"
 ```
 
 También se puede indicar la ruta de un Chromium ya instalado mediante `CHROMIUM_PATH`. Los emuladores usan los puertos locales 8790 y 9099. El servidor de prueba usa el 8912. Cada script carga sus reglas en el emulador antes de crear los datos de prueba. Los rechazos de permisos durante las pruebas negativas son esperables. La ejecución completa debe terminar con código 0.
@@ -21,6 +21,7 @@ También se puede indicar la ruta de un Chromium ya instalado mediante `CHROMIUM
 - `planes.cjs` comprueba los cupos por plan, las cuentas sin plan, los permisos de administración y la continuidad de las ventas tras una reducción de cupo.
 - `puestos.cjs` prueba los permisos por identidad, verificación de correo, plan y estado del puesto. Rechaza cambios de precio, cantidad inválida, suplantación, edición de comprobantes y acceso al inventario privado.
 - `STALL_TESTS=1 node integracion.cjs` abre el comercio y dos puestos en perfiles independientes. Verifica el registro con correo simulado, la selección de productos, packs, variantes, productos sin stock, la doble venta de la última unidad sin conexión, el regreso del dueño, un cambio de precio y la pausa de un puesto. Comprueba que solo el dueño vea el stock general por puesto, con filtros, variantes, reposición y faltantes compartidos al sincronizar. Con `GUIDE_SHOTS=1` también captura las pantallas de ayuda en `/tmp`.
+- `PHOTO_TESTS=1 node integracion.cjs` comprueba las categorías de la tienda, la selección filtrada, el permiso para publicar fotos, el reintento de carga y el carrito. Las imágenes se simulan sin acceder a Drive ni al servicio de fotos.
 - `SHOP_TESTS=1 node integracion.cjs` comprueba que Administración abra la tienda pública del cliente en otra pestaña y conserve la búsqueda. También verifica las cuentas sin tienda, los borradores, el bloqueo, el vencimiento y la despublicación al actualizar.
 - `PROMO_TESTS=1 node integracion.cjs` prueba la invitación, los seis mensajes de contratación, el primer pago, la prueba intacta, la acumulación de bonificaciones, la renovación y el rechazo de códigos inválidos, autorreferidos o confirmaciones duplicadas desde otra pestaña.
 - `PLAN_TESTS=1 node integracion.cjs` abre los paneles de administrador y comercio por separado. Prueba asignación, cancelación, filtros, cambios de cupo en vivo con un borrador abierto, edición, venta, reinicio sin internet y renovación.

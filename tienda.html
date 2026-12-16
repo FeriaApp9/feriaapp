@@ -1,4 +1,40 @@
-<!doctype html><html lang="es"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><link rel="icon" type="image/svg+xml" href="./feriaapp-icon.svg"><title>Tienda | FeriaApp</title><style>*{box-sizing:border-box}body{margin:0;font:16px system-ui;background:#f2f6f5;color:#183735}header{background:var(--accent,#087f72);color:white;padding:28px 20px;text-align:center}header h1,header p{margin:8px 0;white-space:pre-wrap;overflow-wrap:anywhere}main,footer{max-width:950px;margin:auto;padding:16px}input,select,button{font:inherit;padding:12px;border:1px solid #b6c8c4;border-radius:9px}input,select{width:100%;margin-bottom:10px;background:white}button{cursor:pointer;background:white;color:#183735}button:disabled{opacity:.5;cursor:default}.primary{background:#087f72;color:white;border:0}.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:12px}article,section{background:white;border:1px solid #d6e0dd;border-radius:14px;padding:16px;margin-bottom:12px;overflow-wrap:anywhere}article{display:flex;flex-direction:column;gap:8px}article strong{font-size:18px}article button{margin-top:auto}small{color:#546e68}.price{font-weight:bold;font-size:21px}.cartrow{display:flex;align-items:center;gap:8px;flex-wrap:wrap;border-bottom:1px solid #ddd;padding:8px 0}.cartrow span{flex:1}footer{text-align:center}a{color:#087f72}#checkout{width:100%}article img{width:100%;height:auto;aspect-ratio:1;object-fit:contain;background:#f3f6f5;border-radius:9px}.grid{grid-template-columns:repeat(auto-fill,minmax(min(100%,190px),1fr))}</style><header><h1 id="name">Tienda online</h1><p id="description"></p></header><main><p id="status" role="status">Cargando catálogo…</p><div id="catalog" hidden><input id="search" placeholder="Buscar productos" aria-label="Buscar productos"><select id="category" aria-label="Categoría"></select><div class="grid" id="products"></div><section><h2>Tu pedido</h2><div id="cart"></div><p id="total"></p><p id="delivery"></p><button id="checkout" class="primary">Enviar pedido por WhatsApp</button><small>El comercio confirma disponibilidad, precio y entrega. No se realiza ningún pago aquí.</small></section></div></main><footer><div style="display:flex;justify-content:center;margin-bottom:8px"><img src="./feriaapp-logo.svg" alt="FeriaApp" width="150" height="33"></div>Tienda creada con FeriaApp · <a href="privacidad.html">Privacidad</a></footer><script type="module">
+<!doctype html><html lang="es"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><link rel="icon" type="image/svg+xml" href="./feriaapp-icon.svg"><title>Tienda | FeriaApp</title><style>*{box-sizing:border-box}body{margin:0;font:16px system-ui;background:#f2f6f5;color:#183735}header{background:var(--accent,#087f72);color:white;padding:28px 20px;text-align:center}header h1,header p{margin:8px 0;white-space:pre-wrap;overflow-wrap:anywhere}main,footer{max-width:950px;margin:auto;padding:16px}input,select,button{font:inherit;padding:12px;border:1px solid #b6c8c4;border-radius:9px}input,select{width:100%;margin-bottom:10px;background:white}button{cursor:pointer;background:white;color:#183735}button:disabled{opacity:.5;cursor:default}.primary{background:#087f72;color:white;border:0}.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:12px}article,section{background:white;border:1px solid #d6e0dd;border-radius:14px;padding:16px;margin-bottom:12px;overflow-wrap:anywhere}article{display:flex;flex-direction:column;gap:8px}article strong{font-size:18px}article button{margin-top:auto}small{color:#546e68}.price{font-weight:bold;font-size:21px}.cartrow{display:flex;align-items:center;gap:8px;flex-wrap:wrap;border-bottom:1px solid #ddd;padding:8px 0}.cartrow span{flex:1}footer{text-align:center}a{color:#087f72}#checkout{width:100%}article img{width:100%;height:auto;aspect-ratio:1;object-fit:contain;background:#f3f6f5;border-radius:9px}.grid{grid-template-columns:repeat(auto-fill,minmax(min(100%,190px),1fr))}
+[hidden]{display:none!important}
+.shop-tools,#category,.results{display:flex;align-items:center;gap:8px}
+.shop-tools{align-items:stretch}
+.shop-tools input{min-width:0;margin:0}
+#category,.results{flex-wrap:wrap;margin:12px 0}
+#category button,#with-photo,#clear{min-height:40px;font-size:14px;font-weight:600;padding:8px 13px;max-width:100%;overflow-wrap:anywhere;touch-action:manipulation}
+#category button{border-radius:24px}
+#with-photo{flex:none}
+#catalog [aria-pressed=true]{background:#087566;border-color:#087566;color:#fff}
+#catalog :focus-visible{outline:3px solid #1258ad;outline-offset:2px}
+.results{justify-content:space-between;color:#48615c;font-size:14px}
+#clear{background:transparent;color:#066457;border:0;text-decoration:underline;padding:4px}
+article{min-width:0}
+article select{min-width:0}
+article .retry{margin:0;background:#f3f6f5;aspect-ratio:1;color:#066457}
+article img{display:block}
+@media(max-width:430px){
+ main{padding:12px}
+ #category{gap:6px}
+ #category button,#with-photo{padding:8px 10px}
+ .grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+ article{padding:10px;font-size:15px;margin-bottom:0}
+ article strong,.price{font-size:16px}
+ article button,article select{padding:8px;min-height:44px}
+ .grid+section{margin-top:14px}
+}
+@media(max-width:335px){.grid{grid-template-columns:1fr}}
+</style><header><h1 id="name">Tienda online</h1><p id="description"></p></header><main><p id="status" role="status">Cargando catálogo…</p><div id="catalog" hidden>
+ <div class="shop-tools">
+  <input type="search" id="search" placeholder="Buscar productos" aria-label="Buscar productos">
+  <button type="button" id="with-photo" aria-pressed="false" hidden>Con foto</button>
+ </div>
+ <div id="category" role="group" aria-label="Categorías"></div>
+ <div class="results"><span id="count" role="status"></span><button type="button" id="clear" hidden>Limpiar filtros</button></div>
+ <div class="grid" id="products"></div>
+ <section><h2>Tu pedido</h2><div id="cart"></div><p id="total"></p><p id="delivery"></p><button id="checkout" class="primary">Enviar pedido por WhatsApp</button><small>El comercio confirma disponibilidad, precio y entrega. No se realiza ningún pago aquí.</small></section></div></main><footer><div style="display:flex;justify-content:center;margin-bottom:8px"><img src="./feriaapp-logo.svg" alt="FeriaApp" width="150" height="33"></div>Tienda creada con FeriaApp · <a href="privacidad.html">Privacidad</a></footer><script type="module">
 import {aviso, confirmar, solicitar} from "./dialogos.js";
 
 import {initializeApp} from "https://www.gstatic.com/firebasejs/10.12.5/firebase-app.js";
@@ -21,25 +57,73 @@ function limit(d,p){
  for(const x of d.products)if(x.photoId===p.photoId&&x.id!==p.id)left-=(cart.get(x.id)||0)*x.size
  return Math.max(0,Math.floor(left/p.size))
 }
-function draw(){
- const q=$("search").value.toLowerCase(),cat=$("category").value,grid=$("products")
- grid.replaceChildren()
- const groups=new Map()
- for(const p of shop.products){
-  if((cat&&p.cat!==cat)||!String(p.name).toLowerCase().includes(q))continue
-  const key=p.photoId||p.id
-  if(!groups.has(key))groups.set(key,[])
-  groups.get(key).push(p)
+const normalize=text=>text.toLocaleLowerCase("es").normalize("NFD").replace(/[\u0300-\u036f]/g,"")
+let category="",onlyPhotos=new URLSearchParams(location.search).get("fotos")==="1"
+const cards=[]
+function filter(){
+ const query=normalize($("search").value.trim())
+ let count=0
+ for(const {card,cat,photo,keywords,matchOption} of cards){
+  card.hidden=!!((category&&cat!==category)||(onlyPhotos&&!photo)||!keywords.some(text=>text.includes(query)))
+  if(!card.hidden){
+   count++
+   if(matchOption)matchOption(query)
+  }
  }
+ for(const button of $("category").children)button.setAttribute("aria-pressed",String(button.dataset.cat===category))
+ $("with-photo").setAttribute("aria-pressed",String(onlyPhotos))
+ $("count").textContent=count?count+(count===1?" producto":" productos"):"No hay productos para mostrar"
+ $("clear").hidden=!(category||onlyPhotos||query)
+}
+function addPhoto(card,key,p){
+ const img=document.createElement("img")
+ img.width=320;img.height=320;img.alt=p.baseName||p.name;img.loading="lazy";img.decoding="async"
+ const src="https://feriaapp-imagenes.feriaapp9.workers.dev/foto/"+encodeURIComponent(id)+"/"+encodeURIComponent(key)+(p.photoVersion?"?v="+encodeURIComponent(p.photoVersion):"")
+ let retried=false
+ img.onerror=()=>{
+  if(!retried){
+   retried=true
+   setTimeout(()=>{if(img.isConnected)img.src=src},1200)
+   return
+  }
+  const retry=el("button","Reintentar foto","retry")
+  retry.setAttribute("aria-label","Reintentar foto de "+img.alt)
+  retry.onclick=()=>{retry.replaceWith(img);img.src=src}
+  img.replaceWith(retry)
+ }
+ img.src=src
+ card.append(img)
+}
+function draw(){
+ const grid=$("products"),categories=new Set(),grouped=new Map()
+ grid.replaceChildren()
+ cards.length=0
+ for(const p of shop.products){
+  const key=p.photoId||p.id
+  categories.add(p.cat||"General")
+  if(!grouped.has(key))grouped.set(key,[])
+  grouped.get(key).push(p)
+ }
+ if(!categories.has(category))category=""
+ $("category").replaceChildren()
+ for(const name of ["",...[...categories].sort((a,b)=>a.localeCompare(b,"es"))]){
+  const btn=el("button",name||"Todas")
+  btn.type="button";btn.dataset.cat=name
+  btn.onclick=()=>{category=name;filter()}
+  $("category").append(btn)
+ }
+ $("category").hidden=categories.size<2
+ // Primero los artículos con foto, conservando el orden dentro de cada grupo.
+ const groups=[...grouped].sort((a,b)=>Number(b[1][0].hasPhoto===true)-Number(a[1][0].hasPhoto===true))
  for(const [key,items] of groups){
   const first=items[0],a=el("article","")
-  if(first.hasPhoto===true){
-   const img=document.createElement("img")
-   img.width=320;img.height=320;img.alt=first.baseName||first.name;img.loading="lazy";img.decoding="async"
-   img.src="https://feriaapp-imagenes.feriaapp9.workers.dev/foto/"+encodeURIComponent(id)+"/"+encodeURIComponent(key)+(first.photoVersion?"?v="+encodeURIComponent(first.photoVersion):"")
-   img.onerror=()=>img.remove();a.append(img)
-  }
-  a.append(el("small",first.cat),el("strong",first.baseName||first.name))
+  const cat=first.cat||"General",photo=first.hasPhoto===true
+  if(photo)addPhoto(a,key,first)
+  const title=first.baseName||first.name
+  const keywords=[title+" "+cat,...items.map(p=>p.name)].map(normalize)
+  const entry={card:a,cat,photo,keywords}
+  cards.push(entry)
+  a.append(el("small",cat),el("strong",title))
   const select=el("select",""),price=el("span","","price"),status=el("small",""),b=el("button","Agregar al pedido")
   if(first.photoId){
    select.setAttribute("aria-label",first.axis||"Opción")
@@ -54,6 +138,19 @@ function draw(){
    status.textContent=p.stock>0?(shop.showStock&&p.trackStock!==false?"Disponibles: "+p.stock:"Disponible"):"Agotado"
    b.disabled=p.stock<=0
   }
+  if(first.photoId){
+   const [shared,...names]=keywords
+   entry.matchOption=query=>{
+    const sharedMatch=shared.includes(query)
+    const visible=names.map(name=>sharedMatch||name.includes(query))
+    for(let i=0;i<visible.length;i++)select.options[i].hidden=!visible[i]
+    if(!visible[Number(select.value)]){
+     const available=items.findIndex((p,i)=>visible[i]&&p.stock>0)
+     select.selectedIndex=available<0?visible.indexOf(true):available
+     update()
+    }
+   }
+  }
   select.onchange=update;update()
   b.onclick=()=>{
    const p=current(),n=(cart.get(p.id)||0)+1
@@ -62,14 +159,19 @@ function draw(){
   }
   a.append(price,status,b);grid.append(a)
  }
- if(!grid.children.length)grid.append(el("p","No hay productos para mostrar"))
+ $("with-photo").hidden=!cards.some(c=>c.photo)
+ if($("with-photo").hidden)onlyPhotos=false
+ filter()
 }
 function drawCart(){try{localStorage.setItem(cartKey,JSON.stringify([...cart]))}catch{}
 const c=$("cart");c.replaceChildren();let total=0;for(const [id,n] of cart){const p=shop.products.find(x=>x.id===id);if(!p)continue;total+=p.price*n;const row=el("div","","cartrow"),minus=el("button","−"),plus=el("button","+");minus.onclick=()=>{if(n===1)cart.delete(id);else cart.set(id,n-1);drawCart()};plus.onclick=()=>{if(n<limit(shop,p))cart.set(id,n+1);drawCart()};plus.disabled=n>=limit(shop,p);row.append(el("span",p.name+" × "+n+" · "+money(p.price*n)),minus,plus);c.append(row)}if(!cart.size)c.append(el("p","Todavía no agregaste productos"));$("total").textContent="Total estimado: "+money(total);$("checkout").disabled=sending||!cart.size}
-function apply(d){shop=d;$("name").textContent=d.name;$("description").textContent=d.description;$("delivery").textContent=d.delivery;document.title=d.name+" | FeriaApp";if(/^#[0-9a-f]{6}$/i.test(d.color))document.documentElement.style.setProperty("--accent",d.color);const s=$("category"),prev=s.value;s.replaceChildren(new Option("Todas las categorías",""));for(const c of new Set(d.products.map(p=>p.cat)))s.add(new Option(c,c));s.value=prev;for(const [id,n] of cart){const p=d.products.find(x=>x.id===id);if(!p||p.stock<=0)cart.delete(id);else if(n>limit(d,p)){const max=limit(d,p);if(max)cart.set(id,max);else cart.delete(id)}}draw();drawCart()}
+function apply(d){shop=d;$("name").textContent=d.name;$("description").textContent=d.description;$("delivery").textContent=d.delivery;document.title=d.name+" | FeriaApp";if(/^#[0-9a-f]{6}$/i.test(d.color))document.documentElement.style.setProperty("--accent",d.color);for(const [id,n] of cart){const p=d.products.find(x=>x.id===id);if(!p||p.stock<=0)cart.delete(id);else if(n>limit(d,p)){const max=limit(d,p);if(max)cart.set(id,max);else cart.delete(id)}}draw();drawCart()}
 function orderSnapshot(d){return JSON.stringify([d.phone,d.name,d.delivery,[...cart].sort(([a],[b])=>a.localeCompare(b)).map(([id,n])=>{const p=d.products.find(x=>x.id===id);return [id,n,p?.name,p?.price,!!(p&&p.stock>0),!!(p&&(!d.showStock||p.trackStock===false||p.stock>=n))]})])}
 let sending=false;
-$("search").oninput=draw;$("category").onchange=draw;$("checkout").onclick=async()=>{if(sending||!cart.size)return;sending=true;const old=orderSnapshot(shop);$("checkout").disabled=true;try{const d=await read();apply(d);if(old!==orderSnapshot(d)){aviso("El catálogo cambió. Revisá tu pedido antes de enviarlo.");return}if(!cart.size)return;let total=0;const lines=[];for(const [id,n] of cart){const p=shop.products.find(x=>x.id===id);total+=p.price*n;lines.push(p.name+" × "+n+" — "+money(p.price*n))}location.href="https://wa.me/"+shop.phone+"?text="+encodeURIComponent("Hola! Quiero consultar este pedido de "+shop.name+":\n"+lines.join("\n")+"\nTotal estimado: "+money(total)+"\n¿Me confirmás disponibilidad y entrega?")}catch(e){$("catalog").hidden=true;$("status").hidden=false;$("status").textContent="La tienda no está disponible en este momento."}finally{sending=false;$("checkout").disabled=!cart.size}};
+$("search").oninput=filter
+$("with-photo").onclick=()=>{onlyPhotos=!onlyPhotos;filter()}
+$("clear").onclick=()=>{category="";onlyPhotos=false;$("search").value="";filter();$("search").focus()}
+$("checkout").onclick=async()=>{if(sending||!cart.size)return;sending=true;const old=orderSnapshot(shop);$("checkout").disabled=true;try{const d=await read();apply(d);if(old!==orderSnapshot(d)){aviso("El catálogo cambió. Revisá tu pedido antes de enviarlo.");return}if(!cart.size)return;let total=0;const lines=[];for(const [id,n] of cart){const p=shop.products.find(x=>x.id===id);total+=p.price*n;lines.push(p.name+" × "+n+" — "+money(p.price*n))}location.href="https://wa.me/"+shop.phone+"?text="+encodeURIComponent("Hola! Quiero consultar este pedido de "+shop.name+":\n"+lines.join("\n")+"\nTotal estimado: "+money(total)+"\n¿Me confirmás disponibilidad y entrega?")}catch(e){$("catalog").hidden=true;$("status").hidden=false;$("status").textContent="La tienda no está disponible en este momento."}finally{sending=false;$("checkout").disabled=!cart.size}};
 const cartKey="feriaapp-cart:"+id;
 try {
  for(const [product,quantity] of JSON.parse(localStorage.getItem(cartKey)||"[]"))

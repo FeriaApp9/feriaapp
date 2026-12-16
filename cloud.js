@@ -456,13 +456,37 @@ function categoryReport(sales){const groups=new Map();for(const s of sales){cons
 
 
 async function optimizedPhoto(id){const src=await Drive.imageURL(id);const img=new Image();img.src=src;await img.decode();let scale=Math.min(1,800/Math.max(img.naturalWidth,img.naturalHeight));const canvas=document.createElement("canvas");for(let i=0;i<8;i++){canvas.width=Math.max(1,Math.round(img.naturalWidth*scale));canvas.height=Math.max(1,Math.round(img.naturalHeight*scale));const ctx=canvas.getContext("2d");ctx.fillStyle="#fff";ctx.fillRect(0,0,canvas.width,canvas.height);ctx.drawImage(img,0,0,canvas.width,canvas.height);for(const format of ["image/webp","image/jpeg"]){for(const q of [.82,.68,.5,.35]){const blob=await new Promise(ok=>canvas.toBlob(ok,format,q));if(blob?.type===format&&blob.size<=150000)return blob}}scale*=.75}throw Error("No se pudo comprimir la imagen")}
-let photoReport="";
-function photoStatus(msg){photoReport=msg;const el=$("shop-photo-status");if(el)el.textContent=msg}
+function photoStatus(msg){const el=$("shop-photo-status");if(el)el.textContent=msg}
 async function uploadPhotoCopy(u,p){const blob=await optimizedPhoto(p.photo.id);if(user?.uid!==u.uid||locked())throw Error("Sesión o suscripción cambiada");const token=await u.getIdToken();const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),30000);try{const r=await fetch(PHOTO_SERVICE+"/foto/"+encodeURIComponent(u.uid)+"/"+encodeURIComponent(p.id),{method:"PUT",headers:{Authorization:"Bearer "+token,"Content-Type":blob.type},body:blob,signal:controller.signal});const j=await r.json().catch(()=>({}));if(!r.ok||j.ok!==true)throw Error("HTTP "+r.status+" "+(j.error||""));return p.photo.id}finally{clearTimeout(timer)}}
 async function storeProductPhoto(u,row){if(!row.photo?.id||hasCopy(row)||user?.uid!==u.uid||locked())return;busy=true;try{await uploadPhotoCopy(u,row)}catch(e){aviso("Producto guardado. La copia privada quedó pendiente: "+e.message);return}finally{busy=false}if(user?.uid!==u.uid)return;const next=structuredClone(db),p=next.products.find(x=>x.id===row.id&&x.photo?.id===row.photo.id);if(!p)return;p.cloudPhotoId=row.photo.id;if(!await save(next))aviso("La copia se subió, pero no se confirmó en Firebase. Podés reintentar desde Mi tienda online.")}
-async function publishPhotos(){if(busy||locked()||!user||!shopReady||!shop?.published){photoStatus("Primero guardá y publicá la tienda.");return}const u=user,selected=new Set(shop.selected),items=activeProducts().filter(p=>selected.has(p.id)&&p.photo?.id&&p.publicPhotoId!==p.photo.id).slice(0,500);if(!items.length){photoStatus("No hay fotos nuevas pendientes de publicación.");return}if(!await confirmar("Autorizar la publicación de "+items.length+" fotografías seleccionadas para cualquier comprador?"))return;busy=true;const btn=$("shop-photos");btn.disabled=true;const uploaded=new Map(),errors=[];try{let driveReady=Drive.connected();for(const p of items){if(user?.uid!==u.uid||locked())throw Error("Sesión o suscripción cambiada");try{if(!hasCopy(p)){photoStatus("Recuperando foto de "+p.name+" desde Drive…");if(!driveReady){await Drive.connect();driveReady=true}await uploadPhotoCopy(u,p)}uploaded.set(p.id,p.photo.id)}catch(e){errors.push(p.name+": "+e.message)}}}catch(e){errors.push(e.message)}finally{busy=false;btn.disabled=false}if(user?.uid!==u.uid)return;const next=structuredClone(db);let done=0;for(const p of next.products){if(uploaded.has(p.id)&&uploaded.get(p.id)===p.photo?.id){p.cloudPhotoId=p.photo.id;p.publicPhotoId=p.photo.id;done++}}const saved=done?await save(next):false;const msg=(saved?done+" fotos publicadas.":done?"No se confirmó la publicación en Firebase.":"No se publicaron fotos.")+(errors.length?"\n"+errors.join("\n"):"");photoStatus(msg);aviso(msg)}
-function shopScreen(){const old=shop||{published:false,description:"",phone:"",color:"#087f72",showStock:false,delivery:"",selected:activeProducts().map(p=>p.id)};const link=new URL("tienda.html",location.href);link.searchParams.set("local",user.uid);
-form('<h2>Mi tienda online</h2><p><strong>'+esc(db.name)+'</strong></p><button type="button" id="shop-rename">Cambiar nombre de la tienda</button><p>Elegí los productos que querés mostrar y recibí pedidos por WhatsApp. No se publican costos, ganancias ni ventas. Las fotos son opcionales: guardá la tienda y después usá el botón Publicar fotos de Drive para autorizar copias públicas.</p>'+(!shopReady?'<p>La tienda requiere las nuevas reglas de Firebase. Podés seguir usando el resto del programa.</p>':'')+field("WhatsApp con código de país, sin + ni espacios","shop-phone","tel",old.phone,'pattern="[0-9]{8,15}" placeholder="54911..."')+'<label>Descripción pública<textarea id="shop-desc" maxlength="500">'+esc(old.description)+'</textarea></label><label>Entrega y retiro<textarea id="shop-delivery" maxlength="500">'+esc(old.delivery)+'</textarea></label>'+field("Color de tienda","shop-color","color",old.color)+'<label><input type="checkbox" id="shop-stock" '+(old.showStock?"checked":"")+'> Mostrar cantidad disponible</label><label><input type="checkbox" id="shop-published" '+(old.published?"checked":"")+'> Tienda publicada</label><h3>Productos visibles</h3><button type="button" id="shop-all">Seleccionar todos</button><button type="button" id="shop-none">Quitar selección</button><div class="shop-select">'+activeProducts().map(p=>'<label><input type="checkbox" data-shop-product="'+esc(p.id)+'" '+(old.selected.includes(p.id)?"checked":"")+'> '+esc(p.name)+' · '+priceOf(p)+'</label>').join("")+'</div>',async()=>{if(!shopReady||busy||locked()||offline||pending||!navigator.onLine){aviso("La tienda todavía no está habilitada o la suscripción no está activa");return}const selected=[...$("view").querySelectorAll("[data-shop-product]:checked")].map(b=>b.dataset.shopProduct);if(selected.length>500){aviso("Máximo 500 productos");return}const settings={published:$("shop-published").checked,description:$("shop-desc").value.trim(),delivery:$("shop-delivery").value.trim(),phone:$("shop-phone").value.trim(),color:$("shop-color").value,showStock:$("shop-stock").checked,selected};
+async function publishPhotos(){if(busy||locked()||!user||!shopReady||!shop?.published){photoStatus("Primero guardá y publicá la tienda.");return}const u=user,selected=new Set(shop.selected),items=activeProducts().filter(p=>selected.has(p.id)&&p.photo?.id&&p.publicPhotoId!==p.photo.id).slice(0,500);if(!items.length){photoStatus("No hay fotos nuevas pendientes de publicación.");return}if(!await confirmar("¿Publicar las fotos de "+items.length+" productos para que las vea cualquier comprador?"))return;busy=true;const btn=$("shop-photos");btn.disabled=true;const uploaded=new Map(),errors=[];try{let driveReady=Drive.connected();for(const p of items){if(user?.uid!==u.uid||locked())throw Error("Sesión o suscripción cambiada");try{if(!hasCopy(p)){photoStatus("Recuperando foto de "+p.name+" desde Drive…");if(!driveReady){await Drive.connect();driveReady=true}await uploadPhotoCopy(u,p)}uploaded.set(p.id,p.photo.id)}catch(e){errors.push(p.name+": "+e.message)}}}catch(e){errors.push(e.message)}finally{busy=false;btn.disabled=false}if(user?.uid!==u.uid)return;const next=structuredClone(db);let done=0;for(const p of next.products){if(uploaded.has(p.id)&&uploaded.get(p.id)===p.photo?.id){p.cloudPhotoId=p.photo.id;p.publicPhotoId=p.photo.id;done++}}const saved=done?await save(next):false;const msg=(saved?done+" fotos publicadas.":done?"No se confirmó la publicación en Firebase.":"No se publicaron fotos.")+(errors.length?"\n"+errors.join("\n"):"");photoStatus(msg);aviso(msg)}
+function shopScreen(){
+ const products=activeProducts()
+ const prefs={category:"",search:""}
+ const old=shop||{published:false,description:"",phone:"",color:"#087f72",showStock:false,delivery:"",selected:products.map(p=>p.id)}
+ const selectedIds=new Set(old.selected)
+ const link=new URL("tienda.html",location.href)
+ link.searchParams.set("local",user.uid)
+ const photoLabel=p=>{
+  if(!p.photo?.id)return "Sin foto"
+  if(!selectedIds.has(p.id))return "Foto fuera de la selección"
+  if(p.publicPhotoId===p.photo.id)return old.published?"Foto publicada":"Foto autorizada"
+  return "Foto pendiente"
+ }
+ const productRows=products.map(p=>`
+   <label><input type="checkbox" data-shop-product="${esc(p.id)}" ${selectedIds.has(p.id)?"checked":""}>
+    ${esc(p.name)} · ${priceOf(p)}<small>${photoLabel(p)}</small>
+   </label>`).join("")
+ const selection=`<div id="shop-products">
+   <h3>Productos visibles</h3>
+   ${productFilters(products,prefs,esc,false)}
+   <p id="shop-matches" role="status"></p>
+   <button type="button" id="shop-all">Seleccionar todos</button>
+   <button type="button" id="shop-none">Quitar selección</button>
+   <div class="shop-select">${productRows}<p id="quick-empty" hidden>Sin coincidencias.</p></div>
+ </div>`
+
+form('<h2>Mi tienda online</h2><p><strong>'+esc(db.name)+'</strong></p><button type="button" id="shop-rename">Cambiar nombre de la tienda</button><p>Elegí los productos que querés mostrar y recibí pedidos por WhatsApp. No se publican costos, ganancias ni ventas.</p>'+(!shopReady?'<p>La tienda requiere las nuevas reglas de Firebase. Podés seguir usando el resto del programa.</p>':'')+field("WhatsApp con código de país, sin + ni espacios","shop-phone","tel",old.phone,'pattern="[0-9]{8,15}" placeholder="54911..."')+'<label>Descripción pública<textarea id="shop-desc" maxlength="500">'+esc(old.description)+'</textarea></label><label>Entrega y retiro<textarea id="shop-delivery" maxlength="500">'+esc(old.delivery)+'</textarea></label>'+field("Color de tienda","shop-color","color",old.color)+'<label><input type="checkbox" id="shop-stock" '+(old.showStock?"checked":"")+'> Mostrar cantidad disponible</label><label><input type="checkbox" id="shop-published" '+(old.published?"checked":"")+'> Tienda publicada</label>' + selection,async()=>{if(!shopReady||busy||locked()||offline||pending||!navigator.onLine){aviso("La tienda todavía no está habilitada o la suscripción no está activa");return}const selected=[...$("view").querySelectorAll("[data-shop-product]:checked")].map(b=>b.dataset.shopProduct);if(selected.length>500){aviso("Máximo 500 productos");return}const settings={published:$("shop-published").checked,description:$("shop-desc").value.trim(),delivery:$("shop-delivery").value.trim(),phone:$("shop-phone").value.trim(),color:$("shop-color").value,showStock:$("shop-stock").checked,selected};
  if(offline||pending||!navigator.onLine)return aviso("Conectate y sincronizá las ventas antes de publicar la tienda.")
  const owner=user.uid
  busy=true
@@ -480,8 +504,63 @@ $("shop-rename").onclick=()=>{
  input.focus()
  input.select()
 };
-$("shop-all").onclick=()=>$("view").querySelectorAll("[data-shop-product]").forEach(b=>b.checked=true);$("shop-none").onclick=()=>$("view").querySelectorAll("[data-shop-product]").forEach(b=>b.checked=false);
-$("view").insertAdjacentHTML("beforeend",'<section><h2>Enlace de tu tienda</h2><p style="overflow-wrap:anywhere">'+esc(link.href)+'</p><button id="shop-copy">Copiar enlace</button> <a href="'+esc(link.href)+'" target="_blank" rel="noopener">Abrir tienda</a></section>');$("shop-copy").onclick=()=>navigator.clipboard.writeText(link.href).then(()=>aviso("Enlace copiado")).catch(()=>solicitar("Copiá tu enlace",link.href));$("view").insertAdjacentHTML("beforeend",'<section><h2>Fotografías de la tienda</h2><p>Las nuevas fotos se guardan como copias privadas al guardar cada producto. Publicá las fotos seleccionadas cuando quieras mostrarlas a compradores. Para recuperar las anteriores conectá la cuenta de Drive correspondiente.</p><button id="shop-photos" '+(shopReady&&old.published?'':'disabled')+'>Publicar fotos de la tienda</button><button type="button" data-connect-drive>Conectar / cambiar cuenta de Drive</button><p id="shop-photo-status" role="status" style="white-space:pre-wrap;overflow-wrap:anywhere"></p></section>');$("shop-photos").onclick=publishPhotos;const count=activeProducts().filter(p=>old.selected.includes(p.id)&&p.photo?.id).length;$("shop-photo-status").textContent=photoReport||("Productos seleccionados con foto de Drive guardada: "+count);photoConnect($("view"))}
+ const linked=products.filter(p=>p.photo?.id)
+ const included=linked.filter(p=>selectedIds.has(p.id))
+ const queued=included.filter(p=>p.publicPhotoId!==p.photo.id)
+ const authorized=included.length-queued.length
+ const stateLabel=old.published?"publicada":"autorizada"
+ const excluded=linked.length-included.length
+ $("shop-rename").insertAdjacentHTML("afterend",`
+  <div class="shop-photos">
+   <h3>Fotografías de la tienda</h3>
+   <strong id="shop-photo-total">${authorized} ${stateLabel}${authorized===1?"":"s"} · ${queued.length} pendiente${queued.length===1?"":"s"}</strong>
+   ${excluded?'<p>Productos con foto fuera de la selección guardada: '+excluded+'</p>':""}
+   <p>Las fotos que agregás en Productos quedan privadas hasta que las publiques. Solo se publican las de los artículos seleccionados en la tienda guardada.</p>
+   <p id="shop-photo-hint"></p>
+   <button type="button" id="shop-photos">Publicar fotos de la tienda</button>
+   <button type="button" data-connect-drive>Conectar / cambiar cuenta de Drive</button>
+   <p id="shop-photo-status" role="status"></p>
+  </div>
+  <p><a href="${esc(link.href)}" target="_blank" rel="noopener">Abrir tienda</a>
+   <button type="button" id="shop-copy">Copiar enlace</button></p>`)
+ $("shop-copy").onclick=()=>navigator.clipboard.writeText(link.href).then(()=>aviso("Enlace copiado")).catch(()=>solicitar("Copiá tu enlace",link.href))
+ const formEl=$("form"),root=$("shop-products")
+ const rows=[...root.querySelectorAll("[data-shop-product]")].map((input,i)=>({input,button:input.closest("label"),p:products[i]}))
+ const matches=$("shop-matches"),all=$("shop-all"),none=$("shop-none")
+ function refresh(){
+  const dirty=!!formEl.dataset.dirty
+  $("shop-photos").disabled=!shopReady||!old.published||!queued.length||dirty
+  $("shop-photo-hint").textContent=dirty?"Guardá los cambios de la tienda antes de publicar las fotos.":
+   !old.published?"Primero marcá Tienda publicada y guardá la tienda.":
+   queued.some(p=>!hasCopy(p))?"Para recuperar las fotos pendientes, conectá la cuenta de Drive donde están guardadas.":""
+  matches.textContent=rows.filter(x=>!x.button.hidden).length+" resultados · "+rows.filter(x=>x.input.checked).length+" seleccionados en total"
+ }
+ formEl.addEventListener("input",e=>{
+  if(e.target.id==="quick-search")return
+  formEl.dataset.dirty="true"
+  refresh()
+ })
+ $("quick-search").onkeydown=e=>{if(e.key==="Enter")e.preventDefault()}
+ bindProductFilters(root,prefs,rows,shown=>{
+  const filtered=shown.length!==rows.length
+  all.textContent=filtered?"Seleccionar resultados":"Seleccionar todos"
+  none.textContent=filtered?"Desmarcar resultados":"Quitar selección"
+  all.disabled=none.disabled=!shown.length
+  root.querySelector(".shop-select").scrollTop=0
+  refresh()
+ })
+ function selectShown(checked){
+  for(const row of rows)if(!row.button.hidden&&row.input.checked!==checked){
+   row.input.checked=checked
+   formEl.dataset.dirty="true"
+  }
+  refresh()
+ }
+ all.onclick=()=>selectShown(true)
+ none.onclick=()=>selectShown(false)
+ $("shop-photos").onclick=publishPhotos
+ photoConnect($("view"))
+}
 // Una opción de pack consume varias unidades del mismo stock.
 // Los importes de cada opción y de cada venta se guardan en centavos.
 const unitsSold=s=>s.qty*(s.packSize||1)
@@ -1222,6 +1301,14 @@ if(tab==="Productos"){const base=defaultLimit();let p=activeProducts().find(x=>x
  edit=null
  if(await save(n)){
   if(owner&&row.photo?.id&&!hasCopy(row))await storeProductPhoto(owner,row)
+  if(owner===user&&tab==="Productos"&&!edit&&row.photo?.id&&row.photo.id!==p.photo?.id&&shop?.published){
+   const area=$("product-catalog")
+   if(area){
+    area.insertAdjacentHTML("afterbegin",`<p role="status">Foto guardada. ${shop.selected.includes(row.id)?"Publicala para que aparezca en la tienda.":"Seleccioná este producto en la tienda para poder publicar su foto."}
+     <button type="button" id="shop-open-photos">Ir a Mi tienda online</button></p>`)
+    $("shop-open-photos").onclick=()=>change("Mi tienda online")
+   }
+  }
   if(owner===user&&tab==="Productos"&&!edit&&$("form")?.parentElement.hidden){
    $("product-catalog")?.scrollIntoView({block:"start"})
   }
@@ -1472,14 +1559,13 @@ window.addEventListener("online", () => {
   else scheduleRetry(100);
 });
 $("view").addEventListener("input", e => {
-  if (e.target.form) e.target.form.dataset.dirty = "true";
+  if (e.target.form && !e.target.closest("#shop-products .quick-tools")) e.target.form.dataset.dirty = "true";
 });
 $("header-logout").onclick = logout;
 onAuthStateChanged(auth, u => {
   $("stock-notice")?.remove();
   Drive.clearDrive();
   clearPrivatePhotos();
-  photoReport = "";
   shop = null;
   shopReady = false;
   if (stopSub) stopSub();
