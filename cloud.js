@@ -3,7 +3,7 @@ import {calendar, editFair, eventForSale, eventLabel, fairInfo, portions, showEx
 import {historySelection, showHistory} from "./historial.js";
 import {stallsScreen} from "./puestos.js";
 import {allowsStalls} from "./menu-puesto.js";
-import {payments, tracksStock, stockOf, saleLine, validLine, salePreferences, salePicker, quickSale} from "./ventas.js";
+import {payments, tracksStock, stockOf, saleLine, validLine, salePreferences, salePicker, quickSale, productFilters, bindProductFilters} from "./ventas.js";
 import {openBusiness, saveBusiness, commitTicket, applyTicket, publishShop, pendingOrders, settleOrders} from "./datos.js";
 import {readDevice, saveDevice, removeDevice, queueTicket, setDeviceAccess} from "./sin-conexion.js";
 import {publicShop, updateCatalog} from "./tienda.js";
@@ -21,6 +21,7 @@ const auth=getAuth(app), store=getFirestore(app);let user=null,revision=0,sub=nu
 const $=id=>document.getElementById(id), key="feriaapp-v1", initial=()=>({name:"Mi comercio",products:[],sales:[],expenses:[],event:"General"});let db=initial();let tab="Inicio",edit=null,shop=null,shopReady=false;
 const money=n=>Number(n).toLocaleString("es-AR",{style:"currency",currency:"ARS"}),esc=s=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c])),num=id=>Math.round(Number($(id).value)*100),uid=()=>crypto.randomUUID(),date=()=>{let d=new Date();return new Date(d-d.getTimezoneOffset()*60000).toISOString().slice(0,10)},sum=(a,f)=>a.reduce((s,x)=>s+f(x),0),m=n=>money(n/100);
 let salePrefs, historyFilter;
+const catalogPrefs = {category: "", search: "", details: false};
 let split = false, trusted = false, offline = false, pending = 0, retryTimer;
 let stopBusiness = null, remoteRevision = 0;
 const businessRef = uid => doc(store, "businesses", uid);
@@ -317,6 +318,7 @@ function change(t){
  if(staffChanged && user && !busy && !loading && !offline && navigator.onLine) return load(user)
  render()
  if(t==="Vender")$("sale-mode")?.scrollIntoView({block:"start"})
+ if(t==="Productos")($("product-catalog")||$("form"))?.scrollIntoView({block:"start"})
 }
 function tile(k,v){return '<div class="tile"><small>'+k+'</small><strong>'+v+'</strong></div>'}function field(k,id,type="text",value="",attrs=""){return '<label>'+k+'<input id="'+id+'" type="'+type+'" value="'+esc(value)+'" '+attrs+' required></label>'}function table(head,rows){return '<div class="scroll"><table><thead><tr>'+head.map(x=>'<th>'+x+'</th>').join("")+'</tr></thead><tbody>'+rows.map(r=>'<tr>'+r.map(x=>'<td>'+x+'</td>').join("")+'</tr>').join("")+'</tbody></table></div>'}function form(html,fn,label){$("view").innerHTML='<section><form id="form">'+html+'<button class="primary">'+label+'</button></form></section>';$("form").onsubmit=e=>{e.preventDefault();fn()}}
 const navMeta={
@@ -691,6 +693,7 @@ function optionsEditor(p){
   if(!t)return aviso("Elegí una plantilla.")
   if(!await confirmar("Se abrirá la plantilla y se descartará lo que no guardaste en el formulario. Los productos no cambiarán."))return
   edit=null;render()
+  $("form").parentElement.hidden=false
   $("template-panel").open=true
   $("template").value=String(templates.indexOf(t))
   $("apply-template").click()
@@ -1113,20 +1116,83 @@ async function toggleTrash(id,restore){
 }
 function catalogPanel(v,base){
  const products=activeProducts(),trash=db.products.filter(p=>p.trashed)
- const cards=products.map(p=>`<article class="product-card">
-  ${photoMarkup(p)}<small>${esc(p.cat)}</small><strong>${esc(p.name)}</strong>${productInfo(p,base)}
-  <div class="product-actions"><button type="button" data-edit="${esc(p.id)}">Editar</button>
-  <button type="button" data-trash="${esc(p.id)}">Borrar</button></div></article>`).join("")
  const removed=trash.map(p=>`<article class="product-card"><small>${esc(p.cat)}</small>
   <strong>${esc(p.name)}</strong><small>Stock guardado: ${p.stock}</small>
   <button type="button" data-restore="${esc(p.id)}">Restaurar</button></article>`).join("")
- v.insertAdjacentHTML("beforeend",`<section><h2>Catálogo</h2>
-  <button type="button" data-connect-drive>Conectar Drive para ver fotos</button>
-  ${cards?'<div class="product-grid">'+cards+'</div>':'<p class="empty">No hay productos activos.</p>'}
-  </section>${removed?'<section><details id="trash"><summary>Papelera ('+trash.length+')</summary><p>Al restaurar, el producto vuelve al catálogo privado. Para mostrarlo al público, seleccionalo en Mi tienda online.</p><div class="product-grid">'+removed+'</div></details></section>':''}`)
- v.querySelectorAll("[data-edit]").forEach(b=>b.onclick=()=>{edit=b.dataset.edit;render();window.scrollTo(0,0)})
- v.querySelectorAll("[data-trash]").forEach(b=>b.onclick=()=>toggleTrash(b.dataset.trash,false))
- v.querySelectorAll("[data-restore]").forEach(b=>b.onclick=()=>toggleTrash(b.dataset.restore,true))
+ if(removed){
+  v.insertAdjacentHTML("beforeend",`<section><details id="trash"><summary>Papelera (${trash.length})</summary><p>Al restaurar, el producto vuelve al catálogo privado. Para mostrarlo al público, seleccionalo en Mi tienda online.</p><div class="product-grid">${removed}</div></details></section>`)
+  v.querySelectorAll("[data-restore]").forEach(b=>b.onclick=()=>toggleTrash(b.dataset.restore,true))
+ }
+ const form=$("form"),editor=form.parentElement
+ if(!products.length){
+  editor.insertAdjacentHTML("afterend",'<section><h2>Catálogo</h2><p class="empty">No hay productos activos.</p></section>')
+  return
+ }
+ editor.insertAdjacentHTML("afterend",`<section id="product-catalog" aria-label="Catálogo">
+  <div class="catalog-heading"><h2>Catálogo</h2><button type="button" class="primary" id="new-product">+ Nuevo producto</button></div>
+  ${productFilters(products,catalogPrefs,esc,true)}
+  <div class="catalog-heading">
+   <small id="catalog-count" role="status"></small>
+   <button type="button" id="catalog-details"></button>
+  </div>
+  <div id="catalog-grid"></div>
+  <p id="quick-empty" hidden>Sin resultados. Probá otra categoría o búsqueda.</p>
+ </section>`)
+ const panel=$("product-catalog"),grid=$("catalog-grid"),details=$("catalog-details")
+ editor.hidden=!edit
+ const heading=document.createElement("div")
+ heading.className="catalog-heading"
+ heading.innerHTML='<button type="button" id="back-catalog">Volver al catálogo</button>'
+ heading.prepend(form.querySelector("h2"))
+ form.prepend(heading)
+ $("back-catalog").onclick=()=>openProduct(null,true)
+ async function openProduct(id,close=false){
+  if(busy||loading||!panel.isConnected)return
+  if(close||edit!==id||form.dataset.template){
+   if(form.dataset.dirty&&!await confirmar("¿Descartar los cambios sin guardar?"))return
+   if(!panel.isConnected||busy||loading||locked())return
+   edit=id
+   render()
+  }
+  if(close){
+   $("product-catalog").scrollIntoView({block:"start"})
+   return
+  }
+  const section=$("form").parentElement
+  section.hidden=false
+  section.scrollIntoView({block:"start"})
+ }
+ $("new-product").onclick=()=>openProduct(null)
+ function draw(){
+  const expanded=catalogPrefs.details
+  details.textContent=expanded?"Ver botones":"Ver detalles"
+  grid.className=expanded?"product-grid":"quick-grid"
+  grid.innerHTML=products.map(p=>expanded?`<article class="product-card">
+   ${photoMarkup(p)}<small>${esc(p.cat||"General")}</small><strong>${esc(p.name)}</strong>${productInfo(p,base)}
+   <div class="product-actions"><button type="button" data-edit="${esc(p.id)}">Editar</button>
+   <button type="button" data-trash="${esc(p.id)}">Borrar</button></div></article>`:
+   `<button type="button" data-edit="${esc(p.id)}">
+    ${p.photo?.id?photoMarkup(p):""}<small>${esc(p.cat||"General")}</small>
+    <strong>${esc(p.name)}</strong><span class="quick-price">${priceOf(p)}</span>
+    <small>${tracksStock(p)?"Stock "+esc(p.stock):"Sin control de stock"}</small>
+    <span class="catalog-edit">Editar</span>
+   </button>`).join("")
+  const cards=products.map((p,i)=>({p,button:grid.children[i]}))
+  bindProductFilters(panel,catalogPrefs,cards,shown=>{
+   $("catalog-count").textContent=shown.length+" de "+products.length+(products.length===1?" producto":" productos")
+  })
+ }
+ grid.onclick=e=>{
+  const button=e.target.closest("button")
+  if(button?.dataset.edit)openProduct(button.dataset.edit)
+  if(button?.dataset.trash)toggleTrash(button.dataset.trash,false)
+ }
+ details.onclick=()=>{
+  catalogPrefs.details=!catalogPrefs.details
+  draw()
+  hydratePhotos(grid)
+ }
+ draw()
  photoConnect(v)
 }
 function render(){syncStatus();updateEventBar(); $("brand").textContent=db.name+" · "+fairInfo(db.event).name;$("nav").innerHTML=["Inicio","Vender","Productos","Stock","Historial","Gastos","Mi tienda online","Puestos","Configuración"].map(t=>'<button class="'+(t===tab?"primary":"")+'" data-tab="'+t+'" aria-current="'+(t===tab?'page':'false')+'">'+navIcon(t)+'<span>'+t+'</span></button>').join("");$("nav").querySelectorAll("button").forEach(b=>b.onclick=()=>change(b.dataset.tab));let v=$("view"); if(!user)return; subscriptionLabel(); $("nav").insertAdjacentHTML("beforeend",'<button id="refresh">Actualizar</button><button id="logout">Cerrar sesión</button>'); $("refresh").onclick=()=>{if(!busy)load(user)}; $("logout").onclick=logout;
@@ -1152,9 +1218,12 @@ if(tab==="Productos"){const base=defaultLimit();let p=activeProducts().find(x=>x
  edit=null
  if(await save(n)){
   if(owner&&row.photo?.id&&!hasCopy(row))await storeProductPhoto(owner,row)
+  if(owner===user&&tab==="Productos"&&!edit&&$("form")?.parentElement.hidden){
+   $("product-catalog")?.scrollIntoView({block:"start"})
+  }
  }else if(photoForm.isConnected)edit=editing},"Guardar producto");$("cat-select").onchange=()=>{const c=$("cat-select").value;$("cat-new-label").hidden=!!c;$("cat").value=c;$("cat").required=!c;if(!c)$("cat").focus()};function calc(source){const c=num("cost")+num("extra");if(source==="markup"&&c>0&&$("markup").value!==""&&$("markup").validity.valid){const target=Math.round(c*(1+Number($("markup").value)/100));if(Number.isSafeInteger(target)&&target>=0)$("price").value=target/100}const p=num("price"),g=p-c;if(source!=="markup")$("markup").value=c>0?String(Number((g/c*100).toFixed(6))):"";$("calc").textContent="Costo total: "+m(c)+" · Ganancia unitaria: "+m(g)+" · Ganancia sobre costo: "+pct(g,c)+" · Margen sobre venta: "+pct(g,p)}$("form").oninput=e=>calc(e.target.id);calc();
  const applyOptions=optionsEditor(p);const photoForm=$("form");function showDraft(){if(!photoForm.isConnected)return;$("photo-preview").innerHTML=draftPhoto?photoMarkup({...p,photo:draftPhoto}):"";$("photo-status").textContent=draftPhoto?draftPhoto.name:"Sin fotografía (opcional)";hydratePhotos($("photo-preview"))}
- Drive.prepare().catch(()=>{});showDraft();$("pick-photo").onclick=async()=>{const btn=$("pick-photo"),u=user?.uid;btn.disabled=true;const submit=photoForm.querySelector('button.primary');if(submit)submit.disabled=true;try{const photo=await Drive.selectPhoto();if(photo&&photoForm.isConnected&&user?.uid===u&&!locked()){await Drive.imageURL(photo.id);if(!photoForm.isConnected||user?.uid!==u)return;draftPhoto=photo;showDraft();hydratePhotos(v)}}catch(e){if(photoForm.isConnected)$("photo-status").textContent=e.message}finally{btn.disabled=false;if(photoForm.isConnected)refreshQuota()}};$("remove-photo").onclick=()=>{draftPhoto=null;showDraft()};
+ Drive.prepare().catch(()=>{});showDraft();$("pick-photo").onclick=async()=>{const btn=$("pick-photo"),u=user?.uid;btn.disabled=true;const submit=photoForm.querySelector('button.primary');if(submit)submit.disabled=true;try{const photo=await Drive.selectPhoto();if(photo&&photoForm.isConnected&&user?.uid===u&&!locked()){await Drive.imageURL(photo.id);if(!photoForm.isConnected||user?.uid!==u)return;draftPhoto=photo;photoForm.dataset.dirty="true";showDraft();hydratePhotos(v)}}catch(e){if(photoForm.isConnected)$("photo-status").textContent=e.message}finally{btn.disabled=false;if(photoForm.isConnected)refreshQuota()}};$("remove-photo").onclick=()=>{draftPhoto=null;photoForm.dataset.dirty="true";showDraft()};
  catalogPanel(v,base);mountQuota(v);return}
 if(tab==="Vender"){showSales(v);return}
 if(tab==="Historial"){
@@ -1423,6 +1492,7 @@ onAuthStateChanged(auth, u => {
   user = u;
   salePrefs = u ? salePreferences(u.uid) : null;
   historyFilter = null;
+  Object.assign(catalogPrefs, {category: "", search: "", details: false});
   db = initial();
   revision = pending = 0;
   sub = null;

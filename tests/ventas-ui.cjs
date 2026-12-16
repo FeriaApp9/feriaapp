@@ -113,6 +113,46 @@ module.exports = async function({env,page,open,state,loaded,tab,errors}) {
   const {sales} = (await state(p)).db;
   assert.deepEqual(sales.map(s => [s.pid,s.qty,s.pay]),[["pin",1,"Tarjeta"],["key",1,"Tarjeta"]]);
   assert.equal(sales[0].ticket,sales[1].ticket);
+  // Productos usa filtros propios y abre el editor sin pasar por el cobro.
+  await tab(p,"Productos");
+  const tiles=p.locator("#catalog-grid [data-edit]:visible");
+  assert.equal(await tiles.count(),products.length);
+  for (const width of [320,390,768,1152]) {
+    await p.setViewportSize({width,height:800});
+    assert(await p.evaluate(() => {
+      const cats=document.querySelector("#product-catalog .quick-cats");
+      return [document.documentElement,cats,...document.querySelectorAll("#catalog-grid, #catalog-grid button")]
+        .every(el=>el.scrollWidth<=el.clientWidth+1) &&
+        (innerWidth>400 || cats.lastElementChild.offsetTop>cats.firstElementChild.offsetTop);
+    }),"Catálogo a "+width+" px");
+  }
+  await p.setViewportSize({width:390,height:844});
+  await tab(p,"Pañuelos");
+  await p.fill("#quick-search","pequeno");
+  assert.equal(await tiles.count(),1);
+  await tiles.first().click();
+  assert.equal(await p.inputValue("#name"),"Coronados");
+  await tab(p,"Volver al catálogo");
+  assert.equal(await p.inputValue("#quick-search"),"pequeno");
+  await tab(p,"Ver detalles");
+  assert.equal(await tiles.count(),1);
+  assert(await p.isVisible("[data-trash=scarf]"));
+  await tab(p,"Ver botones");
+  await p.fill("#quick-search","pack de 5");
+  assert(await p.isVisible("#quick-empty"));
+  await tab(p,"Todas");
+  assert.equal(await tiles.getAttribute("data-edit"),"pack");
+  await p.fill("#quick-search","llavero");
+  await tab(p,"Accesorios");
+  await tiles.click();
+  await p.fill("#name","Llavero chico");
+  await tab(p,"Guardar producto");
+  await loaded(p);
+  assert.equal(await p.inputValue("#quick-search"),"llavero");
+  assert.equal(await p.getAttribute("[data-cat=Accesorios]","aria-pressed"),"true");
+  assert.match(await tiles.innerText(),/Llavero chico/);
+  assert.deepEqual((await state(p)).db.sales,sales);
+  console.log("PASS catálogo, filtros, variantes, detalles y edición sin registrar ventas");
   assert(!errors.length);
   console.log("PASS botones en filas, dos modos, filtros, packs, stock y cobro único con tarjeta");
 };

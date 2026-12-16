@@ -142,6 +142,7 @@ async function sell(p, id, option) {
 }
 async function quickTests(a, publicPage, pinId) {
   await tab(a, "Productos");
+  await a.click("#new-product");
   await a.fill("#name", "Dije de amatista");
   await a.selectOption("#cat-select", "");
   await a.fill("#cat", "Dijes");
@@ -360,6 +361,7 @@ async function planTests() {
   await loaded(client);
   await tab(client, "Productos");
   assert.equal((await state(client)).db.products.length, 100);
+  await client.click("#new-product");
   await client.fill("#name", "Abanico");
   await client.fill("#price", "9500");
   await client.fill("#stock", "2");
@@ -612,6 +614,7 @@ async function run() {
   assert((await publicPage.locator(".cartrow").textContent()).includes("Pines"));
   console.log("PASS registration, shop, persistent cart, inventory, expenses, sale");
   await tab(a, "Productos");
+  await tab(a, "Ver detalles");
   await a.click("[data-trash]");
   await tab(a, "Cancelar");
   assert(!(await state(a)).db.products[0].trashed);

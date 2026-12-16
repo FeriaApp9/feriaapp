@@ -54,16 +54,62 @@ const normalized = (text) =>
     .normalize("NFD")
     .replace(/[\u0300-\u036f]/g, "");
 
+// Productos y ventas comparten los filtros, cada pantalla conserva su propia selección.
+export function productFilters(products, prefs, escape, drive) {
+  const categories = [...new Set(products.map((p) => p.cat || "General"))].sort((a, b) =>
+    a.localeCompare(b, "es"),
+  );
+  if (!categories.includes(prefs.category)) prefs.category = "";
+  return `
+      <div class="quick-tools">
+        <input type="search" aria-label="Buscar producto" placeholder="Buscar producto…" id="quick-search">
+        ${drive ? '<button type="button" data-connect-drive data-compact="Fotos de Drive" title="Conectar o cambiar cuenta de Drive">Fotos de Drive</button>' : ""}
+      </div>
+      <div class="quick-cats" role="group" aria-label="Categorías" ${categories.length < 2 ? "hidden" : ""}>
+        ${["", ...categories].map((name) => `<button type="button" data-cat="${escape(name)}" aria-pressed="${prefs.category === name}">${escape(name || "Todas")}</button>`).join("")}
+      </div>`;
+}
+
+export function bindProductFilters(root, prefs, cards, onFilter) {
+  const search = root.querySelector("#quick-search");
+  const buttons = root.querySelectorAll("[data-cat]");
+  const empty = root.querySelector("#quick-empty");
+  const entries = cards.map(({p, button}) => ({
+    p, button,
+    keywords: normalized([p.name, p.cat || "General", ...(p.options || []).map(o => o.label)].join(" ")),
+  }));
+  function filter() {
+    const query = normalized(prefs.search.trim());
+    const shown = [];
+    for (const {p, button, keywords} of entries) {
+      button.hidden =
+        !!(prefs.category && prefs.category !== (p.cat || "General")) || !keywords.includes(query);
+      if (!button.hidden) shown.push(p);
+    }
+    empty.hidden = shown.length > 0;
+    onFilter(shown);
+  }
+  for (const button of buttons) {
+    button.onclick = () => {
+      prefs.category = button.dataset.cat;
+      buttons.forEach(b => b.setAttribute("aria-pressed", String(b === button)));
+      filter();
+    };
+  }
+  search.value = prefs.search;
+  search.oninput = () => {
+    prefs.search = search.value;
+    filter();
+  };
+  filter();
+}
+
 // Both modes share the picker. Only the caller decides whether a tap can charge.
 export function salePicker(root, products, prefs, {
   money, escape, photo, connect, pick, remaining = stockOf, onFilter, onQuantity, onPayment,
 }) {
   const full = root.id === "full-sale";
   const qtyId = full ? "qty" : "quick-qty";
-  const categories = [...new Set(products.map((p) => p.cat || "General"))].sort((a, b) =>
-    a.localeCompare(b, "es"),
-  );
-  if (!categories.includes(prefs.category)) prefs.category = "";
   const hasPhotos = products.some((p) => p.photo?.id);
   root.insertAdjacentHTML("afterbegin", `
       <div class="quick-head">
@@ -80,24 +126,16 @@ export function salePicker(root, products, prefs, {
         </div>
         ${full ? '<button type="button" id="see-basket" hidden></button>' : ""}
       </div>
-      <div class="quick-tools">
-        <input type="search" aria-label="Buscar producto" placeholder="Buscar producto…" id="quick-search">
-        ${hasPhotos || full ? '<button type="button" data-connect-drive data-compact="Fotos de Drive" title="Conectar o cambiar cuenta de Drive">Fotos de Drive</button>' : ""}
-      </div>
-      <div class="quick-cats" role="group" aria-label="Categorías" ${categories.length < 2 ? "hidden" : ""}>
-        ${["", ...categories].map((name) => `<button type="button" data-cat="${escape(name)}" aria-pressed="${prefs.category === name}">${escape(name || "Todas")}</button>`).join("")}
-      </div>
+      ${productFilters(products, prefs, escape, hasPhotos || full)}
       <p class="quick-hint">${full
         ? "Tocá un producto para elegirlo y revisar la venta."
         : "Tocá el producto o su variante para registrar la venta."}</p>
       <div class="quick-grid"></div>
       <p id="quick-empty" role="status" hidden>Sin resultados. Probá otra categoría o búsqueda.</p>`);
   const $ = (selector) => root.querySelector(selector);
-  const qty = $("#" + qtyId),
-    search = $("#quick-search");
+  const qty = $("#" + qtyId);
   const grid = $(".quick-grid"),
     minus = $("#quick-minus");
-  search.value = prefs.search;
   const cards = products.map((p) => {
     const button = document.createElement("button");
     button.type = "button";
@@ -113,13 +151,12 @@ export function salePicker(root, products, prefs, {
       <span class="quick-price"></span><small></small>`;
     const price = button.querySelector(".quick-price");
     const note = button.lastElementChild;
-    const keywords = normalized([p.name, p.cat, ...(options || []).map((o) => o.label)].join(" "));
     button.onclick = (event) => {
       if (!root.isConnected || !qty.reportValidity() || button.disabled) return;
       pick(p, event);
     };
     grid.append(button);
-    return { p, button, keywords, options, label, price, note };
+    return { p, button, options, label, price, note };
   });
 
   function update() {
@@ -150,36 +187,14 @@ export function salePicker(root, products, prefs, {
     }
   }
 
-  function filter() {
-    const query = normalized(search.value.trim());
-    const shown = [];
-    for (const { p, button, keywords } of cards) {
-      button.hidden =
-        !!(prefs.category && prefs.category !== (p.cat || "General")) || !keywords.includes(query);
-      if (!button.hidden) shown.push(p);
-    }
-    $("#quick-empty").hidden = shown.length > 0;
-    update();
-    onFilter?.(shown);
+  const payButtons = root.querySelectorAll("[data-payment]");
+  for (const button of payButtons) {
+    button.onclick = () => {
+      prefs.pay = button.dataset.payment;
+      payButtons.forEach(b => b.setAttribute("aria-pressed", String(b === button)));
+      onPayment?.();
+    };
   }
-
-  function bindButtons(selector, field, attr) {
-    const buttons = root.querySelectorAll(selector);
-    for (const button of buttons) {
-      button.onclick = () => {
-        prefs[field] = button.dataset[attr];
-        buttons.forEach((b) => b.setAttribute("aria-pressed", String(b === button)));
-        if (field === "category") filter();
-        else onPayment?.();
-      };
-    }
-  }
-  bindButtons("[data-payment]", "pay", "payment");
-  bindButtons("[data-cat]", "category", "cat");
-  search.oninput = () => {
-    prefs.search = search.value;
-    filter();
-  };
   function quantityChanged() {
     update();
     onQuantity?.();
@@ -194,7 +209,10 @@ export function salePicker(root, products, prefs, {
     qty.stepUp();
     quantityChanged();
   };
-  filter();
+  bindProductFilters(root, prefs, cards, shown => {
+    update();
+    onFilter?.(shown);
+  });
   if (hasPhotos || full) connect(root);
   return {qty, update};
 }
