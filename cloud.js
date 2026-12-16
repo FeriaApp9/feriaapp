@@ -14,7 +14,7 @@ import {capacity, findPlan, quotaReached, showQuota} from "./planes.js";
 import * as Drive from "./drive-photos.js";
 import {initializeApp} from "https://www.gstatic.com/firebasejs/10.12.5/firebase-app.js";
 import {getAuth,onAuthStateChanged,createUserWithEmailAndPassword,signInWithEmailAndPassword,signOut,sendPasswordResetEmail,sendEmailVerification} from "https://www.gstatic.com/firebasejs/10.12.5/firebase-auth.js";
-import {getFirestore,doc,getDocFromServer,getDocsFromServer,runTransaction,serverTimestamp,updateDoc,onSnapshot} from "https://www.gstatic.com/firebasejs/10.12.5/firebase-firestore.js";
+import {getFirestore,doc,getDocFromServer,getDocsFromServer,runTransaction,serverTimestamp,updateDoc,onSnapshot,setDoc,deleteDoc} from "https://www.gstatic.com/firebasejs/10.12.5/firebase-firestore.js";
 const app=initializeApp({apiKey:"AIzaSyByODhVj4S3qApKK1CwubCBcWHY3zoD4w4",authDomain:"feriapp-35fc3.firebaseapp.com",projectId:"feriapp-35fc3",storageBucket:"feriapp-35fc3.firebasestorage.app",messagingSenderId:"347087703924",appId:"1:347087703924:web:1bc1e5c40433334b77a621"});
 const auth=getAuth(app), store=getFirestore(app);let user=null,revision=0,sub=null,busy=false,epoch=0,stopSub=null,expiryTimer=null;
 
@@ -1192,7 +1192,46 @@ form('<h2>Configuración</h2>'+field("Nombre de la tienda","business","text",db.
 },"Guardar cambios");
 const settingsCalendar=calendar($("fair-dates"),date(),activeFair.days,activeFair.days.length>0);
 if(activeFair.days.length)$("fair-dates").insertAdjacentHTML("beforeend", "<small>Si cambiás el nombre del lugar o las fechas, se crea otra edición. Los movimientos anteriores se conservan.</small>");
-$("business").oninput=e=>e.target.setCustomValidity("");v.insertAdjacentHTML("beforeend",'<p id="settings-status" role="status"></p>');v.insertAdjacentHTML("beforeend",'<section><h2>Copia de seguridad</h2><p>Los datos se guardan en tu cuenta de Firebase. Descargá una copia de seguridad periódicamente.</p><button id="backup">Descargar respaldo JSON</button></section>');$("backup").onclick=()=>download("feriaapp-respaldo.json",JSON.stringify(db,null,2),"application/json");offlineSettings(v);mountQuota(v);showInvitation(v,user.uid)}
+$("business").oninput=e=>e.target.setCustomValidity("");v.insertAdjacentHTML("beforeend",'<p id="settings-status" role="status"></p>');v.insertAdjacentHTML("beforeend",'<section><h2>Copia de seguridad</h2><p>Los datos se guardan en tu cuenta de Firebase. Descargá una copia de seguridad periódicamente.</p><button id="backup">Descargar respaldo JSON</button></section>');$("backup").onclick=()=>download("feriaapp-respaldo.json",JSON.stringify(db,null,2),"application/json");offlineSettings(v);mountQuota(v);showInvitation(v,user.uid);deletionSection(v)}
+async function deletionSection(v){
+ const owner=user?.uid;if(!owner)return;
+ v.insertAdjacentHTML("beforeend",'<section id="account-delete"><h2>Eliminar mi cuenta</h2><p id="delete-info" role="status">Consultando…</p><button type="button" id="delete-account" style="background:#fff;color:#a12626;border:1.5px solid #a12626" disabled>Solicitar eliminación de cuenta</button></section>');
+ const info=$("delete-info"),btn=$("delete-account"),ref=doc(store,"deletionRequests",owner);
+ const current=()=>user?.uid===owner&&btn.isConnected;
+ let request=null;
+ const paint=()=>{
+  if(!current())return;
+  if(request){
+   const ms=request.requestedAt?.toMillis?.();
+   info.textContent="Recibimos tu solicitud"+(ms?" el "+new Date(ms).toLocaleDateString("es-AR"):"")+". Vamos a eliminar tu cuenta y tus datos en un plazo máximo de 30 días. Hasta entonces podés seguir usando FeriaApp o cancelar la solicitud.";
+   btn.textContent="Cancelar solicitud"
+  }else{
+   info.textContent="Podés pedir que eliminemos tu cuenta y todos tus datos: productos, ventas, gastos, fotos y tienda online. No se puede deshacer. Antes descargá tu respaldo.";
+   btn.textContent="Solicitar eliminación de cuenta"
+  }
+  btn.disabled=false
+ };
+ try{const snap=await getDocFromServer(ref);request=snap.exists()?snap.data():null}
+ catch(error){if(current())info.textContent="No se pudo consultar el estado de la solicitud. Revisá tu conexión y volvé a entrar a Configuración.";return}
+ paint();
+ btn.onclick=async()=>{
+  if(!current()||btn.disabled)return;
+  btn.disabled=true;
+  try{
+   if(request){
+    if(!await confirmar("¿Cancelar la solicitud de eliminación? Tu cuenta se mantiene como está."))return paint();
+    if(!current())return;
+    await deleteDoc(ref);request=null
+   }else{
+    if(!await confirmar("¿Pedir la eliminación de tu cuenta y de todos tus datos (productos, ventas, gastos, fotos y tienda online)? No se puede deshacer."))return paint();
+    if(!current())return;
+    await setDoc(ref,{email:user.email,requestedAt:serverTimestamp(),status:"pending"});
+    request=(await getDocFromServer(ref)).data()
+   }
+  }catch(error){aviso(error.code==="unavailable"?"No hay conexión. Intentá de nuevo cuando tengas internet.":"No se pudo completar la acción. Intentá de nuevo o escribinos por WhatsApp.")}
+  paint()
+ }
+}
 function csv(x){let s=String(x);if(/^[=+@\-\t\r]/.test(s))s="'"+s;return '"'+s.replace(/"/g,'""')+'"'}function download(name,data,type){let a=document.createElement("a");a.href=URL.createObjectURL(new Blob([data],{type}));a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1000) }
 function loginScreen(){$("event-bar").hidden=true;
  document.querySelector(".subscription-link").href=contractLink(new URLSearchParams(location.search).get("ref"));

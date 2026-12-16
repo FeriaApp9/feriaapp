@@ -15,5 +15,20 @@ a.wa-contact.wa-number { color:#065f3b; background:#e0f8eb; flex-wrap:wrap; gap:
 a.wa-number::before { background-color:#087747; background-size:20px; border-radius:50%; width:28px; height:28px }
 a.wa-number:hover { background:#c9f1dc }
 .wa-number span { white-space:nowrap }
+/* Instagram oficial: contorno del color del texto, se adapta al modo claro y oscuro. */
+a.ig-contact {
+  display:inline-flex; align-items:center; justify-content:center; gap:8px;
+  min-height:44px; padding:7px 13px; box-sizing:border-box; vertical-align:middle;
+  color:inherit; background:transparent; border:1.5px solid currentColor; border-radius:12px;
+  font:650 15px/1.3 system-ui,sans-serif; text-decoration:none;
+}
+a.ig-contact::before {
+  content:""; flex:none; width:22px; height:22px; background:currentColor;
+  -webkit-mask:url("./instagram.svg") center/contain no-repeat;
+  mask:url("./instagram.svg") center/contain no-repeat;
+}
+a.ig-contact:hover { background:rgba(127,127,127,.14) }
+a.ig-contact:focus-visible { outline:3px solid #ed892b; outline-offset:3px }
+@media print { a.ig-contact::before { display:none } }
 .support-options { display:flex; align-items:center; flex-wrap:wrap; gap:10px 16px }
 @media print { a.wa-contact::before { display:none } }

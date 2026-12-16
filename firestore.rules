@@ -42,6 +42,24 @@ service cloud.firestore {
         && request.resource.data.lastSeenAt == request.time);
       allow delete: if false;
     }
+    // Solicitudes de eliminación de cuenta. Funcionan aunque la suscripción esté
+    // vencida o bloqueada. El titular puede pedirla y cancelarla; solo el admin
+    // la marca como procesada. No se guardan datos de negocio acá.
+    match /deletionRequests/{uid} {
+      allow get: if own(uid) || admin();
+      allow list: if admin();
+      allow create: if own(uid)
+        && request.resource.data.keys().hasOnly(['email','requestedAt','status'])
+        && request.resource.data.email == request.auth.token.email
+        && request.resource.data.requestedAt == request.time
+        && request.resource.data.status == 'pending';
+      allow update: if admin()
+        && request.resource.data.keys().hasOnly(['email','requestedAt','status','processedAt'])
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status','processedAt'])
+        && request.resource.data.status == 'done'
+        && request.resource.data.processedAt == request.time;
+      allow delete: if own(uid) || admin();
+    }
     // The owner cannot create or change the plan. Unassigned subscriptions keep
     // the previous cap, including during the free trial.
     function productLimit(uid) {
