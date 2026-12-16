@@ -4,12 +4,84 @@ import {checkSize} from "./datos.js";
 import {confirmar} from "./dialogos.js";
 import {tracksStock} from "./ventas.js";
 
-export async function stallsScreen(view, {ref, state, sub, split, online, email, revision, esc, money, today}) {
+// Vista privada del titular. El menú que se envía al puesto no contiene cantidades.
+function inventoryRows(products, tracked) {
+  const rows = [...tracked];
+  for (const p of products) {
+    if (!tracksStock(p)) rows.push({id:p.id, name:p.name, cat:p.cat || "General", status:"Sin control"});
+  }
+  const byId = new Map(products.map(p => [p.id, p]));
+  const priority = ["Faltante", "Agotado", "Stock bajo", "Disponible", "Sin control"];
+  const collator = new Intl.Collator("es", {numeric:true, sensitivity:"base"});
+  return rows.map(row => {
+    const p = byId.get(row.id);
+    // Cada pack consume unidades del mismo producto. Solo las variantes tienen saldo propio.
+    const detail = row.variant || (p.mode === "packs" ? "Unidades sueltas" : "");
+    const keywords = [p.name, row.cat, detail, ...(row.variant ? [] : (p.options || []).map(o => o.label))];
+    return {...row, detail, keywords:normalize(keywords.join(" ")), replenish:row.stock != null && row.status !== "Disponible"};
+  }).sort((a,b) => priority.indexOf(a.status) - priority.indexOf(b.status) ||
+    collator.compare(a.name,b.name) || collator.compare(a.detail,b.detail));
+}
+
+const normalize = value => value.trim().toLocaleLowerCase("es").normalize("NFD").replace(/[\u0300-\u036f]/g,"");
+
+function stockPanel(item, esc) {
+  const panel = document.createElement("details");
+  panel.className = "stall-stock";
+  panel.innerHTML = `<summary><span>Ver stock</span><span class="stock-badge"></span></summary>
+    <small>Stock general compartido entre todos los puestos. Cada variante se cuenta por separado.</small>
+    <div class="stall-stock-tools">
+      <input type="search" aria-label="Buscar en el stock del puesto" placeholder="Buscar producto o variante…">
+      <select aria-label="Filtrar stock del puesto">
+        <option value="all">Todos</option><option value="low">Para reponer</option>
+        <option value="off">Sin control</option>
+      </select>
+    </div>
+    <small data-stock-tip hidden>Para contar un artículo sin control, abrilo en <b>Productos</b>, marcá <b>Controlar stock</b> y guardá la cantidad.</small>
+    <div class="stall-stock-rows"></div>`;
+  item.append(panel);
+  const badge = panel.querySelector(".stock-badge");
+  const search = panel.querySelector("input"), filter = panel.querySelector("select");
+  const list = panel.querySelector(".stall-stock-rows");
+  let rows = [];
+  function draw() {
+    if (!panel.open) { list.replaceChildren(); return; }
+    const query = normalize(search.value);
+    const visible = rows.filter(row => row.keywords.includes(query) &&
+      (filter.value === "all" || (filter.value === "low" ? row.replenish : row.status === "Sin control")));
+    panel.querySelector("[data-stock-tip]").hidden = !visible.length || visible.some(row => row.stock != null);
+    const empty = !rows.length ? "No hay productos activos en este puesto." :
+      !query && filter.value === "low" ? "No hay artículos para reponer." : "Sin resultados para este filtro.";
+    list.innerHTML = visible.map(row => {
+      const amount = row.stock < 0 ? (row.stock === -1 ? "Falta 1 unidad" : "Faltan " + -row.stock + " unidades") :
+        row.status + (row.stock == null ? "" : " · " + row.stock);
+      const detail = row.detail ? " · " + esc(row.detail) : "";
+      return `<div class="stall-stock-row">
+        <div><strong>${esc(row.name)}${detail}</strong><small>${esc(row.cat)}</small></div>
+        <span class="stock-badge" data-status="${row.status}">${esc(amount)}</span>
+      </div>`;
+    }).join("") || `<p>${empty}</p>`;
+  }
+  panel.ontoggle = draw;
+  search.oninput = filter.onchange = () => { draw(); list.scrollTop = 0; };
+  return next => {
+    rows = next;
+    const low = rows.filter(r => r.replenish);
+    const counted = rows.some(r => r.stock != null);
+    badge.dataset.status = low[0]?.status || (counted ? "Disponible" : "Sin control");
+    badge.textContent = low.length ? low.length + " para reponer" :
+      !rows.length ? "Sin productos" : counted ? "Sin faltantes" : "Sin control de stock";
+    draw();
+  };
+}
+
+export function stallsScreen(view, {ref, state, sub, split, online, email, revision, esc, money, today, stockRows}) {
   const root = document.createElement("div");
   root.id = "stalls";
   view.replaceChildren(root);
   const eligible = allowsStalls(sub?.plan);
-  const available = state.products.filter(p => !p.trashed);
+  let available = state.products.filter(p => !p.trashed);
+  const refreshCards = [];
   const status = document.createElement("p");
   status.setAttribute("role", "status");
   const host = document.createElement("div");
@@ -133,7 +205,7 @@ export async function stallsScreen(view, {ref, state, sub, split, online, email,
     fields.stall.focus();
   }
 
-  function card(snapshot, totals) {
+  function card(snapshot) {
     const s = snapshot.data(), id = snapshot.id;
     const item = document.createElement("section");
     item.className = "stall-card";
@@ -141,12 +213,22 @@ export async function stallsScreen(view, {ref, state, sub, split, online, email,
     const url = address(ref.id, id);
     item.innerHTML = `<div class="stall-heading"><h2>${esc(s.name)}</h2><span class="stall-badge" data-active="${active}">${active ? "Activo" : s.enabled ? "Sin acceso por plan" : "Pausado"}</span></div>
       <strong>${esc(s.employee)}</strong> · ${esc(s.email)}
-      <p>${s.selected === null ? "Todo el catálogo" : Object.keys(s.menu).length + " productos"} · Hoy, ${totals.count} ventas · ${money(totals.sum)}</p>
+      <p data-totals></p>
       <div class="stall-actions">
        ${active ? '<button class="primary" data-copy>Copiar enlace</button>' : ""}
        ${eligible ? '<button data-edit-stall>Editar puesto</button>' : ""}
        ${eligible || s.enabled ? '<button data-toggle>' + (s.enabled ? 'Pausar acceso' : 'Reactivar') + '</button>' : ""}
       </div>`;
+    const selected = s.selected == null ? null : new Set(s.selected);
+    const updateStock = stockPanel(item, esc);
+    refreshCards.push((totals, inventory) => {
+      const count = selected ? available.filter(p => selected.has(p.id)).length : available.length;
+      const title = selected ? count + (count === 1 ? " producto" : " productos") : "Todo el catálogo";
+      const sales = totals.get(id) || {sum:0,count:0};
+      item.querySelector("[data-totals]").textContent =
+        title + " · Hoy, " + sales.count + (sales.count === 1 ? " venta · " : " ventas · ") + money(sales.sum);
+      updateStock(selected ? inventory.filter(row => selected.has(row.id)) : inventory);
+    });
     if (active) item.querySelector("[data-copy]").onclick = async e => {
       const b = e.currentTarget;
       try {
@@ -154,7 +236,7 @@ export async function stallsScreen(view, {ref, state, sub, split, online, email,
         b.textContent = "Enlace copiado";
         setTimeout(() => b.textContent = "Copiar enlace", 2500);
       } catch {
-        const input = item.querySelector("input") || item.appendChild(document.createElement("input"));
+        const input = item.querySelector("input[readonly]") || item.appendChild(document.createElement("input"));
         input.readOnly = true;
         input.setAttribute("aria-label", "Enlace de acceso");
         input.value = url;
@@ -182,17 +264,32 @@ export async function stallsScreen(view, {ref, state, sub, split, online, email,
       if (!root.isConnected) return;
       status.textContent = "";
       if (add) { add.disabled = false; add.onclick = () => editor(); }
-      const totals = new Map();
-      for (const line of state.sales) {
-        if (!line.stallId || line.date !== today) continue;
-        const t = totals.get(line.stallId) || {sum:0,count:0};
-        t.sum += line.price * line.qty;
-        t.count++;
-        totals.set(line.stallId, t);
-      }
-      host.replaceChildren(...result.docs.map(d => card(d, totals.get(d.id) || {sum:0,count:0})));
+      refreshCards.length = 0;
+      host.replaceChildren(...result.docs.map(card));
+      refresh();
       if (!result.size && eligible) host.innerHTML = "<section><h2>Tu primer puesto</h2><p>Elegí un nombre, indicá el correo del vendedor y compartile su enlace privado. Cada persona usa su propia contraseña.</p></section>";
     } catch (e) { showError(e); }
   }
-  await list();
+  // Las ventas confirmadas actualizan la lista abierta sin perder filtros ni foco.
+  function refresh() {
+    const totals = new Map();
+    for (const line of state.sales) {
+      if (!line.stallId || line.date !== today) continue;
+      const t = totals.get(line.stallId) || {sum:0,count:0};
+      t.sum += line.price * line.qty;
+      t.count++;
+      totals.set(line.stallId, t);
+    }
+    const inventory = inventoryRows(available, stockRows());
+    for (const update of refreshCards) update(totals, inventory);
+  }
+  list();
+  return (newRevision, day) => {
+    if (!root.isConnected || saving || $("#stall-form")) return false;
+    revision = newRevision;
+    today = day;
+    available = state.products.filter(p => !p.trashed);
+    refresh();
+    return true;
+  };
 }

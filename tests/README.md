@@ -1,4 +1,4 @@
-# Cómo probar FeriaApp 1.11.2 beta
+# Cómo probar FeriaApp 1.11.3 beta
 
 La web se sigue publicando sin compilación. Estas dependencias se usan solamente para las pruebas locales. Usá una copia de trabajo con el historial de Git, Node 22 y Java 17 o posterior.
 
@@ -20,7 +20,7 @@ También se puede indicar la ruta de un Chromium ya instalado mediante `CHROMIUM
 - `reglas.cjs` comprueba propiedad, aislamiento, tope de productos, respaldo inmutable, suscripción y escrituras atómicas.
 - `planes.cjs` comprueba los cupos por plan, las cuentas sin plan, los permisos de administración y la continuidad de las ventas tras una reducción de cupo.
 - `puestos.cjs` prueba los permisos por identidad, verificación de correo, plan y estado del puesto. Rechaza cambios de precio, cantidad inválida, suplantación, edición de comprobantes y acceso al inventario privado.
-- `STALL_TESTS=1 node integracion.cjs` abre el comercio y dos puestos en perfiles independientes. Verifica el registro con correo simulado, la selección de productos, packs, variantes, productos sin stock, la doble venta de la última unidad sin conexión, el regreso del dueño, un cambio de precio y la pausa de un puesto. Con `GUIDE_SHOTS=1` también captura las tres pantallas de ayuda en `/tmp`.
+- `STALL_TESTS=1 node integracion.cjs` abre el comercio y dos puestos en perfiles independientes. Verifica el registro con correo simulado, la selección de productos, packs, variantes, productos sin stock, la doble venta de la última unidad sin conexión, el regreso del dueño, un cambio de precio y la pausa de un puesto. Comprueba que solo el dueño vea el stock general por puesto, con filtros, variantes, reposición y faltantes compartidos al sincronizar. Con `GUIDE_SHOTS=1` también captura las pantallas de ayuda en `/tmp`.
 - `SHOP_TESTS=1 node integracion.cjs` comprueba que Administración abra la tienda pública del cliente en otra pestaña y conserve la búsqueda. También verifica las cuentas sin tienda, los borradores, el bloqueo, el vencimiento y la despublicación al actualizar.
 - `PROMO_TESTS=1 node integracion.cjs` prueba la invitación, los seis mensajes de contratación, el primer pago, la prueba intacta, la acumulación de bonificaciones, la renovación y el rechazo de códigos inválidos, autorreferidos o confirmaciones duplicadas desde otra pestaña.
 - `PLAN_TESTS=1 node integracion.cjs` abre los paneles de administrador y comercio por separado. Prueba asignación, cancelación, filtros, cambios de cupo en vivo con un borrador abierto, edición, venta, reinicio sin internet y renovación.

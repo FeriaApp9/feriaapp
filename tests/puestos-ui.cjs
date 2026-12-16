@@ -26,11 +26,11 @@ module.exports = async function({env,page,open,state,loaded,ready,tab,origin,ema
   const pack = {...base,id:"pack",name:"Calcos",mode:"packs",axis:"Cantidad",stock:12,
     options:[{id:"x5",label:"Pack de 5",price:250000,size:5}]};
   const service = {...base,id:"free",name:"Grabado",trackStock:false,stock:0};
-  const hidden = {...base,id:"private",name:"Oculto",cat:"Otros"};
+  const hidden = {...base,id:"private",name:"Oculto",cat:"Otros",stock:0};
   await env.withSecurityRulesDisabled(async context => {
     const db = context.firestore();
     await setDoc(doc(db,root.path),{revision:1,state:{name:"Tienda del Sol",event:"Paseo",sales:[],expenses:[],
-      products:[base,variant,pack,service,hidden]}});
+      products:[base,variant,pack,service,hidden,{...base,id:"old",name:"Borrado",trashed:true}]}});
     await updateDoc(doc(db,"subscriptions",uid),{plan:"emprendedor"});
   });
   const reload = async () => { await owner.goto(origin+"/cloud.html"); await loaded(owner); };
@@ -59,7 +59,7 @@ module.exports = async function({env,page,open,state,loaded,ready,tab,origin,ema
     return {mail,url:origin+"/puesto.html#"+uid+"/"+entry.id};
   };
   const first = await add("Playa Norte","Ana",false);
-  await capture(owner,".stall-card","enlace-puesto");
+
   const second = await add("Playa Sur","Luis",true);
   console.log("PASS two stalls, private catalogs, separate emails and category selection");
 
@@ -96,7 +96,40 @@ module.exports = async function({env,page,open,state,loaded,ready,tab,origin,ema
     await loaded(owner);
     return (await state(owner)).db;
   };
-  await tab(owner,"Inicio");
+  const stockPanel = name => owner.locator(".stall-card").filter({hasText:name}).locator(".stall-stock");
+  const north = stockPanel("Playa Norte"), south = stockPanel("Playa Sur");
+  const entries = panel => panel.locator(".stall-stock-row");
+  const row = (panel,name) => entries(panel).filter({hasText:name});
+  for(const panel of [north,south]){
+    await panel.locator("summary").click();
+    await entries(panel).first().waitFor();
+    assert.equal(await row(panel,"Borrado").count(),0);
+    assert.match(await row(panel,"Pañuelo · Chico").innerText(),/Stock bajo · 1/);
+    assert.match(await row(panel,"Pañuelo · Grande").innerText(),/Disponible · 5/);
+    assert.match(await row(panel,"Calcos").innerText(),/Disponible · 12/);
+    assert.equal(await row(panel,"Grabado").locator(".stock-badge").innerText(),"Sin control");
+  }
+  assert.equal(await entries(north).count(),5);
+  assert.equal(await row(north,"Oculto").count(),0);
+  assert.match(await row(south,"Oculto").innerText(),/Agotado · 0/);
+  assert.match(await north.locator("summary").innerText(),/2 para reponer/);
+  assert.match(await south.locator("summary").innerText(),/3 para reponer/);
+  for (const width of [320,390,900]) {
+    await owner.setViewportSize({width,height:844});
+    assert(await owner.evaluate(()=>[document.documentElement,...document.querySelectorAll(".stall-stock,.stall-stock-rows,.stall-stock-row")].every(e=>e.scrollWidth<=e.clientWidth+1)));
+  }
+  await owner.setViewportSize({width:390,height:844});
+  await capture(owner,".stall-card:has-text('Playa Norte')","enlace-puesto");
+  await north.locator("select").selectOption("off");
+  assert.equal(await entries(north).count(),1);
+  assert(await north.locator("[data-stock-tip]").isVisible());
+  await north.locator("select").selectOption("low");
+  assert.equal(await entries(north).count(),2);
+  await north.locator("input").fill("Panuelo");
+  assert.equal(await entries(north).count(),1);
+  assert.match(await entries(north).innerText(),/Chico/);
+  await north.locator("input").fill("calcos");
+  assert.equal(await entries(north).count(),0);
   await a.click("[data-payment=Transferencia]");
   await a.click("#quick-plus");
   await a.evaluate(() => { document.activeElement.blur(); window.scrollTo(0,0); });
@@ -106,6 +139,12 @@ module.exports = async function({env,page,open,state,loaded,ready,tab,origin,ema
   let db = await waitSales(1);
   const stock = id => db.products.find(p => p.id===id).stock;
   assert.equal(stock("pack"),2);
+  assert.equal(await north.locator("input").inputValue(),"calcos");
+  assert.equal(await north.locator("select").inputValue(),"low");
+  for(const panel of [north,south]) assert.match(await row(panel,"Calcos").innerText(),/Stock bajo · 2/);
+  assert.match(await north.locator("summary").innerText(),/3 para reponer/);
+  await north.locator("input").fill("");
+  await north.locator("select").selectOption("all");
   assert.equal(db.sales[0].pay,"Transferencia");
   assert.equal(db.sales[0].cost,179000);
   assert.equal(db.sales[0].employee,"Ana");
@@ -114,6 +153,9 @@ module.exports = async function({env,page,open,state,loaded,ready,tab,origin,ema
   await b.locator(".quick-options button").filter({hasText:"Grande"}).click();
   db = await waitSales(2);
   assert.equal(stock("var"),5);
+  for(const panel of [north,south]) assert.match(await row(panel,"Pañuelo · Grande").innerText(),/Disponible · 4/);
+  assert.equal(await a.locator(".stall-stock").count(),0);
+  console.log("PASS owner-only general stock, assignments, live counts, replenishment filters and shared units");
   assert.equal(db.products.find(p=>p.id==="var").options[1].stock,4);
   assert.equal(db.sales[1].cost,15100);
   await a.click("[data-quick-id=free]");
@@ -145,6 +187,11 @@ module.exports = async function({env,page,open,state,loaded,ready,tab,origin,ema
   await reload();
   db = await waitSales(5);
   assert.equal(stock("simple"),-1);
+  await tab(owner,"Puestos");
+  for(const panel of [north,south]) {
+    await panel.locator("summary").click();
+    assert.match(await row(panel,"Pin").innerText(),/Falta 1 unidad/);
+  }
   await tab(owner,"Historial");
   assert.match(await owner.locator("#view").innerText(),/Playa Sur/);
   assert.match(await owner.locator("#view").innerText(),/Ana/);
@@ -166,6 +213,7 @@ module.exports = async function({env,page,open,state,loaded,ready,tab,origin,ema
   assert(await a.locator("#pending-count").isVisible());
   await a.waitForFunction(() => document.querySelector("[data-quick-id=free]")?.textContent.includes("3.500"));
   console.log("PASS stale offline prices stay pending for manual review without a second charge");
+  await owner.click("#new-product");
   await owner.fill("#name","Borrador pendiente");
   await b.click("[data-quick-id=free]");
   await owner.waitForFunction(() => document.querySelector("#sync-status")?.textContent.includes("Hay cambios"));
