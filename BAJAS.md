@@ -22,3 +22,11 @@ Para ejecutar la baja hay que ingresar el correo exacto y pulsar **Eliminar defi
 Si una operación confirmada se interrumpe, actualizar la lista y revisar **Bajas en curso**. La suscripción permanece bloqueada hasta terminar. Usar **Retomar baja** y volver a confirmar el correo. Los lotes se procesan solo por pedido del administrador. Verificar la identidad si hubo cambios de usuario o de asignación de puesto. Evitar quitar un bloqueo a mano cuando ya se borraron datos.
 
 El servicio elimina la cuenta de acceso, la suscripción, el archivo, la solicitud, la tienda, el comercio y sus subcolecciones de FeriaApp, y las copias bajo el prefijo del UID en R2. Conserva una marca técnica por UID sin correo para impedir que una sesión anterior recree la cuenta. Los originales de Drive y las copias locales quedan fuera del alcance del servicio.
+
+### Creación guiada de la cuenta técnica desde Google Cloud Shell
+
+En la terminal de [Google Cloud Shell](https://shell.cloud.google.com/?show=terminal) del titular del proyecto, se puede ejecutar el archivo [configurar-bajas.sh](configurar-bajas.sh) con Bash. Revisá el código primero. Si tenés la carpeta del repositorio abierta en esa terminal, ejecutá `bash configurar-bajas.sh`.
+
+El asistente pide escribir **FERIA**. Comprueba el proyecto y las asignaciones de permisos. Se detiene si encuentra una clave previa o si los permisos directos de la cuenta no coinciden. Al finalizar, ofrece descargar la credencial privada a tu dispositivo. Si la descarga se interrumpe, repetí la instrucción de descarga que muestra la terminal. Nunca compartas ese archivo ni su contenido por chat.
+
+En Cloudflare abrí **Workers & Pages → feriaapp-cuentas → Settings → Variables and Secrets → Add**. Elegí el tipo **Secret**. Usá el nombre `FIREBASE_SERVICE_ACCOUNT` y pegá el contenido completo del JSON en el valor. Verificá el tipo antes de pulsar **Deploy**. Al terminar, escribí **GUARDADO** en la terminal para retirar la copia de la clave de Cloud Shell y eliminá el archivo descargado del equipo. Probá **Revisar baja** y cancelá antes de confirmar. Si se expone la clave por error, revocala en Google y reemplazala antes de reanudar el servicio.
