@@ -1,3 +1,4 @@
+import {assignedAt, assignUnits, balanceStatus} from "./stock-puestos.js";
 import {collection, doc, getDocsFromServer, runTransaction, updateDoc} from "https://www.gstatic.com/firebasejs/10.12.5/firebase-firestore.js";
 import {address, allowsStalls, stallMenu} from "./menu-puesto.js";
 import {checkSize} from "./datos.js";
@@ -5,7 +6,7 @@ import {confirmar} from "./dialogos.js";
 import {tracksStock} from "./ventas.js";
 
 // Vista privada del titular. El menú que se envía al puesto no contiene cantidades.
-function inventoryRows(products, tracked) {
+function inventoryRows(products, tracked, id) {
   const rows = [...tracked];
   for (const p of products) {
     if (!tracksStock(p)) rows.push({id:p.id, name:p.name, cat:p.cat || "General", status:"Sin control"});
@@ -18,7 +19,11 @@ function inventoryRows(products, tracked) {
     // Cada pack consume unidades del mismo producto. Solo las variantes tienen saldo propio.
     const detail = row.variant || (p.mode === "packs" ? "Unidades sueltas" : "");
     const keywords = [p.name, row.cat, detail, ...(row.variant ? [] : (p.options || []).map(o => o.label))];
-    return {...row, detail, keywords:normalize(keywords.join(" ")), replenish:row.stock != null && row.status !== "Disponible"};
+    const assigned = assignedAt(p, id, row.optionId)?.qty;
+    const stock = assigned ?? row.free;
+    const status = stock == null ? "Sin control" : balanceStatus(stock, row.limit);
+    return {...row, total:row.stock, assigned, stock, status, detail, keywords:normalize(keywords.join(" ")),
+      replenish:stock != null && status !== "Disponible"};
   }).sort((a,b) => priority.indexOf(a.status) - priority.indexOf(b.status) ||
     collator.compare(a.name,b.name) || collator.compare(a.detail,b.detail));
 }
@@ -29,7 +34,7 @@ function stockPanel(item, esc) {
   const panel = document.createElement("details");
   panel.className = "stall-stock";
   panel.innerHTML = `<summary><span>Ver stock</span><span class="stock-badge"></span></summary>
-    <small>Stock general compartido entre todos los puestos. Cada variante se cuenta por separado.</small>
+    <small>Las cantidades asignadas se descuentan al vender. Los artículos compartidos muestran el saldo libre del stock general.</small>
     <div class="stall-stock-tools">
       <input type="search" aria-label="Buscar en el stock del puesto" placeholder="Buscar producto o variante…">
       <select aria-label="Filtrar stock del puesto">
@@ -56,8 +61,9 @@ function stockPanel(item, esc) {
       const amount = row.stock < 0 ? (row.stock === -1 ? "Falta 1 unidad" : "Faltan " + -row.stock + " unidades") :
         row.status + (row.stock == null ? "" : " · " + row.stock);
       const detail = row.detail ? " · " + esc(row.detail) : "";
+      const scope = row.stock == null ? "" : `<small>${row.assigned == null ? "Compartido" : "En este puesto"} · Total ${row.total} · Libres ${row.free}</small>`;
       return `<div class="stall-stock-row">
-        <div><strong>${esc(row.name)}${detail}</strong><small>${esc(row.cat)}</small></div>
+        <div><strong>${esc(row.name)}${detail}</strong><small>${esc(row.cat)}</small>${scope}</div>
         <span class="stock-badge" data-status="${row.status}">${esc(amount)}</span>
       </div>`;
     }).join("") || `<p>${empty}</p>`;
@@ -75,7 +81,7 @@ function stockPanel(item, esc) {
   };
 }
 
-export function stallsScreen(view, {ref, state, sub, split, online, email, revision, esc, money, today, stockRows}) {
+export function stallsScreen(view, {ref, state, sub, split, online, email, revision, esc, money, today, stockRows, savedStall, saveAssignment, cancelAssignment}) {
   const root = document.createElement("div");
   root.id = "stalls";
   view.replaceChildren(root);
@@ -89,7 +95,7 @@ export function stallsScreen(view, {ref, state, sub, split, online, email, revis
   const intro = document.createElement("section");
   intro.innerHTML = `<div class="stall-heading"><h2>Mis puestos</h2>
     ${eligible && online && split ? '<button class="primary" id="add-stall" disabled>+ Nuevo puesto</button>' : ""}</div>
-    <p>Cada vendedor usa su propio correo. Solo ve los artículos que elegís y sus precios. Todos los puestos descuentan del stock general.</p>
+    <p>Cada vendedor usa su propio correo. Solo ve los artículos que elegís y sus precios. Guardá el puesto y tocá <b>Asignar stock</b> para reservar unidades del total. Los productos sin cantidad asignada siguen compartiendo el stock libre.</p>
     <small>Con FeriaApp abierta y conectada, las ventas se incorporan automáticamente. Si cerrás la aplicación, se procesan cuando volvés a entrar.</small>
     <p><a href="./ayuda.html#puestos" target="_blank" rel="noopener">Cómo dar acceso a un vendedor</a></p>
     ${eligible ? "" : '<p>Disponible con Emprendedor y Profesional. <a href="./presentacion.html#contratar" target="_blank" rel="noopener">Ver planes</a></p>'}`;
@@ -105,7 +111,9 @@ export function stallsScreen(view, {ref, state, sub, split, online, email, revis
     const messages = {
       conflict:"Hubo un cambio en otro dispositivo. Tocá Actualizar y revisá los datos.",
       size:"El catálogo del puesto es muy grande. Seleccioná menos productos.",
-      self:"Usá el correo del empleado, distinto del dueño."
+      self:"Usá el correo del empleado, distinto del dueño.",
+      reserved:"La cantidad supera el stock libre. Actualizá los datos y revisá la distribución.",
+      distribution:"Para quitar un artículo con cantidad asignada, borrá su cantidad en Asignar stock y guardá."
     };
     status.textContent = error.code === "permission-denied" ?
       "Revisá el plan y la publicación de las reglas de puestos en Firebase." :
@@ -119,6 +127,8 @@ export function stallsScreen(view, {ref, state, sub, split, online, email, revis
     host.inert = true;
     try {
       if (value.email === email.toLowerCase()) throw Error("self");
+      if (value.selected && available.some(p=>!value.selected.includes(p.id) &&
+          p.stallStock?.some(x=>x.stall===target.id))) throw Error("distribution");
       const data = {...value, version:crypto.randomUUID(), menu:stallMenu(available, value.selected)};
       checkSize(data);
       await runTransaction(ref.firestore, async tx => {
@@ -156,7 +166,7 @@ export function stallsScreen(view, {ref, state, sub, split, online, email, revis
       <p>Solo este correo verificado podrá entrar al enlace. Si cambiás el correo, el acceso anterior deja de funcionar.</p>
       <h3>Productos del puesto</h3>
       <label class="stall-check"><input type="checkbox" name="all" ${current?.selected == null ? "checked" : ""}>Todo el catálogo, incluidos los productos nuevos</label>
-      <small>El stock que figura acá solo lo ves vos. Las cantidades se comparten entre todos los puestos.</small>
+      <small>Estas cantidades son los totales generales. Después de guardar, tocá Asignar stock para completar las cantidades de este puesto.</small>
       <div class="stall-catalog">${categories.map(([cat, rows]) => `
         <details open><summary>${esc(cat)} (${rows.length})</summary>
         <label class="stall-check"><input type="checkbox" data-category>Seleccionar categoría</label>
@@ -205,6 +215,114 @@ export function stallsScreen(view, {ref, state, sub, split, online, email, revis
     fields.stall.focus();
   }
 
+  function allocationEditor(snapshot) {
+    const s = snapshot.data(), id = snapshot.id;
+    const selected = s.selected == null ? null : new Set(s.selected);
+    const rows = inventoryRows(available, stockRows(), id).filter(row =>
+      row.stock != null && (!selected || selected.has(row.id) || row.assigned != null));
+    const collator = new Intl.Collator("es", {numeric:true, sensitivity:"base"});
+    rows.sort((a,b) => collator.compare(a.cat,b.cat) || collator.compare(a.name,b.name) || collator.compare(a.detail,b.detail));
+    const categories = [...new Set(rows.map(r=>r.cat))];
+    const add = $("#add-stall");
+    if (add) add.hidden = true;
+    status.textContent = "";
+    host.innerHTML = `<section><form id="stall-allocation" novalidate>
+      <h2>Asignar stock · ${esc(s.name)}</h2>
+      <p>Escribí cuántas unidades querés dejar en este puesto. Para reponer, ingresá la nueva cantidad total del puesto.</p>
+      <small>Un <b>0</b> indica que el puesto está agotado. Borrá la cantidad para volver al stock compartido. Solo vos ves estos datos.</small>
+      ${rows.length ? `<div class="stall-stock-tools">
+        <input type="search" placeholder="Buscar producto o variante…" aria-label="Buscar para asignar">
+        <select aria-label="Categoría del producto"><option value="">Todas las categorías</option>
+        ${categories.map(cat=>'<option>'+esc(cat)+'</option>').join("")}</select>
+      </div>
+      <small>Las unidades reservadas dejan de estar libres para tu venta directa y tu tienda online. Los packs se cuentan por unidad suelta.</small>
+      <div id="allocation-rows"></div>
+      <p data-empty hidden>Sin resultados para este filtro.</p>` : ""}
+      <small>Para incluir un producto sin control, activá <b>Controlar stock</b> en Productos y guardá su cantidad.</small>
+      <div class="allocation-save">
+        <small role="status" data-allocation-status></small>
+        <div class="stall-actions">
+          ${rows.length?'<button class="primary" disabled>Guardar cantidades</button>':""}
+          <button type="button" data-cancel>Volver</button>
+        </div>
+      </div>
+    </form></section>`;
+    const form = $("#stall-allocation"), changes = new Map();
+    const submit = form.querySelector(".primary"), message = form.querySelector("[data-allocation-status]");
+    form.scrollIntoView({block:"start"});
+    form.querySelector("[data-cancel]").onclick = async () => {
+      if (!changes.size || await confirmar("¿Volver sin guardar las cantidades?")) cancelAssignment();
+    };
+    if (!rows.length) { form.onsubmit = e => e.preventDefault(); return; }
+    const list = $("#allocation-rows"), search = form.querySelector("input"), category = form.querySelector("select");
+    const entries = rows.map(row => {
+      const label = document.createElement("label");
+      label.className = "allocation-row";
+      const name = row.name + (row.detail ? " · " + row.detail : "");
+      const current = row.assigned ?? null;
+      const initial = Math.max(0, current || 0);
+      const max = !eligible || (selected && !selected.has(row.id)) ? initial : initial + Math.max(0, row.free);
+      label.innerHTML = `<span><small>${esc(row.cat)}</small><strong>${esc(name)}</strong>
+        <small>Total ${row.total} · En otros puestos ${row.reserved-initial}</small>
+        <small data-balance></small></span>
+        <span>En el puesto<input type="number" min="0" max="${max}" step="1" inputmode="numeric"
+        placeholder="Compartido" aria-label="Cantidad para ${esc(name)}" value="${current ?? ""}"></span>`;
+      list.append(label);
+      const input = label.querySelector("input"), balance = label.querySelector("[data-balance]");
+      function update() {
+        const value = input.validity.badInput ? NaN : input.value === "" ? null : input.valueAsNumber;
+        const changed = value !== current;
+        const invalid = changed && value !== null && (!Number.isSafeInteger(value) || value < 0 || value > max);
+        const left = row.free + initial - Math.max(0,value || 0);
+        input.setAttribute("aria-invalid", String(invalid));
+        label.classList.toggle("edited", changed);
+        balance.textContent = invalid ? "Ingresá un entero de 0 a " + max + "." :
+          value < 0 ? "Faltan " + -value + " en el puesto. Revisá el recuento." :
+          left < 0 ? "Faltan " + -left + " para cubrir lo asignado." :
+          (changed ? "Quedarán libres " : "Libres ") + left;
+        if (changed) changes.set(row, {value,invalid,input});
+        else changes.delete(row);
+        const errors = [...changes.values()].filter(x=>x.invalid).length;
+        submit.disabled = !changes.size;
+        message.textContent = errors ? "Revisá las cantidades marcadas antes de guardar." :
+          changes.size ? "Cambios por guardar: " + changes.size : "";
+      }
+      input.oninput = update;
+      update();
+      return {label,row};
+    });
+    function filter() {
+      const query = normalize(search.value);
+      for (const {label,row} of entries) {
+        label.hidden = !!(category.value && category.value !== row.cat) || !row.keywords.includes(query);
+      }
+      form.querySelector("[data-empty]").hidden = entries.some(x=>!x.label.hidden);
+      list.scrollTop = 0;
+    }
+    search.oninput = category.onchange = filter;
+    search.onkeydown = e => { if (e.key === "Enter") e.preventDefault(); };
+    form.onsubmit = async event => {
+      event.preventDefault();
+      if (saving || !changes.size || !root.isConnected) return;
+      const invalid = [...changes.values()].find(x=>x.invalid);
+      if (invalid) {
+        search.value = category.value = "";
+        filter();
+        invalid.input.focus();
+        return;
+      }
+      const next = structuredClone(state);
+      const products = new Map(next.products.map(p=>[p.id,p]));
+      try {
+        for (const [row,{value}] of changes) assignUnits(products.get(row.id),id,row.optionId,value);
+        saving = true;
+        submit.disabled = true;
+        await saveAssignment(next, {id,version:s.version});
+      } catch (error) { showError(error); }
+      finally { saving = false; submit.disabled = false; }
+    };
+  }
+
   function card(snapshot) {
     const s = snapshot.data(), id = snapshot.id;
     const item = document.createElement("section");
@@ -216,18 +334,30 @@ export function stallsScreen(view, {ref, state, sub, split, online, email, revis
       <p data-totals></p>
       <div class="stall-actions">
        ${active ? '<button class="primary" data-copy>Copiar enlace</button>' : ""}
+       ${eligible || available.some(p=>p.stallStock?.some(x=>x.stall===id)) ? '<button data-assign>Asignar stock</button>' : ""}
        ${eligible ? '<button data-edit-stall>Editar puesto</button>' : ""}
        ${eligible || s.enabled ? '<button data-toggle>' + (s.enabled ? 'Pausar acceso' : 'Reactivar') + '</button>' : ""}
       </div>`;
     const selected = s.selected == null ? null : new Set(s.selected);
     const updateStock = stockPanel(item, esc);
+    if (item.querySelector("[data-assign]")) item.querySelector("[data-assign]").onclick = () => allocationEditor(snapshot);
+    if (id === savedStall) {
+      const panel = item.querySelector(".stall-stock");
+      panel.open = true;
+      const notice = document.createElement("p");
+      notice.setAttribute("role","status");
+      notice.textContent = "Cantidades guardadas.";
+      item.insertBefore(notice, panel);
+      requestAnimationFrame(()=>item.scrollIntoView({block:"start"}));
+    }
     refreshCards.push((totals, inventory) => {
       const count = selected ? available.filter(p => selected.has(p.id)).length : available.length;
       const title = selected ? count + (count === 1 ? " producto" : " productos") : "Todo el catálogo";
       const sales = totals.get(id) || {sum:0,count:0};
       item.querySelector("[data-totals]").textContent =
         title + " · Hoy, " + sales.count + (sales.count === 1 ? " venta · " : " ventas · ") + money(sales.sum);
-      updateStock(selected ? inventory.filter(row => selected.has(row.id)) : inventory);
+      updateStock(inventoryRows(selected ? available.filter(p=>selected.has(p.id)) : available,
+        selected ? inventory.filter(row=>selected.has(row.id)) : inventory, id));
     });
     if (active) item.querySelector("[data-copy]").onclick = async e => {
       const b = e.currentTarget;
@@ -280,12 +410,12 @@ export function stallsScreen(view, {ref, state, sub, split, online, email, revis
       t.count++;
       totals.set(line.stallId, t);
     }
-    const inventory = inventoryRows(available, stockRows());
+    const inventory = stockRows();
     for (const update of refreshCards) update(totals, inventory);
   }
   list();
   return (newRevision, day) => {
-    if (!root.isConnected || saving || $("#stall-form")) return false;
+    if (!root.isConnected || saving || $("#stall-form") || $("#stall-allocation")) return false;
     revision = newRevision;
     today = day;
     available = state.products.filter(p => !p.trashed);

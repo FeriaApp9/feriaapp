@@ -1,8 +1,9 @@
+import {freeUnits} from "./stock-puestos.js";
 // Shared by the full checkout and one-tap sales. Money is stored in cents.
 export const payments = ["Efectivo", "Transferencia", "QR", "Tarjeta"];
 export const tracksStock = (p) => p.trackStock !== false;
 export const stockOf = (p, o) =>
-  !tracksStock(p) ? Infinity : p.mode === "variants" ? o.stock : Math.floor(p.stock / (o?.size || 1));
+  !tracksStock(p) ? Infinity : Math.max(0, Math.floor(freeUnits(p, o) / (o?.size || 1)));
 
 export function saleLine(p, o, qty) {
   const size = o?.size || 1;

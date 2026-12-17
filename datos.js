@@ -1,3 +1,4 @@
+import {assignedAt, freeUnits, validateDistribution} from "./stock-puestos.js";
 import {
   collection, doc, getDocFromServer, getDocsFromServer, increment, query, runTransaction, where
 } from "https://www.gstatic.com/firebasejs/10.12.5/firebase-firestore.js";
@@ -165,7 +166,7 @@ export async function openBusiness(ref, snapshot, active, initial, copy) {
   }
 }
 
-export async function saveBusiness(ref, before, next, revision, split, unpublishId, syncShop, catalog, plan) {
+export async function saveBusiness(ref, before, next, revision, split, unpublishId, syncShop, catalog, plan, assignment = null) {
   if (next.products.length > Math.max(capacity(plan), before.products.length)) throw Error("limit");
   const data = split ? header(next, revision + 1) : {state: next, revision: revision + 1};
   let large = checkSize(data);
@@ -174,6 +175,7 @@ export async function saveBusiness(ref, before, next, revision, split, unpublish
     const prior = new Map(before.products.map(p => [p.id, p]));
     for (const p of next.products) {
       if (JSON.stringify(p) === JSON.stringify(prior.get(p.id))) continue;
+      validateDistribution(prior.get(p.id), p);
       const value = productDocument(p);
       large = checkSize(value) || large;
       changes.push([doc(ref, "products", p.id), value]);
@@ -188,6 +190,10 @@ export async function saveBusiness(ref, before, next, revision, split, unpublish
   const stalls = split ? await changedStalls(ref, before, next, plan) : [];
   return runTransaction(ref.firestore, async tx => {
     checkRevision(await tx.get(ref), revision, split);
+    if (assignment) {
+      const stall = await tx.get(doc(ref, "stalls", assignment.id));
+      if (!split || !stall.exists() || stall.data().version !== assignment.version) throw Error("conflict");
+    }
     const menus = [];
     for (const snapshot of await Promise.all(stalls.map(target => tx.get(target)))) {
       const s = snapshot.data();
@@ -246,7 +252,14 @@ export function applyTicket(products, lines, offline) {
     }
     if (!offline && p.trashed) throw Error("conflict");
     if (!tracksStock(p)) continue;
-    if (!offline && (variant || p).stock < units) throw Error("stock");
+    if (!offline && freeUnits(p, variant) < units) throw Error("stock");
+    // Las ventas del vendedor ya se cobraron. Conservamos el faltante aunque
+    // la venta se reciba después de agotar las unidades de este puesto.
+    const allocation = line.stallId && assignedAt(p, line.stallId, variant ? variant.id : null);
+    if (allocation) {
+      if (!Number.isSafeInteger(allocation.qty - units)) throw Error("quantity");
+      allocation.qty -= units;
+    }
     const change = changes.get(p.id) || {stock: 0, variants: new Map()};
     change.stock -= units;
     p.stock -= units;
@@ -346,6 +359,11 @@ export async function commitTicket(ref, lines, offline, updateCatalog, staffRef 
     const changes = applyTicket(products, sales, offline);
     for (const [id, change] of changes) {
       const counters = {stock: increment(change.stock)};
+      // La misma transacción confirma el recibo y ambos saldos. El documento
+      // ya se leyó dentro de la transacción, por lo que un reintento lo recalcula.
+      if (order && products.get(id).stallStock) {
+        counters.item = {stallStock:products.get(id).stallStock};
+      }
       if (change.variants.size) {
         counters.variants = Object.fromEntries([...change.variants].map(([key, delta]) => [key, increment(delta)]));
       }

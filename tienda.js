@@ -1,12 +1,11 @@
+import {freeUnits} from "./stock-puestos.js";
 import {tracksStock} from "./ventas.js";
 
 function stock(product, option, visible) {
   if (!tracksStock(product)) return 1; // Public availability flag, never a physical count.
-  let count = product.stock;
-  if (product.mode === "variants" && option) count = option.stock;
-  if (product.mode === "variants" && !option) {
-    count = product.options.reduce((total, o) => total + Math.max(0, o.stock), 0);
-  }
+  const count = product.mode === "variants" && !option
+    ? product.options.reduce((total, o) => total + Math.max(0, freeUnits(product, o)), 0)
+    : freeUnits(product, option);
   const available = Math.max(0, Math.floor(count / (option?.size || 1)));
   return visible ? available : Number(available > 0);
 }

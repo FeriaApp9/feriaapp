@@ -96,6 +96,7 @@ module.exports = async function({env,page,open,state,loaded,ready,tab,origin,ema
     await loaded(owner);
     return (await state(owner)).db;
   };
+  if (process.env.ALLOCATION_TESTS) return require("./stock-puestos-ui.cjs")({owner,uid,root,a,b,first,second,tab,waitSales,reload,loaded,state,errors});
   const stockPanel = name => owner.locator(".stall-card").filter({hasText:name}).locator(".stall-stock");
   const north = stockPanel("Playa Norte"), south = stockPanel("Playa Sur");
   const entries = panel => panel.locator(".stall-stock-row");

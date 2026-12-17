@@ -1,3 +1,4 @@
+import {balanceStatus, freeUnits, reservedUnits} from "./stock-puestos.js";
 import {accountContractLink, contractLink, rememberInvitation, showInvitation} from "./referidos.js";
 import {calendar, editFair, eventForSale, eventLabel, fairInfo, portions, showExpenses} from "./ferias.js";
 import {historySelection, showHistory} from "./historial.js";
@@ -33,7 +34,9 @@ function messageFor(error) {
     limit: quotaReached(sub?.plan),
     batch: "Hay demasiados cambios para guardarlos juntos. Guardá en grupos más chicos.",
     conflict: "Otro dispositivo modificó los datos. Revisá la información actualizada antes de repetir la operación.",
-    stock: "Otro dispositivo vendió las últimas unidades. Revisá las cantidades antes de cobrar.",
+    stock: "No quedan suficientes unidades libres. Revisá el stock y las cantidades asignadas a puestos.",
+    reserved: "Hay unidades reservadas en puestos. Revisá las cantidades en Puestos → Asignar stock antes de reducir el total.",
+    distribution: "Antes de quitar este producto, cambiar variantes o desactivar el control, borrá sus cantidades en Puestos → Asignar stock.",
     device: "El navegador no pudo guardar la venta en este dispositivo. Revisá el espacio disponible.",
     pending: "Primero sincronizá las ventas pendientes de este dispositivo."
   };
@@ -220,7 +223,7 @@ function offlineSettings(view) {
   };
 }
 
-async function save(next, unpublishId = null) {
+async function save(next, unpublishId = null, assignment = null) {
   if (busy || !user) return false;
   if (locked()) { aviso("Tu suscripción no está activa."); render(); return false; }
   if (offline || pending || !navigator.onLine) {
@@ -232,14 +235,14 @@ async function save(next, unpublishId = null) {
   busy = true;
   $("view").inert = true;
   try {
-    const result = await saveBusiness(businessRef(owner), db, next, revision, split, unpublishId, syncShop, makeCatalog, sub?.plan);
+    const result = await saveBusiness(businessRef(owner), db, next, revision, split, unpublishId, syncShop, makeCatalog, sub?.plan, assignment);
     if (user?.uid !== owner) return false;
     if (result.shop !== undefined) { shop = result.shop; shopReady = true; }
     db = next;
     revision++;
     await remember(owner);
     if (user?.uid !== owner) return false;
-    render();
+    render(assignment?.id);
     if (result.large) aviso("Cambio guardado. Un documento supera los 700 KB y se acerca al límite. Contactá a soporte.");
     updateDoc(doc(store, "subscriptions", owner), {email: user.email, name: next.name, lastSeenAt: serverTimestamp()}).catch(() => {});
     return true;
@@ -577,7 +580,7 @@ function stockInput(value,global=false){
 }
 function stockState(x,base){
  const limit=x.stockLimit??base
- return {limit,status:x.stock<0?"Faltante":x.stock===0?"Agotado":x.stock<=limit?"Stock bajo":"Disponible"}
+ return {limit,status:balanceStatus(x.stock,limit)}
 }
 function badge(x,base){
  const {status}=stockState(x,base)
@@ -586,7 +589,8 @@ function badge(x,base){
 function stockList(state,base){
  return activeProducts(state).filter(tracksStock).flatMap(p=>(p.mode==="variants"?p.options:[p]).map(x=>({
   id:p.id,key:JSON.stringify([p.id,x===p?null:x.id]),name:p.name,cat:p.cat||"General",
-  variant:x===p?"":x.label,stock:x.stock,...stockState(x,base)
+  variant:x===p?"":x.label,optionId:x===p?null:x.id,stock:x.stock,
+  reserved:reservedUnits(p,x===p?null:x.id),free:freeUnits(p,x),...stockState(x,base)
  })))
 }
 function stockNotice(before,after){
@@ -805,6 +809,7 @@ function optionsEditor(p){
  install(p,false)
  return async (row,n)=>{
   if(!track.checked)row.trackStock=false
+  if(p.id===row.id&&p.stallStock)row.stallStock=structuredClone(p.stallStock)
   if(p.defaultStockLimit!=null)row.defaultStockLimit=p.defaultStockLimit
   if(current!=="variants"&&threshold.value!=="")row.stockLimit=Number(threshold.value)
   if(p.templates)row.templates=structuredClone(p.templates)
@@ -873,7 +878,7 @@ function showSales(view) {
     change("Vender");
   };
   if (!available.length) {
-    view.innerHTML = "<section>Para vender, cargá un producto con stock o desmarcá «Controlar stock» en Productos.</section>";
+    view.innerHTML = "<section>No hay productos disponibles para vender. Revisá el stock libre y las cantidades asignadas en Puestos.</section>";
   } else if (quick) {
     quickSale(view, available, salePrefs, {
       money: m, escape: esc, photo: photoMarkup, connect: photoConnect, warn: aviso,
@@ -960,7 +965,7 @@ function fullSale(available) {
   function remaining(p, o) {
     if (!tracksStock(p)) return Infinity;
     const item = p.mode === "variants" ? o : p;
-    return Math.floor((item.stock - (reserved.get(item) || 0)) / (o?.size || 1));
+    return Math.max(0,Math.floor((freeUnits(p, o) - (reserved.get(item) || 0)) / (o?.size || 1)));
   }
   function basketChanged() {
     reserved.clear();
@@ -1110,7 +1115,7 @@ function stockEditor(view){
  <div class="grid"><label>Buscar producto o variante<input type="search" id="stock-search"></label>
  <label>Categoría<select id="stock-category"><option value="">Todas</option>${categories.map(cat=>'<option>'+esc(cat)+'</option>').join("")}</select></label></div>
  ${photos.size?'<button type="button" data-connect-drive>Conectar Drive para ver fotos</button>':""}
- <p>Ingresá la cantidad que tenés de cada artículo.</p>
+ <p>Ingresá el total de cada artículo, incluidas las unidades que están en los puestos.</p>
  ${activeProducts().some(p=>!tracksStock(p))?"<small>Los productos sin control de stock no aparecen en esta lista. Podés cambiarlo en Productos → Editar.</small>":""}<div id="stock-items"></div>
  <p id="stock-empty" hidden>Sin productos para mostrar.</p>
  <div class="stock-save"><button id="bulk-save" class="primary">Guardar cambios</button>
@@ -1127,8 +1132,9 @@ function stockEditor(view){
   const label=document.createElement("label")
   label.className="stock-entry"
   const detail=row.variant||(packs.has(row.id)?"Unidades sueltas para todos los packs":"")
+  const distribution=row.reserved?'<small>En puestos: '+row.reserved+' · '+(row.free<0?'Faltan '+(-row.free)+' para cubrir lo asignado':'Libres: '+row.free)+'</small>':''
   const thumb=photos.has(row.id)?'<span class="stock-thumb">'+photoMarkup(photos.get(row.id))+'</span>':""
-  label.innerHTML='<span class="stock-product">'+thumb+'<span><strong>'+esc(row.name)+'</strong><small>'+esc(detail)+'</small></span></span>'+
+  label.innerHTML='<span class="stock-product">'+thumb+'<span><strong>'+esc(row.name)+'</strong><small>'+esc(detail)+'</small>'+distribution+'</span></span>'+
    '<input type="number" inputmode="numeric" min="0" step="1" required value="'+esc(row.stock)+'">'
   const input=label.querySelector("input")
   input.oninput=()=>{
@@ -1160,6 +1166,10 @@ function stockEditor(view){
    if(!input.validity.valid||!Number.isSafeInteger(qty)||qty<0){
     $("stock-category").value="";$("stock-search").value="";filter()
     input.focus();$("bulk-status").textContent="Ingresá una cantidad entera de cero en adelante.";return
+   }
+   if(qty<row.reserved){
+    $("stock-category").value="";$("stock-search").value="";filter()
+    input.focus();$("bulk-status").textContent="Hay "+row.reserved+" unidades en puestos. Primero ajustá las cantidades en Puestos.";return
    }
    const p=products.get(row.id)
    if(p.mode==="variants"){
@@ -1278,7 +1288,7 @@ function catalogPanel(v,base){
  draw()
  photoConnect(v)
 }
-function render(){refreshStalls=null;syncStatus();updateEventBar(); $("brand").textContent=db.name+" · "+fairInfo(db.event).name;$("nav").innerHTML=["Inicio","Vender","Productos","Stock","Historial","Gastos","Mi tienda online","Puestos","Configuración"].map(t=>'<button class="'+(t===tab?"primary":"")+'" data-tab="'+t+'" aria-current="'+(t===tab?'page':'false')+'">'+navIcon(t)+'<span>'+t+'</span></button>').join("");$("nav").querySelectorAll("button").forEach(b=>b.onclick=()=>change(b.dataset.tab));let v=$("view"); if(!user)return; subscriptionLabel(); $("nav").insertAdjacentHTML("beforeend",'<button id="refresh">Actualizar</button><button id="logout">Cerrar sesión</button>'); $("refresh").onclick=()=>{if(!busy)load(user)}; $("logout").onclick=logout;
+function render(savedStall){refreshStalls=null;syncStatus();updateEventBar(); $("brand").textContent=db.name+" · "+fairInfo(db.event).name;$("nav").innerHTML=["Inicio","Vender","Productos","Stock","Historial","Gastos","Mi tienda online","Puestos","Configuración"].map(t=>'<button class="'+(t===tab?"primary":"")+'" data-tab="'+t+'" aria-current="'+(t===tab?'page':'false')+'">'+navIcon(t)+'<span>'+t+'</span></button>').join("");$("nav").querySelectorAll("button").forEach(b=>b.onclick=()=>change(b.dataset.tab));let v=$("view"); if(!user)return; subscriptionLabel(); $("nav").insertAdjacentHTML("beforeend",'<button id="refresh">Actualizar</button><button id="logout">Cerrar sesión</button>'); $("refresh").onclick=()=>{if(!busy)load(user)}; $("logout").onclick=logout;
 if(locked()){const notice=document.createElement("section");notice.setAttribute("role","alert");notice.innerHTML="<h2>Suscripción no activa</h2><p>Tu cuenta está suspendida o vencida. Contactá al administrador para renovarla. Tus datos siguen guardados y podés consultar o exportar el historial.</p><button id='locked-backup'>Descargar respaldo</button>";if(!["Inicio","Historial"].includes(tab)){v.replaceChildren(notice);$("locked-backup").onclick=()=>download("feriaapp-respaldo.json",JSON.stringify(db,null,2),"application/json");return}if(tab==="Inicio"){v.replaceChildren(notice);$("locked-backup").onclick=()=>download("feriaapp-respaldo.json",JSON.stringify(db,null,2),"application/json");return}}
 if(!locked()&&(!db.name.trim()||db.name==="Mi comercio")){
  $("nav").querySelectorAll("[data-tab]").forEach(b=>b.disabled=true);
@@ -1292,11 +1302,12 @@ if(tab==="Stock"){stockEditor(v);return}
 if(tab==="Mi tienda online"){shopScreen();return}
 if(tab==="Puestos"){
   refreshStalls = stallsScreen(v, {ref:businessRef(user.uid), state:db, sub, split, online:navigator.onLine && !offline && !pending,
-    email:user.email, revision, esc, money:m, today:date(), stockRows:()=>stockList(db,defaultLimit())});
+    email:user.email, revision, esc, money:m, today:date(), stockRows:()=>stockList(db,defaultLimit()),
+    savedStall, saveAssignment:(next,assignment)=>save(next,null,assignment), cancelAssignment:()=>change("Puestos")});
   return
 }
 if(tab==="Inicio"){const today=date();let sales=db.sales.filter(s=>s.date===today),ex=db.expenses.flatMap(portions).filter(s=>s.date===today),rev=sum(sales,s=>s.price*s.qty),cost=sum(sales,s=>saleCost(s)),expenses=sum(ex,s=>s.amount);let groups={};db.sales.forEach(s=>{let g=groups[JSON.stringify([s.pid,s.optionLabel||""])]||(groups[JSON.stringify([s.pid,s.optionLabel||""])]={name:titleOf(s),qty:0,profit:0,cost:0});g.qty+=unitsSold(s);g.cost+=saleCost(s);g.profit+=(s.price*s.qty-saleCost(s))});v.innerHTML='<h2>Hoy · '+date()+'</h2><div class="grid">'+tile("Ingresos",m(rev))+tile("Costo vendido",m(cost))+tile("Ganancia bruta",m(rev-cost))+tile("Ganancia sobre costo",pct(rev-cost,cost))+tile("Gastos",m(expenses))+tile("Resultado",m(rev-cost-expenses))+tile("Resultado sobre costos y gastos",pct(rev-cost-expenses,cost+expenses))+tile("Unidades",sum(sales,unitsSold))+'</div><section id="inventory"></section><section><h2>Cobros de hoy</h2>'+table(["Medio","Total"],payments.map(p=>[p,m(sum(sales.filter(s=>s.pay===p),s=>s.price*s.qty))]))+'</section><section><h2>Ventas por categoría · Hoy</h2>'+categoryReport(sales)+'</section><section><h2>Ventas por categoría · Histórico</h2>'+categoryReport(db.sales)+'</section><section><h2>Productos más vendidos · Histórico</h2>'+table(["Artículo","Unidades","Ganancia bruta","% sobre costo"],Object.values(groups).sort((a,b)=>b.qty-a.qty).map(g=>[esc(g.name),g.qty,m(g.profit),pct(g.profit,g.cost)]))+'</section>';inventoryPanel();return}
-if(tab==="Productos"){const base=defaultLimit();let p=activeProducts().find(x=>x.id===edit)||{},draftPhoto=p.photo||null;form('<h2>'+(edit?"Editar":"Nuevo")+' producto</h2>'+field("Nombre","name","text",p.name)+('<label>Categoría<select id="cat-select">'+categoryList().map(c=>'<option value="'+esc(c)+'" '+(c===(p.cat||"General")?"selected":"")+'>'+esc(c)+'</option>').join("")+'<option value="">＋ Agregar nueva categoría</option></select></label><label id="cat-new-label" hidden>Nueva categoría<input id="cat" maxlength="100" placeholder="Ej. Abanicos" value="'+esc(p.cat||"General")+'"></label>')+'<div id="options-editor"></div>'+field("Costo unitario ($)" ,"cost","number",(p.cost||0)/100,'min="0" step=".01"')+field("Costo adicional ($)","extra","number",(p.extra||0)/100,'min="0" step=".01"')+field("Precio de venta ($)","price","number",(p.price||0)/100,'min="0" step=".01"')+field("Stock disponible","stock","number",p.stock||0,'min="0" step="1"')+'<div class="drive-tools"><button type="button" id="pick-photo">Elegir / subir foto desde Drive</button><button type="button" id="remove-photo">Quitar foto</button></div><div id="photo-preview" class="drive-preview"></div><small id="photo-status" class="drive-status"></small><label>Ganancia deseada sobre costo (%)<input id="markup" type="number" step="any" min="-100" placeholder="Ej. 300"></label><p id="calc"></p>',async()=>{const owner=user;let row={id:edit||uid(),name:$("form").dataset.template||$("name").value.trim(),cat:$("cat").value.trim(),cost:num("cost"),extra:num("extra"),price:num("price"),stock:Number($("stock").value)};if(!row.name||!row.cat){aviso("Ingresá nombre y categoría");return}row.cat=categoryList().find(c=>c.toLocaleLowerCase("es")===row.cat.toLocaleLowerCase("es"))||row.cat;if(draftPhoto){row.photo=draftPhoto;if(p.publicPhotoId===draftPhoto.id)row.publicPhotoId=p.publicPhotoId;if(p.cloudPhotoId===draftPhoto.id)row.cloudPhotoId=p.cloudPhotoId;}let n=structuredClone(db);try{if(!await applyOptions(row,n))return}catch(e){aviso(e.message);return}if($("form").dataset.template){await save(n);return}n.products=n.products.filter(x=>x.id!==row.id).concat(row);
+if(tab==="Productos"){const base=defaultLimit();let p=activeProducts().find(x=>x.id===edit)||{},draftPhoto=p.photo||null;form('<h2>'+(edit?"Editar":"Nuevo")+' producto</h2>'+field("Nombre","name","text",p.name)+('<label>Categoría<select id="cat-select">'+categoryList().map(c=>'<option value="'+esc(c)+'" '+(c===(p.cat||"General")?"selected":"")+'>'+esc(c)+'</option>').join("")+'<option value="">＋ Agregar nueva categoría</option></select></label><label id="cat-new-label" hidden>Nueva categoría<input id="cat" maxlength="100" placeholder="Ej. Abanicos" value="'+esc(p.cat||"General")+'"></label>')+'<div id="options-editor"></div>'+field("Costo unitario ($)" ,"cost","number",(p.cost||0)/100,'min="0" step=".01"')+field("Costo adicional ($)","extra","number",(p.extra||0)/100,'min="0" step=".01"')+field("Precio de venta ($)","price","number",(p.price||0)/100,'min="0" step=".01"')+field(p.stallStock?"Stock total, incluidos los puestos":"Stock disponible","stock","number",p.stock||0,'min="0" step="1"')+'<div class="drive-tools"><button type="button" id="pick-photo">Elegir / subir foto desde Drive</button><button type="button" id="remove-photo">Quitar foto</button></div><div id="photo-preview" class="drive-preview"></div><small id="photo-status" class="drive-status"></small><label>Ganancia deseada sobre costo (%)<input id="markup" type="number" step="any" min="-100" placeholder="Ej. 300"></label><p id="calc"></p>',async()=>{const owner=user;let row={id:edit||uid(),name:$("form").dataset.template||$("name").value.trim(),cat:$("cat").value.trim(),cost:num("cost"),extra:num("extra"),price:num("price"),stock:Number($("stock").value)};if(!row.name||!row.cat){aviso("Ingresá nombre y categoría");return}row.cat=categoryList().find(c=>c.toLocaleLowerCase("es")===row.cat.toLocaleLowerCase("es"))||row.cat;if(draftPhoto){row.photo=draftPhoto;if(p.publicPhotoId===draftPhoto.id)row.publicPhotoId=p.publicPhotoId;if(p.cloudPhotoId===draftPhoto.id)row.cloudPhotoId=p.cloudPhotoId;}let n=structuredClone(db);try{if(!await applyOptions(row,n))return}catch(e){aviso(e.message);return}if($("form").dataset.template){await save(n);return}n.products=n.products.filter(x=>x.id!==row.id).concat(row);
  const editing=edit
  edit=null
  if(await save(n)){
