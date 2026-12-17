@@ -20,7 +20,7 @@ export CLOUDSDK_CORE_LOG_HTTP=false
 google_iam() { gcloud --project="$project" iam "$@"; }
 
 printf '%s\n' "FeriaApp • Configuración de bajas en $project" \
-  "Se crearán una cuenta técnica y un rol limitado a los siete permisos de Firestore y Authentication." \
+  "Se verificarán la cuenta técnica y los siete permisos de Firestore y Authentication. Se creará solo lo que falte." \
   "La clave privada se destina únicamente al secreto FIREBASE_SERVICE_ACCOUNT del Worker $service." \
   "No se borrarán usuarios ni fotos. No compartas la clave, tampoco por chat."
 read -r -p "Escribí FERIA para continuar o pulsá Enter para salir. " approval
@@ -29,11 +29,42 @@ read -r -p "Escribí FERIA para continuar o pulsá Enter para salir. " approval
 directory="$(mktemp -d "$HOME/feriaapp-bajas.XXXXXXXX")"
 key="$directory/feriaapp-bajas.json"
 
-if ! google_iam roles describe "$role" --format=json >"$directory/role" 2>/dev/null; then
-  google_iam roles create "$role" --title="FeriaApp bajas" --description="$description" \
-    --stage=GA --permissions="$permissions" --format=none
-  google_iam roles describe "$role" --format=json >"$directory/role"
-fi
+# IAM puede tardar más de un minuto en mostrar recursos recién creados.
+# Solo se repiten las lecturas. Nunca repetir la generación de claves.
+ensure_resource() {
+  local group="$1" item="$2" output="$3" delay
+  shift 3
+  local error_file="$directory/iam-error"
+  if google_iam "$group" describe "$item" --format=json >"$output" 2>"$error_file"; then
+    return 0
+  fi
+  if ! grep -Eqi 'NOT_FOUND|not found|does not exist' "$error_file"; then
+    cat "$error_file" >&2
+    return 1
+  fi
+  if ! google_iam "$group" create "$@" --format=none 2>"$error_file"; then
+    if ! grep -Eqi 'ALREADY_EXISTS|already exists' "$error_file"; then
+      cat "$error_file" >&2
+      return 1
+    fi
+  fi
+  printf 'Esperando que Google confirme %s…\n' "$item"
+  for delay in 1 2 4 8 16 30 30; do
+    sleep "$delay"
+    if google_iam "$group" describe "$item" --format=json >"$output" 2>"$error_file"; then
+      return 0
+    fi
+    if ! grep -Eqi 'NOT_FOUND|not found|does not exist' "$error_file"; then
+      cat "$error_file" >&2
+      return 1
+    fi
+  done
+  cat "$error_file" >&2
+  stop_setup "Google aún no confirmó el recurso. Reintentá con bash configurar-bajas.sh en unos minutos."
+}
+
+ensure_resource roles "$role" "$directory/role" "$role" --title="FeriaApp bajas" \
+  --description="$description" --stage=GA --permissions="$permissions"
 python3 - "$directory/role" "$permissions" "$description" <<'PY'
 import json,sys
 role=json.load(open(sys.argv[1]))
@@ -41,10 +72,8 @@ if role.get("deleted") or role.get("stage")!="GA" or role.get("description")!=sy
     sys.exit("El rol existente no coincide con los permisos de FeriaApp. No se asignó.")
 PY
 
-if ! google_iam service-accounts describe "$account" --format=json >"$directory/account" 2>/dev/null; then
-  google_iam service-accounts create "$service" --display-name="FeriaApp bajas" --description="$description" --format=none
-  google_iam service-accounts describe "$account" --format=json >"$directory/account"
-fi
+ensure_resource service-accounts "$account" "$directory/account" "$service" \
+  --display-name="FeriaApp bajas" --description="$description"
 python3 - "$directory/account" "$account" "$description" <<'PY'
 import json,sys
 account=json.load(open(sys.argv[1]))
