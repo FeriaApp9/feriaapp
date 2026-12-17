@@ -1,13 +1,19 @@
 // Only these projected fields may leave the owner's private catalog.
 export const allowsStalls = plan => ["emprendedor", "profesional"].includes(plan);
 
-export function stallMenu(products, selected = null) {
+// A thumbnail is an owner-approved image, never a remote URL or Drive identifier.
+export const validPreview = value => typeof value === "string" && value.length <= 16000 &&
+  /^data:image\/(webp|jpeg);base64,[A-Za-z0-9+/]+={0,2}$/.test(value);
+
+export function stallMenu(products, selected = null, previous = null, changedPhotos = null) {
   const allowed = selected && new Set(selected);
   const menu = Object.create(null);
   for (const p of products) {
     if (p.trashed || (allowed && !allowed.has(p.id))) continue;
     const options = p.mode ? p.options : [{id:"unit", price:p.price}];
+    const preview = previous?.[p.id]?.preview;
     menu[p.id] = {
+      ...(p.photo?.id && !changedPhotos?.has(p.id) && validPreview(preview) ? {preview} : {}),
       name:p.name, cat:p.cat || "General", mode:p.mode || "simple", axis:p.axis || "",
       choices:Object.fromEntries(options.map(o => [o.id, {
         price:o.price, label:o.label || "", size:o.size || 1

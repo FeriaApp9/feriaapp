@@ -2,7 +2,8 @@ import {initializeApp} from "https://www.gstatic.com/firebasejs/10.12.5/firebase
 import {getAuth,onAuthStateChanged,signOut,createUserWithEmailAndPassword,signInWithEmailAndPassword,sendPasswordResetEmail,sendEmailVerification,reload} from "https://www.gstatic.com/firebasejs/10.12.5/firebase-auth.js";
 import {getFirestore,doc,onSnapshot,setDoc,getDocFromServer,serverTimestamp} from "https://www.gstatic.com/firebasejs/10.12.5/firebase-firestore.js";
 import {quickSale,salePreferences} from "./ventas.js";
-import {saleProducts} from "./menu-puesto.js";
+import {saleProducts,validPreview} from "./menu-puesto.js";
+import {PHOTO_SERVICE} from "./fotos.js";
 import {staffStorage} from "./sin-conexion.js";
 import {confirmar} from "./dialogos.js";
 
@@ -85,6 +86,7 @@ $("verified").onclick = () => authenticate(async () => {
 
 function resetView() {
   active?.stop?.();
+  active?.stopPictures?.();
   clearTimeout(active?.timer);
   clearTimeout(active?.expiry);
   active = null;
@@ -178,8 +180,147 @@ async function flush(session) {
   } finally { session.sending = false; }
 }
 
+// La vista de fotos está separada del botón de cobro. La URL se construye
+// únicamente para un producto del puesto con foto pública vigente.
+function showStallPictures(session, stall) {
+  const root = $("view").querySelector("#quick-sale");
+  if (!root) return;
+  const hint = root.querySelector(".quick-hint"), initial = hint.textContent;
+  const saleButtons = [...root.querySelectorAll("[data-quick-id]")];
+  const tiles = new Map();
+  const toggle = document.createElement("button");
+  toggle.type = "button";
+  toggle.id = "seller-only-photos";
+  toggle.textContent = "Con foto";
+  root.querySelector(".quick-tools").append(toggle);
+  function filterPictures() {
+    toggle.hidden = !tiles.size;
+    const only = !!tiles.size && !!session.onlyPhotos;
+    toggle.setAttribute("aria-pressed",String(only));
+    let displayed = 0;
+    for (const sale of saleButtons) {
+      const tile = tiles.get(sale.dataset.quickId);
+      sale.classList.toggle("seller-filtered",only && !tile);
+      if (tile) tile.wrapper.hidden = sale.hidden;
+      if (!sale.hidden && (!only || tile)) displayed++;
+    }
+    const empty = root.querySelector("#quick-empty");
+    empty.hidden = displayed > 0;
+    empty.textContent = only ? "No hay fotos para esta búsqueda. Desactivá Con foto para ver los demás productos." :
+      "Sin resultados. Probá otra categoría o búsqueda.";
+  }
+  toggle.onclick = () => { session.onlyPhotos = !session.onlyPhotos; filterPictures(); };
+  root.querySelector("#quick-search").addEventListener("input",filterPictures);
+  root.querySelector(".quick-cats").addEventListener("click",filterPictures);
+  const validView = () => current(session) && session.stall === stall && root.isConnected;
+  let modal;
+  function closeZoom() {
+    if (modal) { modal.close(); modal.remove(); modal = null; }
+  }
+  function enlarge(img, name) {
+    if (!validView() || !img.naturalWidth) return;
+    closeZoom();
+    const dialog = document.createElement("dialog");
+    dialog.className = "seller-zoom";
+    dialog.setAttribute("aria-label",name);
+    const title = document.createElement("strong"), close = document.createElement("button");
+    title.textContent = name;
+    close.type = "button";
+    close.textContent = "Cerrar foto";
+    close.onclick = closeZoom;
+    dialog.onclose = () => { dialog.remove(); if (modal === dialog) modal = null; };
+    // Reutilizar el elemento cargado evita descargar de nuevo la foto pública.
+    const canvas = document.createElement("canvas");
+    canvas.width = img.naturalWidth;
+    canvas.height = img.naturalHeight;
+    canvas.getContext("2d").drawImage(img,0,0);
+    dialog.append(title,canvas,close);
+    root.append(dialog);
+    modal = dialog;
+    dialog.showModal();
+  }
+  function renderPictures(published) {
+    if (!validView()) return;
+    for (const sale of saleButtons) {
+      const id = sale.dataset.quickId;
+      const p = stall.menu[id];
+      if (!p) continue;
+      const remote = published.get(id);
+      const preview = validPreview(p.preview) ? p.preview : "";
+      const source = remote === undefined ? preview :
+        PHOTO_SERVICE + "/foto/" + encodeURIComponent(owner) + "/" + encodeURIComponent(id);
+      const old = tiles.get(id);
+      if (old && old.source === source && old.remote === remote) continue;
+      if (old) {
+        closeZoom();
+        old.wrapper.replaceWith(sale);
+        tiles.delete(id);
+      }
+      if (!source) continue;
+      const wrapper = document.createElement("div");
+      wrapper.className = "seller-tile";
+      const zoom = document.createElement("button");
+      zoom.type = "button";
+      zoom.className = "seller-preview";
+      const picture = document.createElement("img");
+      picture.loading = "lazy";
+      picture.decoding = "async";
+      picture.referrerPolicy = "no-referrer";
+      picture.alt = "";
+      const badge = document.createElement("span");
+      badge.textContent = "Ampliar";
+      zoom.append(picture,badge);
+      sale.replaceWith(wrapper);
+      wrapper.append(zoom,sale);
+      tiles.set(id,{wrapper,source,remote});
+      let fallback = false;
+      function load(src) {
+        zoom.setAttribute("aria-label","Ampliar foto de " + p.name);
+        zoom.onclick = () => enlarge(picture,p.name);
+        badge.textContent = "Ampliar";
+        picture.hidden = false;
+        picture.src = src;
+      }
+      picture.onerror = () => {
+        if (!validView() || !wrapper.isConnected) return;
+        if (!fallback && preview && preview !== source) {
+          fallback = true;
+          load(preview);
+          return;
+        }
+        picture.hidden = true;
+        badge.textContent = "Reintentar foto";
+        zoom.setAttribute("aria-label","Reintentar foto de " + p.name);
+        zoom.onclick = () => { fallback = false; load(source); };
+      };
+      load(source);
+    }
+    filterPictures();
+    hint.textContent = tiles.size ? "Tocá la foto para ampliarla. Para vender, tocá el nombre o el precio." : initial;
+  }
+  // Las miniaturas autorizadas por el titular también van en la copia local
+  // del puesto. Las imágenes de la tienda se consultan solo con conexión.
+  renderPictures(new Map());
+  let stop;
+  if (session.online && navigator.onLine) {
+    stop = onSnapshot(doc(store,"shops",owner), snapshot => {
+      if (!validView() || snapshot.metadata.fromCache) return;
+      const data = snapshot.data(), published = new Map();
+      if (data?.published && Array.isArray(data.products)) {
+        for (const p of data.products) {
+          if (p.hasPhoto === true && Object.hasOwn(stall.menu,p.id)) published.set(p.id,p.photoVersion || true);
+        }
+      }
+      renderPictures(published);
+    }, () => renderPictures(new Map()));
+  }
+  session.stopPictures = () => { stop?.(); closeZoom(); };
+}
+
 function display(session, stall) {
   if (!current(session)) return;
+  session.stopPictures?.();
+  session.stopPictures = null;
   session.stall = stall;
   $("identity").innerHTML = "<h1>" + escape(stall.name) + "</h1><small>" + escape(stall.employee) + "</small>";
   $("device").hidden = false;
@@ -214,6 +355,7 @@ function display(session, stall) {
       return session.online && navigator.onLine ? "sending" : "pending";
     }
   });
+  showStallPictures(session,stall);
 }
 
 async function offlineView(session) {
@@ -228,6 +370,7 @@ async function offlineView(session) {
     session.expiry = setTimeout(() => offlineView(session), cache.until - Date.now() + 25);
     note("Sin conexión. Las ventas quedan pendientes en este dispositivo.");
   } else {
+    session.stopPictures?.();
     session.stall = null;
     $("view").replaceChildren();
     $("device").hidden = true;
@@ -265,6 +408,7 @@ async function start(user) {
     }
     if (!snap.exists()) return;
     clearTimeout(session.expiry);
+    const reconnecting = !session.online;
     session.online = true;
     const stall = snap.data();
     if (session.trusted) {
@@ -273,13 +417,14 @@ async function start(user) {
     }
     if (!current(session)) return;
     if (!session.online) return;
-    if (session.stall?.version !== stall.version) display(session,stall);
+    if (reconnecting || session.stall?.version !== stall.version) display(session,stall);
     note("");
     void flush(session);
   }, async error => {
     if (!current(session)) return;
     if (error.code !== "permission-denied") return offlineView(session);
     session.online = false;
+    session.stopPictures?.();
     session.stall = null;
     session.trusted = false;
     clearTimeout(session.expiry);

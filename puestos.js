@@ -1,9 +1,34 @@
 import {assignedAt, assignUnits, balanceStatus} from "./stock-puestos.js";
 import {collection, doc, getDocsFromServer, runTransaction, updateDoc} from "https://www.gstatic.com/firebasejs/10.12.5/firebase-firestore.js";
-import {address, allowsStalls, stallMenu} from "./menu-puesto.js";
+import {estimatedBytes} from "./estado.js";
+import {address, allowsStalls, stallMenu, validPreview} from "./menu-puesto.js";
 import {checkSize} from "./datos.js";
 import {confirmar} from "./dialogos.js";
 import {tracksStock} from "./ventas.js";
+
+// Reducir en el navegador del titular y volver a codificar solo los píxeles.
+// No se adjuntan el nombre del archivo, los metadatos ni el enlace de Drive.
+async function thumbnail(src, max) {
+  const img = new Image();
+  img.src = src;
+  await img.decode();
+  const canvas = document.createElement("canvas");
+  const ctx = canvas.getContext("2d");
+  for (const edge of [240,192,144,108,80,60,44]) {
+    const ratio = Math.min(1,edge / Math.max(img.naturalWidth,img.naturalHeight));
+    canvas.width = Math.max(1,Math.round(img.naturalWidth*ratio));
+    canvas.height = Math.max(1,Math.round(img.naturalHeight*ratio));
+    ctx.fillStyle = "#fff";
+    ctx.fillRect(0,0,canvas.width,canvas.height);
+    ctx.drawImage(img,0,0,canvas.width,canvas.height);
+    for (const quality of [.82,.62,.4]) {
+      let url = canvas.toDataURL("image/webp",quality);
+      if (!url.startsWith("data:image/webp;")) url = canvas.toDataURL("image/jpeg",quality);
+      if (url.length <= max && validPreview(url)) return url;
+    }
+  }
+  throw Error("size");
+}
 
 // Vista privada del titular. El menú que se envía al puesto no contiene cantidades.
 function inventoryRows(products, tracked, id) {
@@ -81,7 +106,7 @@ function stockPanel(item, esc) {
   };
 }
 
-export function stallsScreen(view, {ref, state, sub, split, online, email, revision, esc, money, today, stockRows, savedStall, saveAssignment, cancelAssignment}) {
+export function stallsScreen(view, {ref, state, sub, split, online, email, revision, esc, money, today, stockRows, savedStall, saveAssignment, cancelAssignment, readPhoto, photoConnect}) {
   const root = document.createElement("div");
   root.id = "stalls";
   view.replaceChildren(root);
@@ -95,7 +120,7 @@ export function stallsScreen(view, {ref, state, sub, split, online, email, revis
   const intro = document.createElement("section");
   intro.innerHTML = `<div class="stall-heading"><h2>Mis puestos</h2>
     ${eligible && online && split ? '<button class="primary" id="add-stall" disabled>+ Nuevo puesto</button>' : ""}</div>
-    <p>Cada vendedor usa su propio correo. Solo ve los artículos que elegís y sus precios. Guardá el puesto y tocá <b>Asignar stock</b> para reservar unidades del total. Los productos sin cantidad asignada siguen compartiendo el stock libre.</p>
+    <p>Cada vendedor usa su propio correo. Ve los artículos que elegís, sus precios y las fotos habilitadas. Guardá el puesto y tocá <b>Asignar stock</b> para reservar unidades del total. Los productos sin cantidad asignada siguen compartiendo el stock libre.</p>
     <small>Con FeriaApp abierta y conectada, las ventas se incorporan automáticamente. Si cerrás la aplicación, se procesan cuando volvés a entrar.</small>
     <p><a href="./ayuda.html#puestos" target="_blank" rel="noopener">Cómo dar acceso a un vendedor</a></p>
     ${eligible ? "" : '<p>Disponible con Emprendedor y Profesional. <a href="./presentacion.html#contratar" target="_blank" rel="noopener">Ver planes</a></p>'}`;
@@ -129,7 +154,8 @@ export function stallsScreen(view, {ref, state, sub, split, online, email, revis
       if (value.email === email.toLowerCase()) throw Error("self");
       if (value.selected && available.some(p=>!value.selected.includes(p.id) &&
           p.stallStock?.some(x=>x.stall===target.id))) throw Error("distribution");
-      const data = {...value, version:crypto.randomUUID(), menu:stallMenu(available, value.selected)};
+      const keep = previous?.email === value.email ? previous.menu : null;
+      const data = {...value, version:crypto.randomUUID(), menu:stallMenu(available, value.selected, keep)};
       checkSize(data);
       await runTransaction(ref.firestore, async tx => {
         const [business, stall] = await Promise.all([tx.get(ref), tx.get(target)]);
@@ -163,7 +189,7 @@ export function stallsScreen(view, {ref, state, sub, split, online, email, revis
         <label>Nombre del empleado<input name="employee" required maxlength="80" placeholder="Ej. Ana" value="${esc(current?.employee)}"></label>
         <label>Correo del empleado<input type="email" required name="email" maxlength="254" autocomplete="off" value="${esc(current?.email)}"></label>
       </div>
-      <p>Solo este correo verificado podrá entrar al enlace. Si cambiás el correo, el acceso anterior deja de funcionar.</p>
+      <p>Solo este correo verificado podrá entrar al enlace. Si cambiás el correo, se revoca el acceso anterior y se quitan las miniaturas compartidas.</p>
       <h3>Productos del puesto</h3>
       <label class="stall-check"><input type="checkbox" name="all" ${current?.selected == null ? "checked" : ""}>Todo el catálogo, incluidos los productos nuevos</label>
       <small>Estas cantidades son los totales generales. Después de guardar, tocá Asignar stock para completar las cantidades de este puesto.</small>
@@ -323,6 +349,96 @@ export function stallsScreen(view, {ref, state, sub, split, online, email, revis
     };
   }
 
+  function sellerPhotos(item,snapshot) {
+    const s = snapshot.data();
+    const sources = available.filter(p => p.photo?.id && Object.hasOwn(s.menu,p.id));
+    const shared = Object.values(s.menu).filter(p => validPreview(p.preview)).length;
+    if ((!eligible || !sources.length) && !shared) return;
+    const panel = document.createElement("details");
+    panel.className = "stall-photos";
+    panel.innerHTML = `<summary>Fotos del puesto</summary>
+      <p>Las fotos publicadas en la tienda aparecen con conexión. Para mostrar también fotos privadas o usarlas sin señal, compartí miniaturas con este vendedor.</p>
+      <small>Productos con foto: ${sources.length} · Miniaturas compartidas: ${shared}</small>
+      <div class="stall-actions">
+        ${eligible && sources.length ? '<button data-share-images>Compartir fotos</button>' : ""}
+        ${shared ? '<button data-clear-images>Quitar miniaturas</button>' : ""}
+        <button data-connect-drive>Conectar Drive</button>
+      </div><small role="status"></small>`;
+    item.append(panel);
+    const progress = panel.querySelector("[role=status]");
+    const connect = panel.querySelector("[data-connect-drive]");
+    // Preparar el selector de Google solo cuando el titular lo pide.
+    panel.ontoggle = () => { if (panel.open && !connect.onclick) photoConnect(panel); };
+    async function update(clear) {
+      if (saving || !root.isConnected) return;
+      const prompt = clear ?
+        "¿Quitar las miniaturas de " + s.name + "? Las fotos públicas seguirán visibles con conexión." :
+        "¿Compartir las fotos de " + sources.length + " productos de " + s.name + " con " + s.employee +
+        " (" + s.email + ")? Incluye fotos privadas. Podrá guardar miniaturas para vender sin señal durante 24 horas. Los originales siguen en tu Drive.";
+      if (!await confirmar(prompt) || saving || !item.isConnected) return;
+      saving = true;
+      host.inert = true;
+      const add = $("#add-stall");
+      if (add) add.disabled = true;
+      try {
+        const menu = stallMenu(available,s.selected);
+        const version = crypto.randomUUID();
+        const data = {...s,menu,version};
+        let count = 0;
+        if (!clear) {
+          // Reservar espacio para los precios y los cambios de catálogo.
+          const max = Math.min(16000,Math.floor((860*1024-estimatedBytes(data))/sources.length)-48);
+          if (max < 320) throw Error("size");
+          let cursor = 0, finished = 0;
+          const prepare = async () => {
+            while (cursor < sources.length && item.isConnected) {
+              const product = sources[cursor++];
+              try {
+                const preview = await thumbnail(await readPhoto(product),max);
+                menu[product.id].preview = preview;
+                count++;
+              } catch {
+                const last = s.menu[product.id]?.preview;
+                if (validPreview(last) && last.length <= max) {
+                  menu[product.id].preview = last;
+                  count++;
+                }
+              }
+              progress.textContent = "Preparando fotos… " + (++finished) + " de " + sources.length;
+            }
+          };
+          await Promise.all([prepare(),prepare(),prepare()]);
+          if (!item.isConnected) return;
+          if (count < shared || !count) {
+            progress.textContent = "No se pudieron recuperar las fotos. Se conservó la selección anterior. Conectá Drive y volvé a intentar.";
+            return;
+          }
+        }
+        if (!item.isConnected) return;
+        checkSize(data);
+        await runTransaction(ref.firestore, async tx => {
+          const [business, current] = await Promise.all([tx.get(ref),tx.get(snapshot.ref)]);
+          if (business.data()?.revision !== revision || current.data()?.version !== s.version) throw Error("conflict");
+          tx.update(snapshot.ref,{menu,version});
+        });
+        if (!root.isConnected) return;
+        await list();
+        status.textContent = clear ? "Miniaturas quitadas de " + s.name + "." :
+          s.name + " · Miniaturas compartidas: " + count + " de " + sources.length +
+          (count < sources.length ? ". Para las restantes, conectá Drive desde Fotos del puesto y repetí la operación." : ".");
+        status.scrollIntoView({block:"nearest"});
+      } catch (error) { showError(error); }
+      finally {
+        saving = false;
+        host.inert = false;
+        if (add) add.disabled = false;
+      }
+    }
+    const share = panel.querySelector("[data-share-images]"), remove = panel.querySelector("[data-clear-images]");
+    if (share) share.onclick = () => update(false);
+    if (remove) remove.onclick = () => update(true);
+  }
+
   function card(snapshot) {
     const s = snapshot.data(), id = snapshot.id;
     const item = document.createElement("section");
@@ -382,6 +498,7 @@ export function stallsScreen(view, {ref, state, sub, split, online, email, revis
         await list();
       } catch (e) { showError(e); }
     };
+    sellerPhotos(item,snapshot);
     return item;
   }
 

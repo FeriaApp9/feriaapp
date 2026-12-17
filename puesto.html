@@ -40,6 +40,20 @@
     .quick-head label{margin:0}
     #quick-sale .quick-tools input{width:100%}
     #quick-sale .quick-row{display:flex}
+    .seller-tile{display:flex;flex-direction:column;min-width:0;background:var(--paper);border:1px solid var(--line);border-radius:15px;overflow:hidden}
+    #quick-sale .seller-filtered{display:none}
+    #quick-sale #seller-only-photos{font-size:14px;padding:9px 12px;border-radius:22px}
+    #seller-only-photos[aria-pressed=true]{color:var(--sale-on);background:var(--sale-selected);border-color:var(--sale-selected)}
+    .quick-grid .seller-tile button{width:100%;border:none;box-shadow:none;border-radius:0}
+    .quick-grid .seller-tile [data-quick-id]{flex:1;min-height:86px}
+    .quick-grid .seller-tile .seller-preview{display:grid;place-items:center;position:relative;height:clamp(112px,32vw,158px);padding:0;background:var(--bg);border-bottom:1px solid var(--line)}
+    .seller-preview img{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;background:#fff}
+    .seller-preview span{position:absolute;bottom:5px;right:5px;border-radius:15px;background:#102b30dc;color:#fff;font-weight:550;font-size:12px;padding:4px 8px}
+    .seller-tile button:focus-visible{outline:3px solid var(--green);outline-offset:-4px}
+    .seller-zoom{max-width:min(92vw,620px);background:var(--paper);color:var(--ink);border:1px solid var(--line);border-radius:18px;padding:14px;overflow-wrap:anywhere}
+    .seller-zoom::backdrop{background:#102229b8}
+    .seller-zoom canvas{display:block;max-height:65vh;max-width:100%;width:min(75vw,520px);object-fit:contain;margin:12px auto;background:white;border-radius:10px}
+    .seller-zoom button{width:100%}
     #outbox button{margin:4px}
     #pending-list{font-size:14px;padding-left:20px}
     a{color:var(--green)}
@@ -82,7 +96,7 @@
   <div id="view"></div>
   <details id="device" hidden>
     <summary>Ventas sin conexión</summary>
-    <p>Activá esta opción solo en tu dispositivo. Guarda el catálogo de este puesto durante 24 horas. Cuando vuelva la señal, abrí el mismo enlace para enviar las ventas pendientes.</p>
+    <p>Activá esta opción solo en tu dispositivo. Guarda el catálogo y las miniaturas compartidas de este puesto durante 24 horas. Cuando vuelva la señal, abrí el mismo enlace para enviar las ventas pendientes.</p>
     <button id="enable"></button>
   </details>
   <footer><a href="./ayuda.html#puestos" target="_blank" rel="noopener">Ayuda para vender</a> · <a href="./privacidad.html" target="_blank" rel="noopener">Privacidad</a></footer>

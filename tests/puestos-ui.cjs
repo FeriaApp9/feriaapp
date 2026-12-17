@@ -27,6 +27,13 @@ module.exports = async function({env,page,open,state,loaded,ready,tab,origin,ema
     options:[{id:"x5",label:"Pack de 5",price:250000,size:5}]};
   const service = {...base,id:"free",name:"Grabado",trackStock:false,stock:0};
   const hidden = {...base,id:"private",name:"Oculto",cat:"Otros",stock:0};
+  if (process.env.SELLER_PHOTOS) {
+    for (const p of [base,variant,hidden]) {
+      p.photo = {id:"drive-id-"+p.id,name:"archivo-privado.jpg"};
+      p.cloudPhotoId = p.photo.id;
+      if (p!==variant) p.publicPhotoId = p.photo.id;
+    }
+  }
   await env.withSecurityRulesDisabled(async context => {
     const db = context.firestore();
     await setDoc(doc(db,root.path),{revision:1,state:{name:"Tienda del Sol",event:"Paseo",sales:[],expenses:[],
@@ -37,7 +44,7 @@ module.exports = async function({env,page,open,state,loaded,ready,tab,origin,ema
   await reload();
   await tab(owner,"Puestos");
   const add = async (name,employee,all) => {
-    const mail = employee.toLowerCase()+"@example.org";
+    const mail = employee.toLowerCase()+"-"+uid.toLowerCase()+"@example.org";
     await owner.click("#add-stall");
     await owner.fill("[name=stall]",name);
     await owner.fill("[name=employee]",employee);
@@ -96,6 +103,7 @@ module.exports = async function({env,page,open,state,loaded,ready,tab,origin,ema
     await loaded(owner);
     return (await state(owner)).db;
   };
+  if (process.env.SELLER_PHOTOS) return require("./fotos-puesto-ui.cjs")({owner,root,a,b,first,second,tab,waitSales,loaded,state,errors});
   if (process.env.ALLOCATION_TESTS) return require("./stock-puestos-ui.cjs")({owner,uid,root,a,b,first,second,tab,waitSales,reload,loaded,state,errors});
   const stockPanel = name => owner.locator(".stall-card").filter({hasText:name}).locator(".stall-stock");
   const north = stockPanel("Playa Norte"), south = stockPanel("Playa Sur");

@@ -170,11 +170,12 @@ export async function saveBusiness(ref, before, next, revision, split, unpublish
   if (next.products.length > Math.max(capacity(plan), before.products.length)) throw Error("limit");
   const data = split ? header(next, revision + 1) : {state: next, revision: revision + 1};
   let large = checkSize(data);
-  const changes = [];
+  const changes = [], changedPhotos = new Set();
   if (split) {
     const prior = new Map(before.products.map(p => [p.id, p]));
     for (const p of next.products) {
       if (JSON.stringify(p) === JSON.stringify(prior.get(p.id))) continue;
+      if (prior.get(p.id)?.photo?.id !== p.photo?.id) changedPhotos.add(p.id);
       validateDistribution(prior.get(p.id), p);
       const value = productDocument(p);
       large = checkSize(value) || large;
@@ -187,7 +188,7 @@ export async function saveBusiness(ref, before, next, revision, split, unpublish
     if (before.sales.length !== next.sales.length) throw Error("conflict");
     if (changes.length > 498) throw Error("batch");
   }
-  const stalls = split ? await changedStalls(ref, before, next, plan) : [];
+  const stalls = split ? await changedStalls(ref, before, next, plan, changedPhotos.size) : [];
   return runTransaction(ref.firestore, async tx => {
     checkRevision(await tx.get(ref), revision, split);
     if (assignment) {
@@ -197,8 +198,8 @@ export async function saveBusiness(ref, before, next, revision, split, unpublish
     const menus = [];
     for (const snapshot of await Promise.all(stalls.map(target => tx.get(target)))) {
       const s = snapshot.data();
-      if (!s?.enabled) continue;
-      const menu = stallMenu(next.products, s.selected);
+      if (!s || (!s.enabled && !Object.values(s.menu).some(p=>p.preview))) continue;
+      const menu = stallMenu(next.products, s.selected, s.menu, changedPhotos);
       if (sameMenu(s.menu, menu)) continue;
       checkSize({...s, menu});
       menus.push([snapshot.ref, menu]);
@@ -315,9 +316,9 @@ export async function settleOrders(ref, orders, updateCatalog, current) {
 
 // Refresh just the menus affected by catalog changes. Sales and stock
 // adjustments leave the shared price lists alone.
-async function changedStalls(ref, before, next, plan) {
+async function changedStalls(ref, before, next, plan, photosChanged) {
   if ((!allowsStalls(plan) && plan !== 'basico') || before.products === next.products ||
-      sameMenu(stallMenu(before.products), stallMenu(next.products))) return [];
+      (!photosChanged && sameMenu(stallMenu(before.products), stallMenu(next.products)))) return [];
   try {
     const result = await getDocsFromServer(collection(ref, "stalls"));
     return result.docs.map(s => s.ref);

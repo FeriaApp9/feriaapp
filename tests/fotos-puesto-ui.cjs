@@ -1,0 +1,126 @@
+const assert = require("node:assert/strict");
+const {doc,getDoc,collection,getDocs} = require("firebase/firestore");
+
+module.exports = async ({owner,root,a,b,first,second,tab,waitSales,loaded,state,errors}) => {
+  const response = {path:require.resolve("../ayuda/variante.webp"),contentType:"image/webp"};
+  const service = "https://feriaapp-imagenes.feriaapp9.workers.dev/**";
+  const requests = new Map();
+  for (const p of [a,b,owner]) {
+    const seen = [];
+    requests.set(p,seen);
+    await p.route(service,route=>{
+      const request = route.request();
+      const pid = new URL(request.url()).pathname.split("/").pop();
+      if(request.method()==="OPTIONS")return route.fulfill({status:204,headers:{
+        "access-control-allow-origin":"*","access-control-allow-headers":"authorization","access-control-allow-methods":"GET"}});
+      seen.push({pid,auth:!!request.headers().authorization});
+      return route.fulfill({...response,headers:{"access-control-allow-origin":"*"}});
+    });
+  }
+  const menu = async target => (await getDoc(doc(root,"stalls",target.url.split("/").pop()))).data().menu;
+  const north = owner.locator(".stall-card").filter({hasText:"Playa Norte"});
+  const pictures = north.locator(".stall-photos");
+  const zoom = (p,name)=>p.getByRole("button",{name:"Ampliar foto de "+name,exact:true});
+  const image = async(p,name)=>{
+    await zoom(p,name).waitFor();
+    await zoom(p,name).locator("img").evaluate(img=>img.decode());
+  };
+  const toggle = async () => {
+    await tab(owner,"Mi tienda online");
+    await owner.fill("#shop-phone","5491100000000");
+    await owner.click("#shop-published");
+    await owner.click("#form button.primary");
+    await tab(owner,"Aceptar");
+    await tab(owner,"Puestos");
+    await pictures.waitFor();
+  };
+  assert.equal(await a.locator(".seller-preview").count(),0);
+  await toggle();
+  // En el primer acceso todavía no existía una tienda pública.
+  await a.reload();
+  await b.reload();
+  await image(a,"Pin");
+  await image(b,"Oculto");
+  assert.equal(await zoom(a,"Oculto").count(),0);
+  assert.equal(await zoom(a,"Pañuelo").count(),0);
+  assert(!requests.get(a).some(x=>x.pid!=="simple" || x.auth));
+  await zoom(a,"Pin").click();
+  await a.locator(".seller-zoom canvas").waitFor();
+  await tab(a,"Cerrar foto");
+  assert.equal((await getDocs(collection(root,"staffOrders"))).size,0);
+  await tab(a,"Con foto");
+  assert.equal(await a.locator("[data-quick-id]:visible").count(),1);
+  await a.fill("#quick-search","calcos");
+  assert(await a.locator("#quick-empty").isVisible());
+  await tab(a,"Con foto");
+  assert.equal(await a.locator("[data-quick-id]:visible").count(),1);
+  assert.equal(await a.locator(".seller-tile:visible").count(),0);
+  await a.fill("#quick-search","");
+  await pictures.locator("summary").click();
+  await pictures.locator("[data-share-images]").click();
+  await tab(owner,"Cancelar");
+  assert(!(await menu(first)).var.preview);
+  await pictures.locator("[data-share-images]").click();
+  await tab(owner,"Aceptar");
+  await image(a,"Pañuelo");
+  assert.equal(await zoom(b,"Pañuelo").count(),0);
+  const saved=await menu(first);
+  assert.match(saved.var.preview,/^data:image\/(webp|jpeg);base64,/);
+  assert(!JSON.stringify(saved).includes("drive-id-"));
+  assert(!JSON.stringify(saved).includes("archivo-privado"));
+  assert(!saved.private);
+  assert(!(await menu(second)).var.preview);
+  assert(requests.get(owner).some(x=>x.auth && x.pid==="var"));
+  assert.equal(await a.locator("[data-connect-drive]").count(),0);
+  assert(!/costo|stock|ganancia|drive/i.test(await a.innerText("#view")));
+  for (const width of [320,390,850]) {
+    await a.setViewportSize({width,height:844});
+    assert(await a.evaluate(()=>[document.documentElement,...document.querySelectorAll(".quick-grid,.seller-tile,.seller-preview")].every(e=>e.scrollWidth<=e.clientWidth+1)));
+    if (width===390 && process.env.SELLER_SHOTS) await a.screenshot({path:"/tmp/fotos-vendedor.png"});
+  }
+  await a.setViewportSize({width:390,height:844});
+  console.log("PASS fotos públicas del puesto, vista ampliada sin venta, filtros, privacidad y permiso por vendedor");
+  await zoom(a,"Pañuelo").click();
+  await tab(a,"Cerrar foto");
+  assert.equal((await getDocs(collection(root,"staffOrders"))).size,0);
+  await a.click("[data-quick-id=var]");
+  await a.locator(".quick-options button").filter({hasText:"Grande"}).click();
+  const db = await waitSales(1);
+  assert.equal(db.sales[0].pid,"var");
+  assert.equal(db.sales[0].optionId,"gr");
+  assert.equal((await getDocs(collection(root,"staffOrders"))).size,1);
+  await toggle();
+  await b.locator(".seller-preview").first().waitFor({state:"detached"});
+  await image(a,"Pin");
+  await a.context().setOffline(true);
+  await a.reload();
+  await image(a,"Pañuelo");
+  await zoom(a,"Pañuelo").click();
+  await tab(a,"Cerrar foto");
+  await a.context().setOffline(false);
+  await a.reload();
+  await image(a,"Pañuelo");
+  await tab(owner,"Productos");
+  await owner.click("[data-edit=var]");
+  await owner.fill("#option-list section:first-child .amount","2600");
+  await owner.click("#form button.primary");
+  await loaded(owner);
+  assert((await menu(first)).var.preview);
+  await owner.click("[data-edit=var]");
+  await owner.click("#remove-photo");
+  await owner.click("#form button.primary");
+  await loaded(owner);
+  await zoom(a,"Pañuelo").waitFor({state:"detached"});
+  assert(!(await menu(first)).var.preview);
+  await tab(owner,"Puestos");
+  await pictures.locator("summary").click();
+  await pictures.locator("[data-clear-images]").click();
+  await tab(owner,"Aceptar");
+  await zoom(a,"Pin").waitFor({state:"detached"});
+  await a.reload();
+  await a.locator("#quick-sale").waitFor();
+  assert.equal(await a.locator(".seller-preview").count(),0);
+  assert.equal((await state(owner)).db.sales.length,1);
+  assert.equal(errors.length,0);
+  console.log("PASS venta de variante, fotos sin señal, cambio de precio, retiro de foto y de miniaturas");
+};
