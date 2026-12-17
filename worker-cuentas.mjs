@@ -9,36 +9,55 @@ const validId = id => typeof id === "string" && /^[A-Za-z0-9_-]{1,128}$/.test(id
 const encoder = new TextEncoder();
 const b64 = bits => btoa(String.fromCharCode(...new Uint8Array(bits))).replaceAll("+","-").replaceAll("/","_").replace(/=+$/,"");
 const encode = data => b64(encoder.encode(JSON.stringify(data)));
-const bytes = v => Uint8Array.from(atob(v.replaceAll("-","+").replaceAll("_","/")), c=>c.charCodeAt(0));
+function bytes(v) {
+  const normalized = v.replaceAll("-","+").replaceAll("_","/");
+  return Uint8Array.from(atob(normalized.padEnd(Math.ceil(normalized.length/4)*4,"=")), c=>c.charCodeAt(0));
+}
 const epoch = () => Math.floor(Date.now()/1000);
 class Rejection extends Error {}
 function requireTrue(value,reason) {
   if (!value) throw new Rejection(reason);
 }
+// "manual" impide enviar credenciales a otro destino. Solo aceptar respuestas 2xx.
+// Los Workers anteriores a 2026-12-22 pueden rechazar "error" antes de enviar la solicitud.
+class UpstreamError extends Error {
+  constructor(status) {
+    super("No se pudo consultar el servicio de Google.");
+    this.status = status;
+  }
+}
 async function json(url,token,body,optional=false) {
   const res = await fetch(url,{
-    redirect:"error", headers:{Authorization:"Bearer "+token,"Content-Type":"application/json"},
+    redirect:"manual", headers:{Authorization:"Bearer "+token,"Content-Type":"application/json"},
     ...(body ? {method:"POST", body:JSON.stringify(body)} : {})
   });
   if (!res.ok) {
     if (optional && res.status===404 && (await res.json()).error?.status==="NOT_FOUND") return null;
-    throw Error("Error de servicio");
+    throw new UpstreamError(res.status);
   }
   return res.json();
 }
 async function adminSession(request) {
   const token = request.headers.get("Authorization")?.match(/^Bearer ([\w-]+\.[\w-]+\.[\w-]+)$/)?.[1];
+  const invalid = "La sesión de FeriaApp no es válida o venció. Volvé a ingresar.";
+  const forbidden = "Esta cuenta no tiene habilitado el permiso de administrador.";
+  let c;
   try {
-    // El contenido sin verificar solo identifica la ruta. La lectura de admins
-    // usa el token del navegador y las reglas de Firestore exigen el UID propio.
-    const c = JSON.parse(new TextDecoder().decode(bytes(token.split(".")[1])));
-    if (validId(c.sub) && c.iss==="https://securetoken.google.com/"+project && c.aud===project &&
-        Number.isInteger(c.auth_time) && c.exp>epoch()) {
-      const doc = await json(db+"/admins/"+c.sub,token);
-      if (doc.fields?.enabled?.booleanValue===true) return {uid:c.sub,since:c.auth_time};
-    }
-  } catch {}
-  throw new Rejection("Acceso exclusivo para administradores. Volvé a ingresar.");
+    // La identidad se valida en Firestore. Los datos locales solo identifican la ruta.
+    c = JSON.parse(new TextDecoder().decode(bytes(token.split(".")[1])));
+  } catch { throw new Rejection(invalid); }
+  requireTrue(validId(c?.sub) && c.iss==="https://securetoken.google.com/"+project &&
+    c.aud===project && Number.isInteger(c.auth_time) && c.exp>epoch(),invalid);
+  let doc;
+  try {
+    doc = await json(db+"/admins/"+c.sub,token);
+  } catch (error) {
+    if (error.status===401) throw new Rejection(invalid);
+    if (error.status===403 || error.status===404) throw new Rejection(forbidden);
+    throw error;
+  }
+  requireTrue(doc.fields?.enabled?.booleanValue===true,forbidden);
+  return {uid:c.sub,since:c.auth_time};
 }
 
 async function accessToken(key) {
@@ -51,11 +70,12 @@ async function accessToken(key) {
   const pk = bytes(key.private_key.replace(/-----[^-]+-----|\s/g,""));
   const signer = await crypto.subtle.importKey("pkcs8",pk,{name:"RSASSA-PKCS1-v1_5",hash:"SHA-256"},false,["sign"]);
   const assertion = input+"."+b64(await crypto.subtle.sign("RSASSA-PKCS1-v1_5",signer,encoder.encode(input)));
-  const res = await fetch(url,{method:"POST",redirect:"error",body:new URLSearchParams({
+  const res = await fetch(url,{method:"POST",redirect:"manual",body:new URLSearchParams({
     grant_type:"urn:ietf:params:oauth:grant-type:jwt-bearer",assertion
   })});
+  if (!res.ok) throw new UpstreamError(res.status);
   const value = (await res.json()).access_token;
-  if (!res.ok || !value) throw Error("Credencial inválida");
+  if (!value) throw Error("Credencial inválida");
   return value;
 }
 
@@ -262,19 +282,22 @@ export default {
     if (request.method==="OPTIONS") return new Response(null,{status:204,headers});
     const path = new URL(request.url).pathname;
     if (!env.FOTOS || !env.FIREBASE_SERVICE_ACCOUNT) return reply({error:"Falta configurar el servicio de bajas."},503);
-    if (request.method==="GET" && path==="/estado") return reply({servicio:"feriaapp-cuentas"});
+    if (request.method==="GET" && path==="/estado") return reply({servicio:"feriaapp-cuentas",version:"1.0.1"});
     if (request.method!=="POST" || path!=="/baja" ||
       !request.headers.get("Content-Type")?.startsWith("application/json")) return reply({},400);
+    let failure = "No se pudo consultar el permiso en Firebase. Probá de nuevo en unos minutos.";
     try {
       const actor = await adminSession(request);
       const input = await request.json();
+      failure = "Google no pudo validar la cuenta técnica de bajas. Revisá la configuración del servicio.";
       const key = JSON.parse(env.FIREBASE_SERVICE_ACCOUNT);
       const access = await accessToken(key);
+      failure = "No se completó la operación. Verificá la conexión y el estado de la cuenta.";
       const store = backend(access,env.FOTOS);
       return reply(await handle(input,store,actor,key.private_key));
     } catch (error) {
       if (error instanceof Rejection) return reply({error:error.message},403);
-      return reply({error:"No se completó la operación. Verificá la conexión y el estado de la cuenta."},503);
+      return reply({error:failure},503);
     }
   }
 };

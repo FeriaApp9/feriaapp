@@ -30,10 +30,16 @@ const config={
   }
 };
 const rawFetch=globalThis.fetch;
-let writes=0;
+let writes=0, adminStatus=200, oauthStatus=200, oauthCalls=0;
 globalThis.fetch=async function(url,options){
+  // Runtime de Workers sin fetch_redirect_error. No se sigue ningún salto con credenciales.
+  if (options.redirect==="error") throw new TypeError("Unsupported redirect mode");
+  assert.equal(options.redirect,"manual");
   const uri=new URL(url);
-  if(uri.hostname==="oauth2.googleapis.com") return Response.json({access_token:"emulator"});
+  if(uri.hostname==="oauth2.googleapis.com"){
+    oauthCalls++;
+    return Response.json({access_token:"emulator"},{status:oauthStatus});
+  }
   if(uri.hostname==="identitytoolkit.googleapis.com"){
     const {localId}=JSON.parse(options.body);
     if(uri.pathname.endsWith(":lookup")) return Response.json({users:localId.map(u=>users.get(u)).filter(Boolean)});
@@ -43,6 +49,7 @@ globalThis.fetch=async function(url,options){
   }
   assert.equal(uri.hostname,"firestore.googleapis.com");
   if(options.headers.Authorization!=="Bearer emulator"){
+    if(adminStatus!==200)return Response.json({fields:{enabled:{booleanValue:true}}},{status:adminStatus});
     if(!uri.pathname.endsWith("/admins/"+admin)) return Response.json({},{status:403});
   }
   const body=options.body?.replaceAll(project,"demo-feria");
@@ -75,7 +82,23 @@ try {
     const product=ref("businesses",uid,"products","p1");
     await setDoc(sub,{email,createdAt:new Date()});
     await setDoc(ref("admins",admin),{enabled:true});
-    await run({},uid,403);
+    assert.match((await run({},uid,403)).error,/permiso de administrador/);
+    for(const status of [401,403,404,302,500]){
+      adminStatus=status;
+      const result=await run({},admin,[302,500].includes(status)?503:403);
+      assert.match(result.error,status===401?/sesión/:status===403||status===404?/permiso de administrador/:/consultar el permiso/);
+    }
+    adminStatus=200;
+    assert.equal(oauthCalls,0);
+    await updateDoc(ref("admins",admin),{enabled:false});
+    await run({},admin,403);
+    assert.equal(oauthCalls,0);
+    await updateDoc(ref("admins",admin),{enabled:true});
+    oauthStatus=307;
+    assert.match((await run({},admin,503)).error,/cuenta técnica/);
+    oauthStatus=200;
+    assert.equal(writes,0);
+    console.log("PASS compatibilidad Workers, rechazo de redirecciones, sesión, permisos y errores técnicos separados");
     await run({uid:admin},admin,403);
     await run({uid:"../all"},admin,403);
     await setDoc(target,{enabled:true});
