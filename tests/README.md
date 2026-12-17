@@ -1,4 +1,4 @@
-# Cómo probar FeriaApp 1.12.0 beta
+# Cómo probar FeriaApp 1.12.1 beta
 
 La web se sigue publicando sin compilación. Estas dependencias se usan solamente para las pruebas locales. Usá una copia de trabajo con el historial de Git, Node 22 y Java 17 o posterior.
 
@@ -8,6 +8,7 @@ Desde la carpeta `tests`, en bash, ejecutá
 npm install --no-save --package-lock=false --prefix . firebase@10.12.5 @firebase/rules-unit-testing@3.0.4 firebase-tools@13.35.1 playwright-core@1.49.1
 npx playwright-core install chromium
 node ferias.mjs
+node horas.mjs
 npx firebase emulators:exec --project demo-feria --only auth,firestore "SALE_TESTS=1 node integracion.cjs && LEGACY=1 SALE_TESTS=1 node integracion.cjs"
 npx firebase emulators:exec --project demo-feria --only auth,firestore "FAIR_TESTS=1 node integracion.cjs && LEGACY=1 FAIR_TESTS=1 node integracion.cjs"
 npx firebase emulators:exec --project demo-feria --only auth,firestore "node reglas.cjs && node planes.cjs && node puestos.cjs && CASH_TESTS=1 STALL_TESTS=1 node integracion.cjs && PHOTO_TESTS=1 node integracion.cjs && SHOP_TESTS=1 node integracion.cjs && PROMO_TESTS=1 node integracion.cjs && PLAN_TESTS=1 node integracion.cjs && ACCESS_TESTS=1 STALL_TESTS=1 node integracion.cjs && STALL_TESTS=1 node integracion.cjs && SELLER_PHOTOS=1 STALL_TESTS=1 node integracion.cjs && ALLOCATION_TESTS=1 STALL_TESTS=1 node integracion.cjs && node integracion.cjs && LEGACY=1 node integracion.cjs"
@@ -15,6 +16,7 @@ npx firebase emulators:exec --project demo-feria --only auth,firestore "node reg
 
 También se puede indicar la ruta de un Chromium ya instalado mediante `CHROMIUM_PATH`. Los emuladores usan los puertos locales 8790 y 9099. El servidor de prueba usa el 8912. Cada script carga sus reglas en el emulador antes de crear los datos de prueba. Los rechazos de permisos durante las pruebas negativas son esperables. La ejecución completa debe terminar con código 0.
 
+- `horas.mjs` prueba el cambio de día, la hora argentina del servidor, los datos anteriores y la agrupación por minuto, puesto, vendedor y comprobante. `STALL_TESTS=1` verifica las horas sin señal y al sincronizar, la cantidad por pack y el CSV. `SALE_TESTS=1` comprueba que un carrito de varias líneas conserva una única hora de cobro.
 - `ferias.mjs` verifica fechas, centavos, ediciones con un mismo nombre y filtros. `FAIR_TESTS=1` prueba el calendario, los gastos compartidos e individuales, los resultados, la exportación filtrada, el cambio de lugar y la persistencia. Con el esquema 2 también prueba una venta sin señal y la sincronización posterior. `GUIDE_SHOTS=1` genera las capturas locales de la guía en `/tmp`.
 - `eliminacion.cjs` comprueba las solicitudes de eliminación de cuenta: solo el titular las crea y cancela, solo el admin las lee en lista y las marca como procesadas. Se ejecuta con `node eliminacion.cjs` dentro de `emulators:exec`, igual que `reglas.cjs`.
 - `reglas.cjs` comprueba propiedad, aislamiento, tope de productos, respaldo inmutable, suscripción y escrituras atómicas.

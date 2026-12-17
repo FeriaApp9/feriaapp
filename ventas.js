@@ -1,5 +1,12 @@
 import {freeUnits} from "./stock-puestos.js";
 // Shared by the full checkout and one-tap sales. Money is stored in cents.
+// Una misma lectura del reloj para la fecha y la hora, incluso a medianoche.
+// Se toma al cobrar y se conserva al reintentar el envío sin señal.
+export function saleMoment(now = new Date()) {
+  const stamp = new Date(now.getTime() - now.getTimezoneOffset() * 60000).toISOString();
+  return {date:stamp.slice(0,10), time:stamp.slice(11,19)};
+}
+
 export const payments = ["Efectivo", "Transferencia", "QR", "Tarjeta"];
 export const tracksStock = (p) => p.trackStock !== false;
 export const stockOf = (p, o) =>

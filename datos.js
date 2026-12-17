@@ -292,6 +292,10 @@ function staffLine(id, order, product) {
   const line = {
     id, ticket:id, pid, name, cat, qty, price:choice.price, cost, pay, date, event:stallName,
     stallId:stall, employee, seller,
+    // La hora del servidor viene del comprobante original, no del momento
+    // en que el titular volvió a abrir la aplicación.
+    receivedAt:order.received.toMillis(),
+    ...(order.time ? {time:order.time} : {}),
     ...(mode === "simple" ? {} : {
       modeAtSale:mode, optionId:option, optionLabel:choice.label, packSize:choice.size
     }),

@@ -51,11 +51,17 @@ async function run() {
     for (const changes of [{qty:0},{qty:-1},{qty:1.5},{qty:100000},{pay:"Otro"},{name:"Falso"},{pid:"oculto"},
       {stall:randomUUID()},{option:"otro"},{choice:{...choice,price:1}},{choice:{...choice,size:1}},
       {seller:"other"},{employee:"Otro"},{stallName:"Otro"},{cost:55},{stock:1},{pending:false},{received:Timestamp.now()},
-      {date:"hoy"},{mode:"simple"}]) {
+      {date:"hoy"},{mode:"simple"},{time:"24:00:00"},{time:"12:60:00"},{time:"02:00:61"},
+      {time:"9:45"},{time:0},{time:null},{time:"<b>hora</b>"},{receivedAt:12345}]) {
       await assertFails(setDoc(receipt(seller),{...order,...changes}));
     }
     const id = randomUUID();
-    await assertSucceeds(setDoc(receipt(seller,id),order));
+    await assertSucceeds(setDoc(receipt(seller,id),{...order,time:"23:59:59"}));
+    const stamped = (await getDoc(receipt(owner,id))).data();
+    assert.equal(stamped.time,"23:59:59");
+    assert(stamped.received.toMillis() > 0);
+    await assertFails(updateDoc(receipt(seller,id),{time:"12:00:00"}));
+    await assertFails(updateDoc(receipt(owner,id),{time:"12:00:00"}));
     await assertFails(setDoc(receipt(seller,id),order));
     await assertSucceeds(getDoc(receipt(seller,id)));
     const receipts = (db, who="seller", standId=stall) => getDocs(query(collection(root(db),"staffOrders"),
@@ -86,7 +92,9 @@ async function run() {
       await assertSucceeds(getDoc(receipt(owner,id)));
     }
     await edit({paidUntil:Timestamp.fromMillis(Date.now()+86400000)});
-    await assertSucceeds(setDoc(receipt(seller),order));
+    await assertSucceeds(setDoc(receipt(seller),order)); // Cola guardada antes de incorporar la hora.
+    await assertSucceeds(setDoc(receipt(seller),{...order,time:"00:00:00"}));
+    console.log("PASS clock format, immutable receipt time, server timestamp and legacy offline orders");
     await updateDoc(stand(owner),{email:"otro@example.org"});
     await assertFails(receipts(seller));
     await assertFails(receipts(outsider));

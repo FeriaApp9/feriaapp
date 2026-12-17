@@ -113,6 +113,11 @@ module.exports = async function({env,page,open,state,loaded,tab,errors}) {
   const {sales} = (await state(p)).db;
   assert.deepEqual(sales.map(s => [s.pid,s.qty,s.pay]),[["pin",1,"Tarjeta"],["key",1,"Tarjeta"]]);
   assert.equal(sales[0].ticket,sales[1].ticket);
+  assert.match(sales[0].time,/^[0-9]{2}:[0-9]{2}:[0-9]{2}$/);
+  assert.equal(sales[0].time,sales[1].time);
+  await tab(p,"Historial");
+  assert.equal(await p.locator("#history-lines .sale-hour").count(),2);
+  assert.equal(await p.locator("#history-lines .sale-minute").count(),0);
   // Productos usa filtros propios y abre el editor sin pasar por el cobro.
   await tab(p,"Productos");
   const tiles=p.locator("#catalog-grid [data-edit]:visible");

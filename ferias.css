@@ -43,3 +43,45 @@ html[data-theme=dark] .month-days button[aria-pressed=true]{background:#a5ead4;c
 #fair-note,#registered-expenses details{overflow-wrap:anywhere}
 #registered-expenses details{min-width:185px}
 #fair-dates>.fair-calendar+small+small{display:block;margin-top:10px}
+
+/* Historial del titular. Las dos horas deben distinguirse en el celular. */
+#history-review{display:flex;gap:7px;flex-wrap:wrap}
+#history-review button{padding:8px 12px;font-size:14px;border-radius:24px}
+#history-review [aria-pressed=true],html[data-theme=dark] #history-review [aria-pressed=true]{background:#08796c;color:#fff;border-color:#08796c}
+#history-note:not(:empty),.history-hint{display:block;line-height:1.45;margin:10px 0}
+#history-note{font-weight:650;color:var(--green)}
+#history-lines td{vertical-align:top;font-variant-numeric:tabular-nums}
+#history-lines td small{display:block;margin-top:4px;line-height:1.4}
+#history-lines td:nth-child(3){min-width:135px;max-width:260px;white-space:normal;overflow-wrap:anywhere}
+#history-lines .sale-hour,#history-lines .sale-pack{color:var(--green);font-weight:700}
+#history-lines .sale-minute{background:#f9edcf;color:#73510b;border-radius:6px;padding:3px 6px;font-weight:650}
+html[data-theme=dark] #history-lines .sale-minute{background:#483917;color:#ffe4a2}
+@media(min-width:721px){
+  #history-lines tr td:nth-child(n){min-width:0;max-width:220px;white-space:normal;overflow-wrap:anywhere}
+  #history-lines td:first-child{width:15%}
+  #history-lines td:nth-child(5){width:16%}
+  #history-lines td:nth-child(7){width:17%}
+  #history-lines .sale-hour,#history-lines .sale-received{white-space:nowrap}
+  #history-lines td small{font-size:12px}
+}
+@media(max-width:720px){
+  #history-lines .scroll{overflow:visible}
+  #history-lines table,#history-lines tbody{display:block}
+  #history-lines thead{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+  #history-lines tr{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px 12px;padding:14px 0;border-top:1px solid var(--line)}
+  #history-lines tr td:nth-child(n){display:block;min-width:0;max-width:none;padding:0;border:0;white-space:normal;overflow-wrap:anywhere}
+  #history-lines td:first-child{grid-column:1;grid-row:1}
+  #history-lines td:first-child strong,#history-lines td:nth-child(4) strong{font-size:17px}
+  #history-lines .sale-minute{width:fit-content}
+  #history-lines td:nth-child(4){grid-column:2;grid-row:1;text-align:right}
+  #history-lines td:nth-child(2),#history-lines td:nth-child(6){grid-column:1/-1}
+  #history-lines td:nth-child(2) small{display:inline;margin-left:6px}
+  #history-lines td:nth-child(5){text-align:right}
+  #history-lines td:nth-child(n+6){font-size:13px;color:var(--muted)}
+  #history-lines td:nth-child(6):has(.no-receipt){display:none}
+  #history-lines .sale-received::before{content:"Recibida (hora argentina) · "}
+  #history-lines td:nth-child(7){grid-column:1/-1}
+  #history-lines td:nth-child(7)::before{content:"Ganancia · "}
+  #history-lines td:nth-child(7) small{font-size:13px}
+  #history-lines td:nth-child(7) small:first-child{display:inline;margin-left:8px}
+}

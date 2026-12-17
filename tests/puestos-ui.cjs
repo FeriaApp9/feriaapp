@@ -178,12 +178,16 @@ module.exports = async function({env,page,open,state,loaded,ready,tab,origin,ema
   assert.equal(db.sales[2].trackStock,false);
   console.log("PASS employee verification, online sales, private costs, packs, variants and untracked products");
   await owner.goto("about:blank");
+  const savedTime = new Map();
   for (const p of [a,b]) {
     await p.context().setOffline(true);
     await p.reload();
     await p.click("[data-quick-id=simple]");
     await p.locator("#pending-count").waitFor();
     assert.match(await p.locator("#pending-count").innerText(),/1 venta/);
+    const stamp = (await p.textContent("#pending-list")).match(/[0-9]{2}:[0-9]{2}:[0-9]{2}/);
+    assert(stamp);
+    savedTime.set(p===a ? "Ana" : "Luis",stamp[0]);
     await p.reload();
     await p.locator("#pending-count").waitFor();
   }
@@ -210,6 +214,44 @@ module.exports = async function({env,page,open,state,loaded,ready,tab,origin,ema
   assert.match(await owner.locator("#view").innerText(),/Playa Sur/);
   assert.match(await owner.locator("#view").innerText(),/Ana/);
   console.log("PASS both phones offline, reload, two pending sales, owner returns, no replay, one missing");
+  const receipts = (await orders()).docs;
+  for (const sale of db.sales) {
+    const original = receipts.find(d=>d.id===sale.id).data();
+    assert.match(sale.time,/^[0-9]{2}:[0-9]{2}:[0-9]{2}$/);
+    assert.equal(sale.time,original.time);
+    assert.equal(sale.receivedAt,original.received.toMillis());
+    if (sale.pid==="simple") assert.equal(sale.time,savedTime.get(sale.employee));
+  }
+  assert.equal(await owner.locator("#history-lines .sale-hour").count(),5);
+  assert.equal(await owner.locator("#history-lines .sale-received").count(),5);
+  const review = mode => owner.click("[data-review="+mode+"]");
+  await review("packs");
+  assert.equal(await owner.locator("#history-lines tbody tr").count(),1);
+  assert.match(await owner.innerText("#history-lines"),/2 packs de 5/);
+  assert.match(await owner.innerText("#history-lines"),/10 unidades/);
+  const [exported]=await Promise.all([owner.waitForEvent("download"),owner.click("#csv")]);
+  const lines = require("node:fs").readFileSync(await exported.path(),"utf8").split("\n");
+  assert.equal(lines.length,2);
+  assert(lines[0].includes("Hora de carga;Recepción del puesto"));
+  assert(lines[1].includes(db.sales[0].time));
+  assert(lines[1].includes(db.sales[0].ticket));
+  await review("multi");
+  assert.equal(await owner.locator("#history-lines tbody tr").count(),1);
+  await review("minute");
+  const sameMinute = db.sales.filter(s=>db.sales.some(other=>other.ticket!==s.ticket && other.seller===s.seller &&
+    other.stallId===s.stallId && other.date===s.date && other.time.slice(0,5)===s.time.slice(0,5)));
+  assert.equal(await owner.locator("#history-lines tbody tr").count(),sameMinute.length);
+  await review("all");
+  for (const width of [320,390,1024]) {
+    await owner.setViewportSize({width,height:850});
+    assert(await owner.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
+    if (process.env.TIME_SHOTS) {
+      await owner.locator("#history-sales").evaluate(el=>el.scrollIntoView());
+      await owner.screenshot({path:"/tmp/horas-"+width+".png"});
+    }
+  }
+  await owner.setViewportSize({width:390,height:844});
+  console.log("PASS original and received times preserved, multi-unit packs, minute groups, CSV and mobile");
   await a.context().setOffline(true);
   await a.waitForFunction(() => document.querySelector("#message").textContent.includes("Sin conexión"));
   await a.click("[data-quick-id=free]");

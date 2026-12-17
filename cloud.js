@@ -4,7 +4,7 @@ import {calendar, editFair, eventForSale, eventLabel, fairInfo, portions, showEx
 import {historySelection, showHistory} from "./historial.js";
 import {stallsScreen} from "./puestos.js";
 import {allowsStalls} from "./menu-puesto.js";
-import {payments, tracksStock, stockOf, saleLine, validLine, salePreferences, salePicker, quickSale, productFilters, bindProductFilters} from "./ventas.js";
+import {payments, tracksStock, stockOf, saleLine, saleMoment, validLine, salePreferences, salePicker, quickSale, productFilters, bindProductFilters} from "./ventas.js";
 import {openBusiness, saveBusiness, commitTicket, applyTicket, publishShop, pendingOrders, settleOrders} from "./datos.js";
 import {readDevice, saveDevice, removeDevice, queueTicket, setDeviceAccess} from "./sin-conexion.js";
 import {publicShop, updateCatalog, shopDraft} from "./tienda.js";
@@ -876,10 +876,10 @@ async function chargeSale(lines, pay, packaging) {
   if (!payments.includes(pay) || !lines.length || !lines.every(validLine)) {
     return aviso("Revisá el medio de pago, la cantidad y los importes.");
   }
-  const next = structuredClone(db), ticket = uid(), day = date();
+  const moment = saleMoment(), next = structuredClone(db), ticket = uid();
   const sales = lines.map((line, i) => ({
     ...line, id: uid(), ticket, ...(i || !packaging ? {} : {packaging}),
-    pay, event: eventForSale(db.event, day), date: day
+    pay, event: eventForSale(db.event, moment.date), ...moment
   }));
   try {
     applyTicket(new Map(next.products.map(p => [p.id, p])), sales, false);
