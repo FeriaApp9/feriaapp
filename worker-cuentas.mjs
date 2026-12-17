@@ -104,6 +104,25 @@ function backend(token,photos) {
     if (user && user.localId!==uid) throw Error("UID inesperado");
     return user;
   }
+  // Solo devuelve los campos necesarios; nunca envía documentos al navegador.
+  async function activityRows(uid,group,mask) {
+    const base = path(uid,"businesses")+"/"+group;
+    let rows=[], pageToken="";
+    for (let page=0;page<8;page++) {
+      const params=new URLSearchParams({pageSize:"500"});
+      for (const field of mask) params.append("mask.fieldPaths",field);
+      if (pageToken) params.set("pageToken",pageToken);
+      const data=await json("https://firestore.googleapis.com/v1/"+base+"?"+params,token);
+      const docs=data.documents || [];
+      if (!Array.isArray(docs) || docs.some(d=>!d.name?.startsWith(base+"/") || d.name.slice(base.length+1).includes("/")))
+        throw Error("Ruta no válida");
+      rows.push(...docs);
+      if (!data.nextPageToken) return rows;
+      pageToken=data.nextPageToken;
+    }
+    // No presentar un conteo parcial como si fuera el total.
+    return null;
+  }
   async function subcollections(uid) {
     const listing = await json(db+"/businesses/"+uid+":listCollectionIds",token,{pageSize:100});
     const ids = listing.collectionIds || [];
@@ -152,8 +171,87 @@ function backend(token,photos) {
     }
     return true;
   }
-  return {get,authRecord,subcollections,isSeller,pictureList,purge,commit,
+  return {get,authRecord,activityRows,subcollections,isSeller,pictureList,purge,commit,
     deleteAuth: uid=>json(users+"delete",token,{localId:uid})};
+}
+
+// Estadísticas de solo lectura. Nunca devolver nombres de artículos, comprobantes,
+// importes, nombres de ferias, correos de vendedores ni otra información comercial.
+const mapFields = v => v?.mapValue?.fields || {};
+const values = v => v?.arrayValue?.values || [];
+const stringOf = v => v?.stringValue || "";
+const integerOf = v => Number(v?.integerValue || 0);
+const millis = v => {
+  const n=Number(v);
+  return Number.isSafeInteger(n) && n>0 && n<=8640000000000000 ? n : null;
+};
+function productCounts(products) {
+  if (products===null) return {products:null,photos:null};
+  const current=products.filter(p=>p.trashed?.booleanValue!==true);
+  return {products:current.length,photos:current.filter(p=>stringOf(mapFields(p.photo).id)).length};
+}
+function summarizeMovements(sales,expenses) {
+  const fairs=new Set(), tickets=new Set();
+  const fair = item => {
+    const label=stringOf(item.event).trim();
+    if (label && label.toLowerCase()!=="general") fairs.add(label);
+  };
+  if (sales) sales.forEach((item,i)=>{
+    tickets.add(stringOf(item.ticket) ? "ticket:"+stringOf(item.ticket) : "row:"+i);
+    // Un puesto de venta no es necesariamente una feria.
+    if (!stringOf(item.stallId)) fair(item);
+  });
+  if (expenses) expenses.forEach(fair);
+  return {sales:sales===null?null:tickets.size,fairs:sales===null||expenses===null?null:fairs.size};
+}
+const journalItems=(rows,limit)=>{
+  if (rows===null) return null;
+  const committed=rows.filter(d=>integerOf(fields(d).position)<limit);
+  const positions=new Set(committed.map(d=>integerOf(fields(d).position)));
+  if (committed.length!==limit || positions.size!==limit ||
+      committed.some(d=>!fields(d).position || integerOf(fields(d).position)<0 || !fields(d).item?.mapValue)) return null;
+  return committed.map(d=>mapFields(fields(d).item));
+};
+
+export async function accountActivity(input,store,actor) {
+  const id=input.uid;
+  requireTrue(validId(id),"Seleccioná un comercio válido.");
+  const operator=await store.authRecord(actor.uid);
+  requireTrue(operator && !operator.disabled && Number(operator.validSince || 0)<=actor.since,
+    "Tu sesión ya no es válida. Volvé a ingresar.");
+  const [sub,lock,business,shop,user]=await Promise.all([
+    store.get(id,"subscriptions"),store.get(id,"deletionLocks"),store.get(id,"businesses"),
+    store.get(id,"shops"),store.authRecord(id)
+  ]);
+  requireTrue(sub && !lock,"La cuenta cambió o está en proceso de baja. Actualizá la lista.");
+  const rootData=fields(business), state=mapFields(rootData.state);
+  let products=values(state.products).map(mapFields), sales=values(state.sales).map(mapFields), expenses=values(state.expenses).map(mapFields);
+  const split=integerOf(rootData.schemaVersion)===2;
+  // Las colecciones de una migración incompleta no deben contar dos veces.
+  const stalls=await store.activityRows(id,"stalls",["enabled","email"]);
+  if (split) {
+    const [ps,ss,es]=await Promise.all([
+      store.activityRows(id,"products",["item.trashed","item.photo.id"]),
+      integerOf(rootData.saleCount)>0 ? store.activityRows(id,"sales",["item.ticket","item.event","item.stallId","position"]) : [],
+      integerOf(rootData.expenseCount)>0 ? store.activityRows(id,"expenses",["item.event","position"]) : []
+    ]);
+    const ids=new Set(products.map(p=>stringOf(p.id)));
+    const indexed=ps?.filter(d=>ids.has(d.name.split("/").at(-1)));
+    products=indexed && indexed.length===ids.size ? indexed.map(d=>mapFields(fields(d).item)) : null;
+    sales=journalItems(ss,integerOf(rootData.saleCount));
+    expenses=journalItems(es,integerOf(rootData.expenseCount));
+  } else if (rootData.schemaVersion && integerOf(rootData.schemaVersion)!==1) {
+    products=sales=expenses=null;
+  }
+  const fresh=await store.get(id,"businesses");
+  requireTrue(fresh?.updateTime===business?.updateTime,"El comercio se actualizó durante la consulta. Tocá Actualizar actividad.");
+  return {
+    ...productCounts(products),...summarizeMovements(sales,expenses),
+    stalls:stalls?.length??null,
+    employees:stalls===null?null:new Set(stalls.map(d=>stringOf(fields(d).email).trim().toLowerCase()).filter(Boolean)).size,
+    published:fields(shop).published?.booleanValue===true,
+    lastLoginAt:millis(user?.lastLoginAt),checkedAt:Date.now()
+  };
 }
 
 function hasActivity(sub,business,shop,collections,photos) {
@@ -314,8 +412,8 @@ export default {
     if (request.method==="OPTIONS") return new Response(null,{status:204,headers});
     const path = new URL(request.url).pathname;
     if (!env.FOTOS || !env.FIREBASE_SERVICE_ACCOUNT) return reply({error:"Falta configurar el servicio de bajas."},503);
-    if (request.method==="GET" && path==="/estado") return reply({servicio:"feriaapp-cuentas",version:"1.1.0"});
-    if (request.method!=="POST" || path!=="/baja" ||
+    if (request.method==="GET" && path==="/estado") return reply({servicio:"feriaapp-cuentas",version:"1.2.0"});
+    if (request.method!=="POST" || !["/baja","/actividad"].includes(path) ||
       !request.headers.get("Content-Type")?.startsWith("application/json")) return reply({},400);
     let failure = "No se pudo consultar el permiso en Firebase. Probá de nuevo en unos minutos.";
     try {
@@ -326,7 +424,9 @@ export default {
       const access = await accessToken(key);
       failure = "No se completó la operación. Verificá la conexión y el estado de la cuenta.";
       const store = backend(access,env.FOTOS);
-      return reply(await handle(input,store,actor,key.private_key));
+      return reply(path==="/actividad"
+        ? await accountActivity(input,store,actor)
+        : await handle(input,store,actor,key.private_key));
     } catch (error) {
       if (error instanceof Rejection) return reply({error:error.message},403);
       return reply({error:failure},503);
