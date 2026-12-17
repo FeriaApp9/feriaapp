@@ -1,0 +1,280 @@
+// Cloudflare Worker independiente. Sin tareas programadas ni bajas en lote.
+// El panel nunca recibe credenciales de Google ni datos privados del catálogo.
+const project = "feriapp-35fc3";
+const root = "projects/" + project + "/databases/(default)/documents";
+const db = "https://firestore.googleapis.com/v1/" + root;
+const users = "https://identitytoolkit.googleapis.com/v1/projects/" + project + "/accounts:";
+const origin = "https://feriaapp9.github.io";
+const validId = id => typeof id === "string" && /^[A-Za-z0-9_-]{1,128}$/.test(id);
+const encoder = new TextEncoder();
+const b64 = bits => btoa(String.fromCharCode(...new Uint8Array(bits))).replaceAll("+","-").replaceAll("/","_").replace(/=+$/,"");
+const encode = data => b64(encoder.encode(JSON.stringify(data)));
+const bytes = v => Uint8Array.from(atob(v.replaceAll("-","+").replaceAll("_","/")), c=>c.charCodeAt(0));
+const epoch = () => Math.floor(Date.now()/1000);
+class Rejection extends Error {}
+function requireTrue(value,reason) {
+  if (!value) throw new Rejection(reason);
+}
+async function json(url,token,body,optional=false) {
+  const res = await fetch(url,{
+    redirect:"error", headers:{Authorization:"Bearer "+token,"Content-Type":"application/json"},
+    ...(body ? {method:"POST", body:JSON.stringify(body)} : {})
+  });
+  if (!res.ok) {
+    if (optional && res.status===404 && (await res.json()).error?.status==="NOT_FOUND") return null;
+    throw Error("Error de servicio");
+  }
+  return res.json();
+}
+async function adminSession(request) {
+  const token = request.headers.get("Authorization")?.match(/^Bearer ([\w-]+\.[\w-]+\.[\w-]+)$/)?.[1];
+  try {
+    // El contenido sin verificar solo identifica la ruta. La lectura de admins
+    // usa el token del navegador y las reglas de Firestore exigen el UID propio.
+    const c = JSON.parse(new TextDecoder().decode(bytes(token.split(".")[1])));
+    if (validId(c.sub) && c.iss==="https://securetoken.google.com/"+project && c.aud===project &&
+        Number.isInteger(c.auth_time) && c.exp>epoch()) {
+      const doc = await json(db+"/admins/"+c.sub,token);
+      if (doc.fields?.enabled?.booleanValue===true) return {uid:c.sub,since:c.auth_time};
+    }
+  } catch {}
+  throw new Rejection("Acceso exclusivo para administradores. Volvé a ingresar.");
+}
+
+async function accessToken(key) {
+  if (key.project_id!==project || key.type!=="service_account") throw Error("Configuración");
+  const now = epoch(), url = "https://oauth2.googleapis.com/token";
+  const header = encode({alg:"RS256",typ:"JWT"});
+  const claims = encode({iss:key.client_email,aud:url,iat:now,exp:now+600,
+    scope:"https://www.googleapis.com/auth/datastore https://www.googleapis.com/auth/identitytoolkit"});
+  const input = header+"."+claims;
+  const pk = bytes(key.private_key.replace(/-----[^-]+-----|\s/g,""));
+  const signer = await crypto.subtle.importKey("pkcs8",pk,{name:"RSASSA-PKCS1-v1_5",hash:"SHA-256"},false,["sign"]);
+  const assertion = input+"."+b64(await crypto.subtle.sign("RSASSA-PKCS1-v1_5",signer,encoder.encode(input)));
+  const res = await fetch(url,{method:"POST",redirect:"error",body:new URLSearchParams({
+    grant_type:"urn:ietf:params:oauth:grant-type:jwt-bearer",assertion
+  })});
+  const value = (await res.json()).access_token;
+  if (!res.ok || !value) throw Error("Credencial inválida");
+  return value;
+}
+
+export function sixMonths(ms) {
+  const offset=3*3600000, date=new Date(ms-offset), d=date.getUTCDate();
+  date.setUTCMonth(date.getUTCMonth()+7,0);
+  date.setUTCDate(Math.min(d,date.getUTCDate()));
+  return date.getTime()+offset;
+}
+function fields(doc) { return doc?.fields || {}; }
+const count = v => v?.arrayValue?.values?.length || 0;
+const changed = "Los datos cambiaron. Actualizá la lista y revisá la cuenta otra vez.";
+const linked = "Este correo está asignado a un puesto de otro comercio. Conservá el acceso del vendedor y archivá la cuenta o desvinculá primero el puesto.";
+const adminsOnly = "No se puede eliminar una cuenta de administración.";
+const groups = ["products","sales","expenses","stalls","staffOrders","migration"];
+const path = (id,name) => root+"/"+name+"/"+id;
+const remove = name => ({delete:name});
+const lockFields = (id,values) => ({name:path(id,"deletionLocks"),fields:values});
+
+function backend(token,photos) {
+  const get = (id,name) => json(db+"/"+name+"/"+id,token,null,true);
+  const commit = writes => json(db+":commit",token,{writes});
+  async function authRecord(uid) {
+    const data = await json(users+"lookup",token,{localId:[uid]});
+    const user = data.users?.[0];
+    if (user && user.localId!==uid) throw Error("UID inesperado");
+    return user;
+  }
+  async function subcollections(uid) {
+    const listing = await json(db+"/businesses/"+uid+":listCollectionIds",token,{pageSize:100});
+    const ids = listing.collectionIds || [];
+    requireTrue(!listing.nextPageToken && ids.every(g=>groups.includes(g)),
+      "Hay datos de otro formato. Hace falta revisarlos antes de continuar.");
+    return ids;
+  }
+  async function isSeller(id,email) {
+    // Proyectar solo el correo evita devolver menús, importes o ventas.
+    const data = await json(db+":runQuery",token,{structuredQuery:{
+      from:[{collectionId:"stalls",allDescendants:true}],select:{fields:[{fieldPath:"email"}]}
+    }});
+    if (!Array.isArray(data) || !data.length || data.some(r=>r.error)) throw Error("Puestos");
+    return data.some(({document:d})=>d && !d.name.startsWith(path(id,"businesses")+"/stalls/") &&
+      fields(d).email?.stringValue?.trim().toLowerCase()===email.toLowerCase());
+  }
+  async function pictureList(uid,limit) {
+    const prefix = uid+"/";
+    const data = await photos.list({prefix,limit});
+    if (data.objects.some(o=>!o.key.startsWith(prefix)) || (!data.objects.length && data.truncated))
+      throw Error("Prefijo no válido");
+    return data.objects.map(o=>o.key);
+  }
+  async function purge(uid,collections) {
+    // Se vuelve a pedir la primera página tras cada lote. Si se interrumpe,
+    // la baja ya confirmada se puede retomar desde el panel.
+    let batches = 0;
+    for (const group of collections) {
+      const base = path(uid,"businesses")+"/"+group;
+      for (;;) {
+        const page = await json("https://firestore.googleapis.com/v1/"+base+"?pageSize=300&mask.fieldPaths=position",token);
+        const docs = page.documents || [];
+        if (!docs.length && !page.nextPageToken) break;
+        if (!docs.length || docs.some(d=>!d.name.startsWith(base+"/") || d.name.slice(base.length+1).includes("/")))
+          throw Error("Ruta no válida");
+        await commit(docs.map(d=>remove(d.name)));
+        if (++batches>=8) return false;
+        if (!page.nextPageToken) break;
+      }
+    }
+    for (;;) {
+      const keys = await pictureList(uid,500);
+      if (!keys.length) break;
+      await photos.delete(keys);
+      if (++batches>=10) return false;
+    }
+    return true;
+  }
+  return {get,authRecord,subcollections,isSeller,pictureList,purge,commit,
+    deleteAuth: uid=>json(users+"delete",token,{localId:uid})};
+}
+
+function hasActivity(sub,business,shop,collections,photos) {
+  const state = business.state?.mapValue?.fields;
+  return !!(sub.paidUntil || sub.lastPaymentAt || collections.length || photos.length ||
+    Number(business.revision?.integerValue)>1 ||
+    Number(business.saleCount?.integerValue)>0 || Number(business.expenseCount?.integerValue)>0 ||
+    (state && (count(state.products) || count(state.sales) || count(state.expenses) ||
+      !["","General"].includes(state.event?.stringValue))) ||
+    shop.published?.booleanValue || count(shop.products) || count(shop.selected) ||
+    shop.description?.stringValue || shop.delivery?.stringValue);
+}
+function elapsed(sub) {
+  const ms = sub.paidUntil ? Date.parse(sub.paidUntil.timestampValue)
+    : Date.parse(sub.createdAt?.timestampValue)+30*86400000;
+  return sixMonths(ms)<=Date.now();
+}
+
+async function inspect(store,id) {
+  const [admin,sub,lock,user] = await Promise.all([
+    store.get(id,"admins"),store.get(id,"subscriptions"),store.get(id,"deletionLocks"),store.authRecord(id)
+  ]);
+  requireTrue(!admin,adminsOnly);
+  requireTrue(sub && !fields(lock).done,changed);
+  const data = fields(sub), closing = fields(lock);
+  const email = user?.email || closing.email?.stringValue;
+  requireTrue(email && (!user || user.email===email) && (!data.email ||
+    data.email.stringValue?.toLowerCase()===email.toLowerCase()) &&
+    (!lock || (closing.email?.stringValue===email && data.blocked?.booleanValue===true)),
+    "No se pudo verificar el correo del titular. Revisá la cuenta de acceso.");
+  const [business,shop,collections,photos,linkedStaff] = await Promise.all([
+    store.get(id,"businesses"),store.get(id,"shops"),store.subcollections(id),
+    store.pictureList(id,1),store.isSeller(id,email)
+  ]);
+  if (linkedStaff) return {allowed:false,reason:linked};
+  const active = hasActivity(data,fields(business),fields(shop),collections,photos);
+  const old = elapsed(data);
+  if (active && !old) {
+    return {allowed:false,reason:"Hay actividad o datos guardados. Se puede archivar o bloquear. La baja definitiva requiere seis meses desde el vencimiento."};
+  }
+  const reason = lock ? "Esta baja ya se inició y quedan pasos pendientes." :
+    old ? "Ya pasaron seis meses desde el vencimiento." :
+    "No se encontraron pagos, productos, ventas, gastos, puestos, fotos ni una tienda en uso.";
+  return {allowed:true,email,reason,sub,lock,collections,authExists:!!user,old,
+    version:[sub.updateTime,business?.updateTime,shop?.updateTime,lock?.updateTime,user?.createdAt,old,active]};
+}
+
+// El comprobante vincula la revisión al operador, la cuenta y la versión observada.
+// Vence en cinco minutos y cambia al iniciar la baja o modificarse los datos.
+async function sign(secret,admin,id,review,time) {
+  const key = await crypto.subtle.importKey("raw",encoder.encode(secret),{name:"HMAC",hash:"SHA-256"},false,["sign"]);
+  const message = encoder.encode(JSON.stringify(["baja-v1",admin,id,review.email,review.version,time]));
+  return time+"."+b64(await crypto.subtle.sign("HMAC",key,message));
+}
+export async function handle(input,store,actor,secret) {
+  const {uid:id,action} = input;
+  requireTrue(validId(id) && ["review","delete"].includes(action),"Seleccioná una sola cuenta.");
+  requireTrue(id!==actor.uid,adminsOnly);
+  const operator = await store.authRecord(actor.uid);
+  requireTrue(operator && !operator.disabled && Number(operator.validSince || 0)<=actor.since,
+    "Tu sesión ya no es válida. Volvé a ingresar.");
+  const review = await inspect(store,id);
+  if (action==="review") {
+    if (!review.allowed) return review;
+    return {allowed:true,email:review.email,reason:review.reason,
+      proof:await sign(secret,actor.uid,id,review,epoch())};
+  }
+  requireTrue(review.allowed && review.email===input.email,changed);
+  const time = Number(String(input.proof).split(".")[0]);
+  requireTrue(Number.isInteger(time) && time<=epoch() && epoch()-time<=300 &&
+    input.proof===await sign(secret,actor.uid,id,review,time),changed);
+
+  const subPath = path(id,"subscriptions"), lockPath = path(id,"deletionLocks");
+  const locked = (fields,version) => ({update:{name:subPath,fields},
+    updateMask:{fieldPaths:["blocked"]},currentDocument:{updateTime:version}});
+  if (!review.lock) {
+    await store.commit([
+      {update:lockFields(id,{email:{stringValue:review.email},phase:{stringValue:"running"}}),
+        currentDocument:{exists:false}},
+      locked({blocked:{booleanValue:true}},review.sub.updateTime)
+    ]);
+  }
+
+  // El bloqueo corta escrituras y pagos. Verificar de nuevo antes del primer borrado.
+  const latest = await inspect(store,id);
+  if (!latest.allowed || !latest.lock || latest.email!==review.email ||
+      latest.version[4]!==review.version[4] || (!review.lock &&
+        (latest.version[1]!==review.version[1] || latest.version[2]!==review.version[2]))) {
+    if (!review.lock) {
+      const [sub,lock] = await Promise.all([store.get(id,"subscriptions"),store.get(id,"deletionLocks")]);
+      if (sub && lock && fields(lock).email?.stringValue===review.email) {
+        const prior = fields(review.sub).blocked;
+        await store.commit([locked(prior ? {blocked:prior}:{},sub.updateTime),
+          {delete:lockPath,currentDocument:{updateTime:lock.updateTime}}]);
+      }
+    }
+    throw new Rejection(changed);
+  }
+  if (!await store.purge(id,latest.collections)) return {done:false};
+  requireTrue(!await store.get(id,"admins"),adminsOnly);
+  requireTrue(!await store.isSeller(id,latest.email),linked);
+  const user = await store.authRecord(id);
+  if (user) {
+    requireTrue(user.email===latest.email && user.createdAt===latest.version[4],changed);
+    await store.deleteAuth(id);
+  }
+  // La marca final sin correo impide al token de una sesión anterior recrear
+  // el comercio. Un nuevo registro de ese correo tendrá un UID distinto.
+  await store.commit([
+    ...["shops","businesses","deletionRequests","adminArchives"].map(name=>remove(path(id,name))),
+    {delete:subPath,currentDocument:{updateTime:latest.sub.updateTime}},
+    {update:lockFields(id,{done:{booleanValue:true}}),currentDocument:{updateTime:latest.lock.updateTime}}
+  ]);
+  return {done:true};
+}
+
+const headers = {
+  "Access-Control-Allow-Origin":origin,"Access-Control-Allow-Methods":"GET, POST, OPTIONS",
+  "Access-Control-Allow-Headers":"Authorization, Content-Type","Cache-Control":"no-store",
+  "X-Content-Type-Options":"nosniff"
+};
+const reply = (value,status=200) => Response.json(value,{status,headers});
+export default {
+  async fetch(request,env) {
+    if (request.headers.get("Origin")!==origin) return reply({error:"Origen no autorizado."},403);
+    if (request.method==="OPTIONS") return new Response(null,{status:204,headers});
+    const path = new URL(request.url).pathname;
+    if (!env.FOTOS || !env.FIREBASE_SERVICE_ACCOUNT) return reply({error:"Falta configurar el servicio de bajas."},503);
+    if (request.method==="GET" && path==="/estado") return reply({servicio:"feriaapp-cuentas"});
+    if (request.method!=="POST" || path!=="/baja" ||
+      !request.headers.get("Content-Type")?.startsWith("application/json")) return reply({},400);
+    try {
+      const actor = await adminSession(request);
+      const input = await request.json();
+      const key = JSON.parse(env.FIREBASE_SERVICE_ACCOUNT);
+      const access = await accessToken(key);
+      const store = backend(access,env.FOTOS);
+      return reply(await handle(input,store,actor,key.private_key));
+    } catch (error) {
+      if (error instanceof Rejection) return reply({error:error.message},403);
+      return reply({error:"No se completó la operación. Verificá la conexión y el estado de la cuenta."},503);
+    }
+  }
+};

@@ -36,3 +36,17 @@ También se puede indicar la ruta de un Chromium ya instalado mediante `CHROMIUM
 - `LEGACY=1` repite el recorrido inicial con las reglas anteriores a 1.7. Se conservan los datos en el formato original.
 
 Estas pruebas usan datos ficticios. No verifican la configuración de las claves, el envío de correo real, los permisos de Google Drive ni el Worker publicado.
+
+### Archivo de cuentas y bajas
+
+Con Node 22 o posterior, en la carpeta de pruebas, ejecutá
+
+```sh
+npx firebase emulators:exec --project demo-feria --only auth,firestore "node archivo.cjs && node bajas.mjs && ARCHIVE_TESTS=1 node integracion.cjs"
+```
+
+- `archivo.cjs` valida el acceso a la lista privada y el bloqueo durante una baja.
+- `bajas.mjs` ejecuta el Worker con Firestore local, Auth y R2 simulados. Verifica el plazo, los puestos de otros comercios, los cambios entre revisión y confirmación, los cortes de conexión y el aislamiento entre cuentas.
+- `archivo-ui.cjs` usa la pantalla de administración con cuentas de prueba. Cubre filtros, recarga, cancelación, correo incorrecto y confirmación final.
+
+La configuración del servicio independiente está en [BAJAS.md](../BAJAS.md).

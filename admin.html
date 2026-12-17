@@ -43,7 +43,16 @@ html[data-dark] #plan-dialog label:has(:checked),html[data-dark] button.plan-but
 #referral-result{font-weight:650;line-height:1.45}
 html[data-dark] #payment-dialog{background:#19272e;color:#eff8f7;border-color:#40565b}
 html[data-dark] #payment-summary{background:#21453e;color:#a6f1d5}
-</style><header><div class="row"><div><h1>FeriaApp ADMIN</h1><small style="color:#c3dfda">Gestión de suscripciones</small></div><div class="spacer"></div><button id="theme">Claro / oscuro</button></div></header><main><p id="notice" role="status">Conectando…</p><section id="login" hidden><h2>Acceso exclusivo</h2><form id="form"><label>Correo<input id="email" type="email" required autocomplete="email"></label><label>Contraseña<input id="pass" type="password" required autocomplete="current-password"></label><button class="primary">Ingresar</button></form></section><section id="session" hidden><div class="row"><strong id="account"></strong><div class="spacer"></div><button id="logout">Cerrar sesión</button></div></section><div id="panel" hidden><div id="stats" class="grid"></div><section class="row"><input id="search" type="search" placeholder="Buscar comercio, correo o UID"><select id="filter" aria-label="Estado de suscripción"><option value="all">Todos</option><option value="active">Activos</option><option value="trial">En prueba</option><option value="soon">Por vencer</option><option value="expired">Vencidos</option><option value="blocked">Bloqueados</option></select><select id="plan-filter" aria-label="Filtrar por plan"><option value="all">Todos los planes</option><option value="none">Sin plan asignado</option></select><button id="refresh">Actualizar</button></section><section id="deletions" hidden></section><div id="plan-feedback" role="status"></div><div id="list"></div></div></main>
+#filter,#plan-filter,dialog input,article button{max-width:100%}
+dialog{overflow-wrap:anywhere}
+dialog::backdrop{background:#071d25a6}
+html[data-dark] dialog{background:#19272e;color:#eff8f7}
+.account-tools{margin-top:14px;border-top:1px solid #82989855;padding-top:12px}
+.account-tools small{flex:1 1 240px;line-height:1.5}
+#filter-help{flex-basis:100%;line-height:1.5}
+#list article:has(.resuming) .subscription-plan,#list article:has(.resuming) .billing-actions{display:none}
+@media(max-width:540px){.account-tools button{flex:1 1 auto}.grid{grid-template-columns:1fr 1fr}}
+</style><header><div class="row"><div><h1>FeriaApp ADMIN</h1><small style="color:#c3dfda">Gestión de suscripciones</small></div><div class="spacer"></div><button id="theme">Claro / oscuro</button></div></header><main><p id="notice" role="status">Conectando…</p><section id="login" hidden><h2>Acceso exclusivo</h2><form id="form"><label>Correo<input id="email" type="email" required autocomplete="email"></label><label>Contraseña<input id="pass" type="password" required autocomplete="current-password"></label><button class="primary">Ingresar</button></form></section><section id="session" hidden><div class="row"><strong id="account"></strong><div class="spacer"></div><button id="logout">Cerrar sesión</button></div></section><div id="panel" hidden><div id="stats" class="grid"></div><section class="row"><input id="search" type="search" placeholder="Buscar comercio, correo o UID"><select id="filter" aria-label="Estado de suscripción"><option value="all">Sin archivar</option><option value="active">Activos</option><option value="trial">En prueba</option><option value="soon">Por vencer</option><option value="expired">Vencidos</option><option value="blocked">Bloqueados</option><option value="old">Vencidos hace 6 meses o más</option><option value="setup">Sin configurar</option><option value="archived">Archivados</option><option value="closing">Bajas en curso</option></select><select id="plan-filter" aria-label="Filtrar por plan"><option value="all">Todos los planes</option><option value="none">Sin plan asignado</option></select><button id="refresh">Actualizar</button><small id="filter-help"></small></section><section id="deletions" hidden></section><div id="plan-feedback" role="status"></div><div id="list"></div></div></main>
 <dialog id="plan-dialog" aria-labelledby="plan-title">
   <form id="plan-form" method="dialog">
     <h2 id="plan-title">Asignar plan</h2>
@@ -89,7 +98,7 @@ const esc=s=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&
 const expiry=s=>s.paidUntil?.toMillis()??((s.createdAt?.toMillis()??0)+30*day);
 const status=s=>s.blocked?"blocked":expiry(s)<=Date.now()?"expired":expiry(s)-Date.now()<=5*day?"soon":!s.paidUntil?"trial":"active";
 const labels={blocked:"Bloqueado",expired:"Vencido",soon:"Por vencer",trial:"En prueba",active:"Activo"};
-const fmt=t=>t?new Date(t).toLocaleString("es-AR",{dateStyle:"short",timeStyle:"short"}):"—";
+const fmt=t=>t?new Date(t).toLocaleString("es-AR",{dateStyle:"short",timeStyle:"short",timeZone:"America/Argentina/Buenos_Aires"}):"—";
 // Use the same public read as tienda.html. Keep only the availability result
 // across searches, never a second copy of each catalog in the panel.
 const shopChecks = new Map();
@@ -134,13 +143,53 @@ function resetShops() {
   shopObserver?.disconnect();
   shopChecks.clear();
 }
-function render(){const valid=rows.filter(s=>!s.blocked&&expiry(s)>Date.now());$("stats").innerHTML=[["Registrados",rows.length],["Activos",valid.length],["En prueba",valid.filter(s=>!s.paidUntil).length],["Por vencer",valid.filter(s=>expiry(s)-Date.now()<=5*day).length],["Vencidos",rows.filter(s=>status(s)==="expired").length],["Bloqueados",rows.filter(s=>s.blocked).length]].map(([k,v])=>'<div class="tile"><small>'+k+'</small><strong>'+v+'</strong></div>').join("");
+const archives = new Set(), closing = new Set();
+function reviewAt(s) {
+  if (!s.paidUntil && !s.createdAt) return null;
+  // Seis meses calendario desde el vencimiento en Argentina, con ajuste a fin de mes.
+  const offset = 3 * 3600000, date = new Date(expiry(s) - offset), d = date.getUTCDate();
+  date.setUTCMonth(date.getUTCMonth() + 7, 0);
+  date.setUTCDate(Math.min(d, date.getUTCDate()));
+  return date.getTime() + offset;
+}
+function oldEnough(s) {
+  const date = reviewAt(s);
+  return date !== null && date <= Date.now();
+}
+function unconfigured(s) {
+  return !s.lastPaymentAt && !s.paidUntil && (!s.name || s.name === "Mi comercio");
+}
+function render(){
+  const visible = rows.filter(s => !archives.has(s.id));
+  const valid = visible.filter(s => !s.blocked && expiry(s) > Date.now());
+  const count = test => visible.filter(test).length;
+  const activeIds = new Set(valid.map(s=>s.id));
+  $("stats").innerHTML = [
+    ["Registrados", rows.length], ["Activos",valid.length],
+    ["En prueba",valid.filter(s => !s.paidUntil).length],
+    ["Por vencer",valid.filter(s => expiry(s)-Date.now() <= 5*day).length],
+    ["Vencidos",count(s=>status(s)==="expired")], ["Bloqueados",count(s=>s.blocked)],
+    ["Archivados", rows.length - visible.length]
+  ].map(([k,v])=>'<div class="tile"><small>'+k+'</small><strong>'+v+'</strong></div>').join("");
   const filter = $("filter").value;
+  $("filter-help").textContent = ({
+    archived:"Restaurar devuelve la cuenta a la lista. Conserva su bloqueo y su vencimiento.",
+    setup:"Cuentas sin nombre personalizado ni pagos. Para comprobar si están vacías, tocá Revisar baja.",
+    old:"Incluye las cuentas archivadas. El plazo se cuenta desde el vencimiento, aunque la cuenta esté bloqueada.",
+    closing:"Bajas confirmadas que quedaron pendientes. Revisá cada caso para retomar el proceso."
+  })[filter] || "Archivar solo oculta el comercio de la lista. Para suspender el acceso, usá Bloquear. Ninguna cuenta se borra sola.";
   const byPlan = $("plan-filter").value;
   const query = $("search").value.toLowerCase();
   const filtered = rows.filter(s => {
-    const matches = filter === "all" || (filter === "active" ? valid.includes(s) :
-      filter === "trial" ? valid.includes(s) && !s.paidUntil : status(s) === filter);
+    let matches;
+    if (filter === "archived") matches = archives.has(s.id);
+    else if (filter === "closing") matches = closing.has(s.id);
+    else if (filter === "old") matches = oldEnough(s);
+    else if (archives.has(s.id)) return false;
+    else if (filter === "setup") matches = unconfigured(s);
+    else if (filter === "active") matches = activeIds.has(s.id);
+    else if (filter === "trial") matches = activeIds.has(s.id) && !s.paidUntil;
+    else matches = filter === "all" || status(s) === filter;
     return matches && (byPlan === "all" || (s.plan || "none") === byPlan) &&
       [s.id, s.email, s.name].some(x => String(x ?? "").toLowerCase().includes(query));
   });
@@ -150,10 +199,14 @@ function render(){const valid=rows.filter(s=>!s.blocked&&expiry(s)>Date.now());$
     const plan = findPlan(s.plan);
     const welcome = plan?.id === "basico" && !s.lastPaymentAt;
     const id = esc(s.id);
+    const archived = archives.has(s.id), locked = closing.has(s.id);
+    const review = oldEnough(s) ? "Ya pasaron seis meses desde el vencimiento." :
+      reviewAt(s) ? "Si tuvo actividad, se podrá eliminar desde el " + fmt(reviewAt(s)) + "." :
+      "Vencimiento sin verificar.";
     return `<article>
       <div class="row">
         <strong>${esc(s.name || s.email || "Comercio sin nombre")}</strong>
-        <div class="spacer"></div><span class="status ${tone}">${labels[st]}</span>${pendingDeletion.has(s.id) ? '<span class="status bad">Pidió eliminar cuenta</span>' : ""}
+        <div class="spacer"></div><span class="status ${tone}">${labels[st]}</span>${archived ? '<span class="status warn">Archivado</span>' : ""}${pendingDeletion.has(s.id) ? '<span class="status bad">Pidió eliminar cuenta</span>' : ""}
       </div>
       <div class="client-details">
         <p><small>${esc(s.email || "Correo aún no registrado")}<br>UID: ${id}
@@ -170,11 +223,17 @@ function render(){const valid=rows.filter(s=>!s.blocked&&expiry(s)>Date.now());$
         </div>
         <button class="plan-button" data-id="${id}" data-action="plan">${plan ? "Cambiar" : "Asignar"} plan</button>
       </div>
-      <div class="row">
+      <div class="row billing-actions">
         <button class="primary" data-id="${id}" data-action="renew">${s.lastPaymentAt ? "Renovar 30 días" : s.plan === "basico" ? "Registrar pago · Promo bienvenida" : "Registrar primer pago"}</button>
         <button data-id="${id}" data-action="gift">Bonificar días</button>
         <button class="danger" data-id="${id}" data-action="${s.blocked ? "unblock" : "block"}">${s.blocked ? "Desbloquear" : "Bloquear"}</button>
       </div>
+      ${s.id === auth.currentUser?.uid ? "" : `
+        <div class="row account-tools">
+          <small>${locked ? "Baja pendiente de completar." : review}</small>
+          ${locked ? "" : `<button data-id="${id}" data-action="${archived ? "restore" : "archive"}">${archived ? "Restaurar" : "Archivar"}</button>`}
+          <button class="danger ${locked ? "resuming" : ""}" data-id="${id}" data-action="review">${locked ? "Retomar baja" : "Revisar baja"}</button>
+        </div>`}
     </article>`;
   }).join("") || "<section>No hay clientes para mostrar.</section>";
   shopObserver?.disconnect();
@@ -186,6 +245,7 @@ function render(){const valid=rows.filter(s=>!s.blocked&&expiry(s)>Date.now());$
     if (busy) return;
     $("plan-feedback").textContent = "";
     if (b.dataset.action === "plan") openPlan(rows.find(s => s.id === b.dataset.id));
+    else if (["archive","restore","review"].includes(b.dataset.action)) manageAccount(b.dataset.id,b.dataset.action);
     else modify(b.dataset.id, b.dataset.action);
   });
 }
@@ -276,7 +336,7 @@ function renderDeletions() {
   }
   box.innerHTML = "<h2>Solicitudes de eliminación (" + open.length + ")</h2>" +
     "<small>Para cada una: 1) Authentication: borrá el usuario. 2) Firestore: borrá businesses/UID (con sus subcolecciones), shops/UID y subscriptions/UID. " +
-    "3) Cloudflare R2: borrá la carpeta UID/ de las fotos. 4) Marcala como eliminada acá. Plazo comprometido: 30 días.</small>" +
+    "Si figura en adminArchives, eliminá también su entrada. 3) Cloudflare R2: borrá la carpeta UID/ de las fotos. 4) Marcala como eliminada acá. Plazo comprometido: 30 días.</small>" +
     open.map(r => `<article><div class="row"><div><strong>${esc(r.email || "Sin correo")}</strong>
       <br><small>UID: ${esc(r.id)} · Pedida: ${fmt(r.requestedAt?.toMillis())}</small></div>
       <div class="spacer"></div><button class="danger" data-delete-done="${esc(r.id)}">Marcar como eliminada</button></div></article>`).join("");
@@ -305,8 +365,144 @@ async function markDeleted(id) {
     notice(error.code === "permission-denied" ? "No se pudo marcar. Verificá las reglas publicadas." : error.message || error.code);
   } finally { busy = false; }
 }
-async function load(){const seq=++generation;notice("Consultando clientes…");try{const u=auth.currentUser;if(!u)return;const admin=await getDocFromServer(doc(db,"admins",u.uid));if(!admin.exists()||admin.data().enabled!==true)throw Error("Esta cuenta no tiene permisos de administrador.");const snap=await getDocsFromServer(collection(db,"subscriptions"));if(seq!==generation||auth.currentUser?.uid!==u.uid)return;resetShops();rows=snap.docs.map(d=>({ ...d.data(),id:d.id}));try{const del=await getDocsFromServer(collection(db,"deletionRequests"));if(seq!==generation||auth.currentUser?.uid!==u.uid)return;requests=del.docs.map(d=>({ ...d.data(),id:d.id}));deletionError=false}catch(e){requests=[];deletionError=true}$("panel").hidden=false;renderDeletions();render();notice("Datos actualizados.")}catch(e){if(seq===generation){resetShops();$("panel").hidden=true;rows=[];$("list").innerHTML="";notice(e.message||e.code)}}}
+async function load() {
+  const seq = ++generation, u = auth.currentUser;
+  if (!u) return;
+  notice("Consultando clientes…");
+  try {
+    const admin = await getDocFromServer(doc(db,"admins",u.uid));
+    if (admin.data()?.enabled !== true) throw Error("Esta cuenta no tiene permisos de administrador.");
+    const read = name => getDocsFromServer(collection(db,name));
+    const [snap,saved,locks,del] = await Promise.all([
+      read("subscriptions"),read("adminArchives"),read("deletionLocks"),read("deletionRequests").catch(()=>null)
+    ]);
+    if (seq !== generation || auth.currentUser?.uid !== u.uid) return;
+    resetShops();
+    archives.clear();
+    closing.clear();
+    saved.forEach(d=>archives.add(d.id));
+    locks.forEach(d=>{if(!d.get("done")) closing.add(d.id)});
+    rows = snap.docs.map(d=>({...d.data(),id:d.id}));
+    requests = del?.docs.map(d=>({...d.data(),id:d.id})) || [];
+    deletionError = !del;
+    $("panel").hidden = false;
+    renderDeletions();
+    render();
+    notice("Datos actualizados.");
+  } catch (e) {
+    if (seq !== generation) return;
+    resetShops();
+    $("panel").hidden = true;
+    rows = [];
+    $("list").replaceChildren();
+    notice(e.message || e.code);
+  }
+}
+
+async function manageAccount(id,action) {
+  const u = auth.currentUser, row = rows.find(r=>r.id===id);
+  if (busy || !row || !u || u.uid===id) return;
+  const current = () => u === auth.currentUser && rows.includes(row);
+  const feedback = $("plan-feedback");
+  const label = [row.name, row.email || id].filter(Boolean).join(" · ");
+  busy = true;
+  feedback.classList.remove("error");
+  try {
+    if (action === "review") {
+      await reviewAccount(row,u,current);
+      return;
+    }
+    const save = action === "archive";
+    if (!await confirmar(label + (save
+      ? "\n¿Archivar este comercio? Lo vas a encontrar en Archivados. No cambia su acceso ni se borra ningún dato."
+      : "\n¿Restaurar este comercio en la lista? Se mantiene el estado de la suscripción.")) || !current()) return;
+    await runTransaction(db, async tx => {
+      const ref = doc(db,"adminArchives",id);
+      const [sub,old] = await Promise.all([tx.get(doc(db,"subscriptions",id)),tx.get(ref)]);
+      if (!current() || !sub.exists() || sub.get("email")!==row.email || old.exists()===save)
+        throw Error("La cuenta cambió. Tocá Actualizar.");
+      if (save) tx.set(ref,{by:u.uid,at:serverTimestamp()});
+      else tx.delete(ref);
+    });
+    if (!current()) return;
+    if (save) archives.add(id);
+    else archives.delete(id);
+    render();
+    feedback.textContent = label + (save ? " se movió a Archivados." : " se restauró en la lista.");
+  } catch (e) {
+    if (!current()) return;
+    feedback.classList.add("error");
+    feedback.textContent = e instanceof TypeError || e.code
+      ? "No se pudo completar la consulta. Revisá la conexión y actualizá la lista." : e.message;
+    aviso(feedback.textContent);
+  } finally { busy = false; }
+}
+
+function confirmDeletion(email) {
+  const dialog = document.createElement("dialog");
+  dialog.setAttribute("aria-label","Confirmar baja definitiva");
+  dialog.innerHTML = '<form method="dialog"><h2>Eliminar cuenta</h2><p></p><div class="row">' +
+    '<button autofocus value="cancel">Cancelar</button><button class="danger" value="delete">Eliminar definitivamente</button>' +
+    '</div></form>';
+  dialog.querySelector("p").textContent = "¿Eliminar definitivamente la cuenta " + email + "? Esta acción es irreversible.";
+  document.body.append(dialog);
+  return new Promise(resolve=>{
+    dialog.onclose = () => {dialog.remove();resolve(dialog.returnValue==="delete")};
+    dialog.showModal();
+  });
+}
+const accountsURL = "https://feriaapp-cuentas.feriaapp9.workers.dev";
+async function reviewAccount(row,u,current) {
+  const label = [row.name, row.email || row.id].filter(Boolean).join(" · ");
+  const endpoint = accountsURL + "/baja";
+  const options = {cache:"no-store", redirect:"error",credentials:"omit"};
+  const send = async data => {
+    const token = await u.getIdToken();
+    if (!current()) throw Error("La sesión cambió.");
+    const res = await fetch(endpoint,{...options,signal:AbortSignal.timeout(45000),method:"POST",
+      headers:{"Content-Type":"application/json", Authorization:"Bearer " + token},
+      body:JSON.stringify({uid:row.id,...data})});
+    const result = await res.json().catch(()=>{throw Error("No se pudo verificar la respuesta del servicio.")});
+    if (!res.ok) throw Error(result.error || "No se pudo comprobar el estado de la cuenta.");
+    return result;
+  };
+  notice("Revisando la cuenta…");
+  let review;
+  try {
+    const ready = await fetch(accountsURL + "/estado",{...options,signal:AbortSignal.timeout(10000)});
+    if (!ready.ok || (await ready.json()).servicio !== "feriaapp-cuentas") throw Error();
+  } catch {
+    notice("Servicio de bajas no disponible.");
+    throw Error("No se pudo conectar al servicio de bajas. No se borró nada. Podés archivar la cuenta y revisarla después.");
+  }
+  try {
+    review = await send({action:"review"});
+  } finally { if (current()) notice("Revisión de cuenta."); }
+  if (!current()) return;
+  if (!review.allowed) return aviso(label + "\n\n" + review.reason);
+  if (!review.proof || !review.email || row.email && review.email.toLowerCase()!==row.email.toLowerCase())
+    throw Error("El correo cambió. Actualizá la lista.");
+  const typed = await solicitar(label + "\n\n" + review.reason +
+    "\n\nSe eliminarán el acceso, la tienda, los productos, las ventas, los gastos, los puestos y las copias de fotos de FeriaApp. Se conservan los originales de Drive." +
+    "\n\nPara continuar, escribí el correo completo\n" + review.email, "");
+  if (typed === null || !current()) return;
+  if (typed.trim() !== review.email) return aviso("El correo no coincide. Se canceló la baja.");
+  if (!await confirmDeletion(review.email) || !current()) return;
+  notice("Procesando la baja…");
+  let message;
+  try {
+    const result = await send({action:"delete",email:typed.trim(),proof:review.proof});
+    message = result.done === true ? "Cuenta eliminada." : "La baja sigue pendiente. Buscala en Bajas en curso para continuar.";
+  } catch (e) {
+    message = (e instanceof TypeError || e.name==="TimeoutError" ? "Se perdió la conexión." : e.message) +
+      " Revisá la lista y el filtro Bajas en curso antes de volver a intentar.";
+  }
+  if (!current()) return;
+  await load();
+  if (auth.currentUser===u) aviso(message);
+}
 async function modify(id, action) {
+  if (!["gift","block","unblock","renew"].includes(action) || closing.has(id)) return;
   const row = rows.find(s => s.id === id);
   if (busy || !row || !auth.currentUser) return;
   const adminId = auth.currentUser.uid;
@@ -378,6 +574,6 @@ async function modify(id, action) {
   } finally { busy = false; }
 }
 $("form").onsubmit=async e=>{e.preventDefault();try{await signInWithEmailAndPassword(auth,$("email").value,$("pass").value);$("pass").value=""}catch(e){notice("No se pudo ingresar: "+e.code)}};$("logout").onclick=()=>signOut(auth);$("refresh").onclick=()=>{if(!busy){$("plan-feedback").textContent="";load()}};$("search").oninput=render;$("filter").onchange=render;
-onAuthStateChanged(auth,u=>{if($("payment-dialog").open)$("payment-dialog").close();resetShops();if(picker.open)picker.close();$("plan-feedback").textContent="";generation++;rows=[];$("list").innerHTML="";$("panel").hidden=true;$("login").hidden=!!u;$("session").hidden=!u;if(u){$("account").textContent=u.email+" · UID: "+u.uid;load()}else notice("Ingresá con tu cuenta de administrador.")});
+onAuthStateChanged(auth,u=>{document.querySelectorAll("dialog[open]").forEach(d=>d.close("cancel"));archives.clear();closing.clear();requests=[];$("deletions").replaceChildren();resetShops();$("plan-feedback").textContent="";generation++;rows=[];$("list").innerHTML="";$("panel").hidden=true;$("login").hidden=!!u;$("session").hidden=!u;if(u){$("account").textContent=u.email+" · UID: "+u.uid;load()}else notice("Ingresá con tu cuenta de administrador.")});
 try{if(localStorage.getItem("feriaapp-theme")==="dark")document.documentElement.dataset.dark=""}catch(e){}$("theme").onclick=()=>{document.documentElement.toggleAttribute("data-dark");try{localStorage.setItem("feriaapp-theme",document.documentElement.hasAttribute("data-dark")?"dark":"light")}catch(e){}};
 </script></html>

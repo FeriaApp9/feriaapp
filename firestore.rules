@@ -12,8 +12,26 @@ service cloud.firestore {
     }
     function own(uid) { return request.auth != null && request.auth.uid == uid; }
     function sub(uid) { return get(/databases/$(database)/documents/subscriptions/$(uid)).data; }
+    // El archivo solo modifica la lista del panel. Las bajas se ejecutan
+    // desde el servicio de administración, nunca desde el cliente web.
+    match /adminArchives/{uid} {
+      allow read: if admin();
+      allow create: if admin() && !own(uid) && !closing(uid)
+        && exists(/databases/$(database)/documents/subscriptions/$(uid))
+        && request.resource.data.keys().hasOnly(['at','by'])
+        && request.resource.data.at == request.time
+        && request.resource.data.by == request.auth.uid;
+      allow delete: if admin() && !closing(uid);
+    }
+    match /deletionLocks/{uid} {
+      allow read: if admin();
+      allow write: if false;
+    }
+    function closing(uid) {
+      return exists(/databases/$(database)/documents/deletionLocks/$(uid));
+    }
     function active(uid) {
-      return exists(/databases/$(database)/documents/subscriptions/$(uid))
+      return !closing(uid) && exists(/databases/$(database)/documents/subscriptions/$(uid))
         && (!('blocked' in sub(uid)) || sub(uid).blocked == false)
         && ((('paidUntil' in sub(uid) && sub(uid).paidUntil is timestamp)
           ? request.time < sub(uid).paidUntil
@@ -22,13 +40,13 @@ service cloud.firestore {
     match /subscriptions/{uid} {
       allow get: if own(uid) || admin();
       allow list: if admin();
-      allow create: if own(uid)
+      allow create: if own(uid) && !closing(uid)
         && request.resource.data.keys().hasOnly(['createdAt','email','lastSeenAt','name'])
         && (!('email' in request.resource.data) || request.resource.data.email == request.auth.token.email)
         && (!('lastSeenAt' in request.resource.data) || request.resource.data.lastSeenAt == request.time)
         && (!('name' in request.resource.data) || request.resource.data.name is string)
         && request.resource.data.createdAt == request.time;
-      allow update: if (admin()
+      allow update: if !closing(uid) && ((admin()
         && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['paidUntil','blocked','lastPaymentAt','plan'])
         && (!request.resource.data.diff(resource.data).affectedKeys().hasAny(['plan'])
           || request.resource.data.get('plan', '') in ['basico','emprendedor','profesional'])
@@ -39,7 +57,7 @@ service cloud.firestore {
         && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['email','name','lastSeenAt'])
         && request.resource.data.email == request.auth.token.email
         && request.resource.data.name is string
-        && request.resource.data.lastSeenAt == request.time);
+        && request.resource.data.lastSeenAt == request.time));
       allow delete: if false;
     }
     // Solicitudes de eliminación de cuenta. Funcionan aunque la suscripción esté
@@ -48,17 +66,17 @@ service cloud.firestore {
     match /deletionRequests/{uid} {
       allow get: if own(uid) || admin();
       allow list: if admin();
-      allow create: if own(uid)
+      allow create: if own(uid) && !closing(uid)
         && request.resource.data.keys().hasOnly(['email','requestedAt','status'])
         && request.resource.data.email == request.auth.token.email
         && request.resource.data.requestedAt == request.time
         && request.resource.data.status == 'pending';
-      allow update: if admin()
+      allow update: if admin() && !closing(uid)
         && request.resource.data.keys().hasOnly(['email','requestedAt','status','processedAt'])
         && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status','processedAt'])
         && request.resource.data.status == 'done'
         && request.resource.data.processedAt == request.time;
-      allow delete: if own(uid) || admin();
+      allow delete: if (own(uid) || admin()) && !closing(uid);
     }
     // The owner cannot create or change the plan. Unassigned subscriptions keep
     // the previous cap, including during the free trial.
@@ -167,7 +185,7 @@ service cloud.firestore {
         allow get: if own(uid) || assigned(resource.data);
         allow list: if own(uid);
         allow create: if own(uid) && teamEnabled() && validStall(request.resource.data);
-        allow update: if own(uid) && validStall(request.resource.data)
+        allow update: if own(uid) && !closing(uid) && validStall(request.resource.data)
           && (teamEnabled()
             || (active(uid) && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['menu','version']))
             || (request.resource.data.enabled == false
@@ -250,7 +268,7 @@ service cloud.firestore {
         && request.resource.data.delivery is string && request.resource.data.delivery.size() <= 500
         && request.resource.data.products is list && request.resource.data.products.size() <= 500
         && request.resource.data.selected is list && request.resource.data.selected.size() <= 500;
-      allow delete: if own(uid);
+      allow delete: if own(uid) && !closing(uid);
     }
 
   }
