@@ -1,6 +1,10 @@
 import {freeUnits} from "./stock-puestos.js";
 import {tracksStock} from "./ventas.js";
 
+export function shopDraft(selected = []) {
+  return {published:false, description:"", phone:"", color:"#087f72", showStock:false, delivery:"", selected};
+}
+
 function stock(product, option, visible) {
   if (!tracksStock(product)) return 1; // Public availability flag, never a physical count.
   const count = product.mode === "variants" && !option

@@ -96,6 +96,7 @@ module.exports = async function({env,page,open,state,loaded,ready,tab,origin,ema
     return p;
   };
   const a = await register(first), b = await register(second);
+  if (process.env.ACCESS_TESTS) return require("./ingreso-ui.cjs")({env,a,first,uid,origin,pass,state,loaded,tab,errors});
   assert.equal(await a.locator("[data-quick-id=private]").count(),0);
   assert.equal(await b.locator("[data-quick-id=private]").count(),1);
   const waitSales = async count => {

@@ -7,7 +7,7 @@ import {allowsStalls} from "./menu-puesto.js";
 import {payments, tracksStock, stockOf, saleLine, validLine, salePreferences, salePicker, quickSale, productFilters, bindProductFilters} from "./ventas.js";
 import {openBusiness, saveBusiness, commitTicket, applyTicket, publishShop, pendingOrders, settleOrders} from "./datos.js";
 import {readDevice, saveDevice, removeDevice, queueTicket, setDeviceAccess} from "./sin-conexion.js";
-import {publicShop, updateCatalog} from "./tienda.js";
+import {publicShop, updateCatalog, shopDraft} from "./tienda.js";
 import {PHOTO_SERVICE,privateImage,clearPrivatePhotos} from "./fotos.js";
 import {aviso, confirmar, solicitar} from "./dialogos.js";
 
@@ -223,7 +223,7 @@ function offlineSettings(view) {
   };
 }
 
-async function save(next, unpublishId = null, assignment = null) {
+async function save(next, unpublishId = null, assignment = null, contact = null) {
   if (busy || !user) return false;
   if (locked()) { aviso("Tu suscripción no está activa."); render(); return false; }
   if (offline || pending || !navigator.onLine) {
@@ -235,7 +235,7 @@ async function save(next, unpublishId = null, assignment = null) {
   busy = true;
   $("view").inert = true;
   try {
-    const result = await saveBusiness(businessRef(owner), db, next, revision, split, unpublishId, syncShop, makeCatalog, sub?.plan, assignment);
+    const result = await saveBusiness(businessRef(owner), db, next, revision, split, unpublishId, syncShop, makeCatalog, sub?.plan, assignment, contact);
     if (user?.uid !== owner) return false;
     if (result.shop !== undefined) { shop = result.shop; shopReady = true; }
     db = next;
@@ -463,10 +463,39 @@ function photoStatus(msg){const el=$("shop-photo-status");if(el)el.textContent=m
 async function uploadPhotoCopy(u,p){const blob=await optimizedPhoto(p.photo.id);if(user?.uid!==u.uid||locked())throw Error("Sesión o suscripción cambiada");const token=await u.getIdToken();const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),30000);try{const r=await fetch(PHOTO_SERVICE+"/foto/"+encodeURIComponent(u.uid)+"/"+encodeURIComponent(p.id),{method:"PUT",headers:{Authorization:"Bearer "+token,"Content-Type":blob.type},body:blob,signal:controller.signal});const j=await r.json().catch(()=>({}));if(!r.ok||j.ok!==true)throw Error("HTTP "+r.status+" "+(j.error||""));return p.photo.id}finally{clearTimeout(timer)}}
 async function storeProductPhoto(u,row){if(!row.photo?.id||hasCopy(row)||user?.uid!==u.uid||locked())return;busy=true;try{await uploadPhotoCopy(u,row)}catch(e){aviso("Producto guardado. La copia privada quedó pendiente: "+e.message);return}finally{busy=false}if(user?.uid!==u.uid)return;const next=structuredClone(db),p=next.products.find(x=>x.id===row.id&&x.photo?.id===row.photo.id);if(!p)return;p.cloudPhotoId=row.photo.id;if(!await save(next))aviso("La copia se subió, pero no se confirmó en Firebase. Podés reintentar desde Mi tienda online.")}
 async function publishPhotos(){if(busy||locked()||!user||!shopReady||!shop?.published){photoStatus("Primero guardá y publicá la tienda.");return}const u=user,selected=new Set(shop.selected),items=activeProducts().filter(p=>selected.has(p.id)&&p.photo?.id&&p.publicPhotoId!==p.photo.id).slice(0,500);if(!items.length){photoStatus("No hay fotos nuevas pendientes de publicación.");return}if(!await confirmar("¿Publicar las fotos de "+items.length+" productos para que las vea cualquier comprador?"))return;busy=true;const btn=$("shop-photos");btn.disabled=true;const uploaded=new Map(),errors=[];try{let driveReady=Drive.connected();for(const p of items){if(user?.uid!==u.uid||locked())throw Error("Sesión o suscripción cambiada");try{if(!hasCopy(p)){photoStatus("Recuperando foto de "+p.name+" desde Drive…");if(!driveReady){await Drive.connect();driveReady=true}await uploadPhotoCopy(u,p)}uploaded.set(p.id,p.photo.id)}catch(e){errors.push(p.name+": "+e.message)}}}catch(e){errors.push(e.message)}finally{busy=false;btn.disabled=false}if(user?.uid!==u.uid)return;const next=structuredClone(db);let done=0;for(const p of next.products){if(uploaded.has(p.id)&&uploaded.get(p.id)===p.photo?.id){p.cloudPhotoId=p.photo.id;p.publicPhotoId=p.photo.id;done++}}const saved=done?await save(next):false;const msg=(saved?done+" fotos publicadas.":done?"No se confirmó la publicación en Firebase.":"No se publicaron fotos.")+(errors.length?"\n"+errors.join("\n"):"");photoStatus(msg);aviso(msg)}
+function phoneField(id, required = false) {
+  const phone = shop?.phone || "";
+  const mustFill = required || !!phone;
+  const note = shop?.published ? "Al guardar, los pedidos de la tienda publicada llegarán a este número." :
+    "Se completa en Mi tienda online. Solo se muestra al publicar la tienda.";
+  return `<label>WhatsApp para pedidos${mustFill ? "" : " (opcional)"}
+    <input type="tel" id="${id}" autocomplete="tel" maxlength="32" ${mustFill ? "required" : ""}
+      placeholder="Ej. +54 9 11 1234 5678" value="${esc(phone)}" aria-describedby="${id}-hint">
+    </label><small class="phone-hint" id="${id}-hint">Incluí el código de país. ${note}</small>`;
+}
+
+function readPhone(id) {
+  const input = $(id);
+  const value = input.value.trim();
+  if (!value && !input.required) return "";
+  const number = value.replace(/[\s()-]/g,"").replace(/^\+/,"");
+  if (/^[1-9][0-9]{7,14}$/.test(number)) return number;
+  input.setCustomValidity("Ingresá entre 8 y 15 dígitos con el código de país. Por ejemplo, +54 9 11 1234 5678.");
+  input.oninput = () => input.setCustomValidity("");
+  input.reportValidity();
+  return null;
+}
+
+function saveProfile(next, phone) {
+  const previous = shop?.phone || "";
+  const contact = phone && phone !== previous ? {phone,previous,published:!!shop?.published} : null;
+  return save(next,null,null,contact);
+}
+
 function shopScreen(){
  const products=activeProducts()
  const prefs={category:"",search:""}
- const old=shop||{published:false,description:"",phone:"",color:"#087f72",showStock:false,delivery:"",selected:products.map(p=>p.id)}
+ const old=shop||shopDraft(products.map(p=>p.id))
  const selectedIds=new Set(old.selected)
  const link=new URL("tienda.html",location.href)
  link.searchParams.set("local",user.uid)
@@ -489,16 +518,19 @@ function shopScreen(){
    <div class="shop-select">${productRows}<p id="quick-empty" hidden>Sin coincidencias.</p></div>
  </div>`
 
-form('<h2>Mi tienda online</h2><p><strong>'+esc(db.name)+'</strong></p><button type="button" id="shop-rename">Cambiar nombre de la tienda</button><p>Elegí los productos que querés mostrar y recibí pedidos por WhatsApp. No se publican costos, ganancias ni ventas.</p>'+(!shopReady?'<p>La tienda requiere las nuevas reglas de Firebase. Podés seguir usando el resto del programa.</p>':'')+field("WhatsApp con código de país, sin + ni espacios","shop-phone","tel",old.phone,'pattern="[0-9]{8,15}" placeholder="54911..."')+'<label>Descripción pública<textarea id="shop-desc" maxlength="500">'+esc(old.description)+'</textarea></label><label>Entrega y retiro<textarea id="shop-delivery" maxlength="500">'+esc(old.delivery)+'</textarea></label>'+field("Color de tienda","shop-color","color",old.color)+'<label><input type="checkbox" id="shop-stock" '+(old.showStock?"checked":"")+'> Mostrar cantidad disponible</label><label><input type="checkbox" id="shop-published" '+(old.published?"checked":"")+'> Tienda publicada</label>' + selection,async()=>{if(!shopReady||busy||locked()||offline||pending||!navigator.onLine){aviso("La tienda todavía no está habilitada o la suscripción no está activa");return}const selected=[...$("view").querySelectorAll("[data-shop-product]:checked")].map(b=>b.dataset.shopProduct);if(selected.length>500){aviso("Máximo 500 productos");return}const settings={published:$("shop-published").checked,description:$("shop-desc").value.trim(),delivery:$("shop-delivery").value.trim(),phone:$("shop-phone").value.trim(),color:$("shop-color").value,showStock:$("shop-stock").checked,selected};
+form('<h2>Mi tienda online</h2><p><strong>'+esc(db.name)+'</strong></p><button type="button" id="shop-rename">Cambiar nombre de la tienda</button><p>Elegí los productos que querés mostrar y recibí pedidos por WhatsApp. No se publican costos, ganancias ni ventas.</p>'+(!shopReady?'<p>La tienda requiere las nuevas reglas de Firebase. Podés seguir usando el resto del programa.</p>':'')+phoneField("shop-phone",true)+'<label>Descripción pública<textarea id="shop-desc" maxlength="500">'+esc(old.description)+'</textarea></label><label>Entrega y retiro<textarea id="shop-delivery" maxlength="500">'+esc(old.delivery)+'</textarea></label>'+field("Color de tienda","shop-color","color",old.color)+'<label><input type="checkbox" id="shop-stock" '+(old.showStock?"checked":"")+'> Mostrar cantidad disponible</label><label><input type="checkbox" id="shop-published" '+(old.published?"checked":"")+'> Tienda publicada</label>' + selection,async()=>{if(!shopReady||busy||locked()||offline||pending||!navigator.onLine){aviso("La tienda todavía no está habilitada o la suscripción no está activa");return}const selected=[...$("view").querySelectorAll("[data-shop-product]:checked")].map(b=>b.dataset.shopProduct);if(selected.length>500){aviso("Máximo 500 productos");return}const phone=readPhone("shop-phone");if(phone===null)return;const settings={published:$("shop-published").checked,description:$("shop-desc").value.trim(),delivery:$("shop-delivery").value.trim(),phone,color:$("shop-color").value,showStock:$("shop-stock").checked,selected};
  if(offline||pending||!navigator.onLine)return aviso("Conectate y sincronizá las ventas antes de publicar la tienda.")
  const owner=user.uid
  busy=true
  try {
   const catalog=makeCatalog(settings,db)
-  await publishShop(businessRef(owner),revision,catalog)
+  await publishShop(businessRef(owner),revision,catalog, old.phone)
   if(user?.uid===owner){shop=catalog;render();aviso("Tienda guardada")}
  } catch(error) {
-  if(user?.uid===owner)aviso(messageFor(error))
+  if(user?.uid===owner) {
+   aviso(messageFor(error))
+   if(error.message==="conflict")await load(user)
+  }
  } finally {busy=false}
 },"Guardar / publicar tienda");
 $("shop-rename").onclick=()=>{
@@ -1291,11 +1323,13 @@ function catalogPanel(v,base){
 function render(savedStall){refreshStalls=null;syncStatus();updateEventBar(); $("brand").textContent=db.name+" · "+fairInfo(db.event).name;$("nav").innerHTML=["Inicio","Vender","Productos","Stock","Historial","Gastos","Mi tienda online","Puestos","Configuración"].map(t=>'<button class="'+(t===tab?"primary":"")+'" data-tab="'+t+'" aria-current="'+(t===tab?'page':'false')+'">'+navIcon(t)+'<span>'+t+'</span></button>').join("");$("nav").querySelectorAll("button").forEach(b=>b.onclick=()=>change(b.dataset.tab));let v=$("view"); if(!user)return; subscriptionLabel(); $("nav").insertAdjacentHTML("beforeend",'<button id="refresh">Actualizar</button><button id="logout">Cerrar sesión</button>'); $("refresh").onclick=()=>{if(!busy)load(user)}; $("logout").onclick=logout;
 if(locked()){const notice=document.createElement("section");notice.setAttribute("role","alert");notice.innerHTML="<h2>Suscripción no activa</h2><p>Tu cuenta está suspendida o vencida. Contactá al administrador para renovarla. Tus datos siguen guardados y podés consultar o exportar el historial.</p><button id='locked-backup'>Descargar respaldo</button>";if(!["Inicio","Historial"].includes(tab)){v.replaceChildren(notice);$("locked-backup").onclick=()=>download("feriaapp-respaldo.json",JSON.stringify(db,null,2),"application/json");return}if(tab==="Inicio"){v.replaceChildren(notice);$("locked-backup").onclick=()=>download("feriaapp-respaldo.json",JSON.stringify(db,null,2),"application/json");return}}
 if(!locked()&&(!db.name.trim()||db.name==="Mi comercio")){
- $("nav").querySelectorAll("[data-tab]").forEach(b=>b.disabled=true);
- form('<h2>¡Bienvenido a FeriaApp!</h2><p>Para empezar, contanos cómo se llama tu negocio. Podés cambiar el nombre más adelante en Configuración.</p>'+field("Nombre del local o emprendimiento","welcome-name","text","","maxlength=120 placeholder='Ej. Artesanías del Sol'")+'<label>Feria, local o lugar de venta (opcional)<input id="welcome-event" maxlength="120" placeholder="Ej. Feria Plaza Martínez"></label><div id="fair-dates"></div>',()=>{const name=$("welcome-name").value.trim();if(!name||name==="Mi comercio"){aviso("Ingresá el nombre de tu emprendimiento.");return}let event;
+ $("nav").querySelectorAll("[data-tab]").forEach(b=>{b.disabled=true;b.hidden=true});
+ form('<h2>¡Bienvenido a FeriaApp!</h2><p>Completá los datos de tu comercio. Podés cambiar el nombre y el WhatsApp en Configuración.</p>'+field("Nombre del local o emprendimiento","welcome-name","text","","maxlength=120 placeholder='Ej. Artesanías del Sol'")+phoneField("welcome-phone")+'<label>Feria, local o lugar de venta (opcional)<input id="welcome-event" maxlength="120" placeholder="Ej. Feria Plaza Martínez"></label><div id="fair-dates"></div>',()=>{const name=$("welcome-name").value.trim();if(!name||name==="Mi comercio"){aviso("Ingresá el nombre de tu emprendimiento.");return}let event;
  try { event=welcomeCalendar.read($("welcome-event").value.trim()); }
  catch(error){return aviso(error.message)}
- tab="Inicio";save({...db,name,event})},"Guardar y comenzar");
+ const phone=readPhone("welcome-phone")
+ if(phone===null)return
+ tab="Inicio";saveProfile({...db,name,event},phone)},"Guardar y comenzar");
  const welcomeCalendar=calendar($("fair-dates"),date());
  return}
 if(tab==="Stock"){stockEditor(v);return}
@@ -1349,7 +1383,7 @@ if(tab==="Gastos"){
 }
 
 const activeFair = fairInfo(db.event);
-form('<h2>Configuración</h2>'+field("Nombre de la tienda","business","text",db.name,'maxlength="120"')+field("Feria, evento o sucursal actual","event","text",activeFair.name,'maxlength="120"')+'<div id="fair-dates"></div><h3>Stock mínimo general</h3>'+(db.products.length?stockInput(defaultLimit(),true):'<small>El aviso inicial es de 3 unidades. Podés cambiarlo al cargar tu primer producto y ajustar el valor general después.</small>'),async()=>{
+form('<h2>Configuración</h2>'+field("Nombre de la tienda","business","text",db.name,'maxlength="120"')+phoneField("settings-phone")+field("Feria, evento o sucursal actual","event","text",activeFair.name,'maxlength="120"')+'<div id="fair-dates"></div><h3>Stock mínimo general</h3>'+(db.products.length?stockInput(defaultLimit(),true):'<small>El aviso inicial es de 3 unidades. Podés cambiarlo al cargar tu primer producto y ajustar el valor general después.</small>'),async()=>{
  const next=structuredClone(db)
  const input=$("business"),name=input.value.trim(),renamed=name!==db.name
  if(!name||name==="Mi comercio"||(renamed&&name.length>120)){
@@ -1366,9 +1400,12 @@ form('<h2>Configuración</h2>'+field("Nombre de la tienda","business","text",db.
   if(limit!==defaultLimit())host.defaultStockLimit=limit
  }
  const owner=user?.uid
- if(await save(next)&&renamed&&user?.uid===owner){
+ const phone=readPhone("settings-phone")
+ if(phone===null)return
+ const changed=phone!==(shop?.phone||"")
+ if(await saveProfile(next,phone)&&user?.uid===owner){
   const status=$("settings-status")
-  if(status)status.textContent="Nombre de la tienda actualizado."
+  if(status)status.textContent=changed?"Configuración y WhatsApp guardados.":renamed?"Nombre de la tienda actualizado.":"Configuración guardada."
  }
 },"Guardar cambios");
 const settingsCalendar=calendar($("fair-dates"),date(),activeFair.days,activeFair.days.length>0);
@@ -1414,13 +1451,86 @@ async function deletionSection(v){
  }
 }
 function csv(x){let s=String(x);if(/^[=+@\-\t\r]/.test(s))s="'"+s;return '"'+s.replace(/"/g,'""')+'"'}function download(name,data,type){let a=document.createElement("a");a.href=URL.createObjectURL(new Blob([data],{type}));a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1000) }
-function loginScreen(){$("event-bar").hidden=true;
- document.querySelector(".subscription-link").href=contractLink(new URLSearchParams(location.search).get("ref"));
- $("brand").textContent="Acceso privado";$("nav").innerHTML="";$("view").innerHTML='<section><h2>Ingresar a FeriaApp</h2><form id="login"><label>Correo<input id="email" type="email" required autocomplete="email"></label><label>Contraseña<input id="password" type="password" required minlength="6" autocomplete="current-password"></label><button class="primary">Ingresar</button> <button type="button" id="register">Crear cuenta · 30 días de prueba</button> <button type="button" id="reset">Recuperar contraseña</button></form><p id="status" role="status"></p></section>';
- async function act(fn){try{ $("status").textContent="Conectando…";await fn();if($("status"))$("status").textContent=""}catch(e){if($("status"))$("status").textContent="No se pudo completar: "+e.code}}
- $("login").onsubmit=e=>{e.preventDefault();act(()=>signInWithEmailAndPassword(auth,$("email").value,$("password").value))};
- $("register").onclick=()=>{if($("login").reportValidity())act(async()=>{const account=await createUserWithEmailAndPassword(auth,$("email").value,$("password").value);rememberInvitation(account.user.uid);if(user?.uid===account.user.uid && sub)subscriptionLabel();try{await sendEmailVerification(account.user);aviso("Te enviamos un correo para verificar tu dirección.")}catch{aviso("Tu cuenta se creó, pero el correo de verificación no se pudo enviar.")}})};
- $("reset").onclick=()=>{if($("email").reportValidity())act(async()=>{await sendPasswordResetEmail(auth,$("email").value);aviso("Si existe la cuenta, revisá tu correo.")})};
+// El ingreso y el alta de un comercio son decisiones separadas. Firebase
+// puede avisar el cambio de sesión antes de resolver la creación de cuenta.
+let registrationUid = null;
+function loginScreen() {
+  $("event-bar").hidden = true;
+  document.querySelector(".subscription-link").href = contractLink(new URLSearchParams(location.search).get("ref"));
+  $("brand").textContent = "Acceso privado";
+  $("nav").replaceChildren();
+  $("view").innerHTML = `<section><h2>Ingresar a FeriaApp</h2>
+    <form id="login">
+      <label>Correo<input id="email" type="email" required autocomplete="email"></label>
+      <label>Contraseña<input id="password" type="password" required minlength="6" autocomplete="current-password"></label>
+      <button type="submit" class="primary">Ingresar</button>
+      <button type="button" id="register">Crear cuenta · 30 días de prueba</button>
+      <button type="button" id="reset">Recuperar contraseña</button>
+    </form><p id="status" role="status"></p></section>`;
+  const login = $("login"), status = $("status");
+  const email = () => $("email").value.trim();
+  async function act(fn) {
+    if (login.inert) return;
+    login.inert = true;
+    try {
+      status.textContent = "Conectando…";
+      await fn();
+      status.textContent = "";
+    } catch (error) {
+      const incorrect = "Revisá el correo y la contraseña. Si no tenés cuenta, tocá Crear cuenta.";
+      status.textContent = ({
+        "auth/invalid-credential":incorrect, "auth/user-not-found":incorrect,
+        "auth/invalid-login-credentials":incorrect, "auth/wrong-password":incorrect,
+        "auth/email-already-in-use":"Si ya tenés cuenta de vendedor o de comercio, tocá Ingresar o recuperá tu contraseña.",
+        "auth/weak-password":"Elegí una contraseña de al menos seis caracteres.",
+        "auth/invalid-email":"Revisá el correo ingresado.",
+        "auth/too-many-requests":"Hubo muchos intentos. Esperá un momento y volvé a intentar.",
+        "auth/network-request-failed":"Revisá tu conexión a internet y volvé a intentar."
+      })[error.code] || "No se pudo completar la operación. Volvé a intentar.";
+    } finally { login.inert = false; }
+  }
+  login.onsubmit = e => {
+    e.preventDefault();
+    act(() => signInWithEmailAndPassword(auth,email(),$("password").value));
+  };
+  $("register").onclick = () => {
+    if (!login.reportValidity()) return;
+    act(async () => {
+      const signup = createUserWithEmailAndPassword(auth,email(),$("password").value);
+      registrationUid = signup.then(account => account.user.uid, () => null);
+      const account = await signup;
+      rememberInvitation(account.user.uid);
+      if (user?.uid === account.user.uid && sub) subscriptionLabel();
+      try {
+        await sendEmailVerification(account.user);
+        aviso("Te enviamos un correo para verificar tu dirección.");
+      } catch { aviso("Tu cuenta se creó, pero el correo de verificación no se pudo enviar."); }
+    });
+  };
+  $("reset").onclick = () => {
+    if ($("email").reportValidity()) act(async () => {
+      await sendPasswordResetEmail(auth,email());
+      aviso("Si existe la cuenta, revisá tu correo.");
+    });
+  };
+}
+
+function offerCommerce(u, current) {
+  $("brand").textContent = "Acceso privado";
+  $("view").innerHTML = `<section id="trial-offer">
+    <h2>Todavía no tenés una cuenta de comercio</h2>
+    <p>Ingresaste con <strong>${esc(u.email)}</strong></p>
+    <p>Si sos vendedor, abrí el enlace del puesto que te pasó el titular.</p>
+    <p>¿Querés crear tu propio comercio? Los ${trialDays} días de prueba empiezan solo si lo confirmás.</p>
+    <div class="invite-actions">
+      <button type="button" id="start-trial" class="primary">Crear comercio y empezar la prueba</button>
+      <button type="button" id="leave-trial">Salir sin iniciar la prueba</button>
+    </div>
+  </section>`;
+  $("leave-trial").onclick = logout;
+  $("start-trial").onclick = () => {
+    if (current() && !loading) load(u, u.uid);
+  };
 }
 let loading = false;
 function scheduleRetry(delay = 15000) {
@@ -1445,7 +1555,7 @@ function overlayPending(state, tickets) {
   }
 }
 
-async function load(u) {
+async function load(u, trialFor = null) {
   if (!u || auth.currentUser?.uid !== u.uid) return;
   const seq = ++epoch;
   const current = () => seq === epoch && auth.currentUser?.uid === u.uid;
@@ -1475,8 +1585,13 @@ async function load(u) {
     if (!navigator.onLine) throw Object.assign(Error("offline"), {code: "unavailable"});
     let snapshot = await getDocFromServer(subscriptionRef);
     if (!snapshot.exists()) {
+      const approvedUid = await trialFor;
+      if (!current()) return;
+      if (approvedUid !== u.uid) return offerCommerce(u, current);
       await runTransaction(store, async tx => {
-        if (!(await tx.get(subscriptionRef)).exists()) tx.set(subscriptionRef, {createdAt: serverTimestamp()});
+        const previous = await tx.get(subscriptionRef);
+        if (!current()) throw Error("session");
+        if (!previous.exists()) tx.set(subscriptionRef, {createdAt: serverTimestamp()});
       });
       snapshot = await getDocFromServer(subscriptionRef);
     }
@@ -1609,8 +1724,11 @@ onAuthStateChanged(auth, u => {
   sub = null;
   split = offline = trusted = loading = false;
   tab = "Inicio";
-  if (u) load(u);
-  else loginScreen();
+  if (u) {
+    const signup = registrationUid;
+    registrationUid = null;
+    load(u, signup);
+  } else loginScreen();
 });
 
 if ("serviceWorker" in navigator) {

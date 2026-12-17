@@ -7,6 +7,7 @@ import {estimatedBytes} from "./estado.js";
 
 import {allowsStalls, sameMenu, stallMenu} from "./menu-puesto.js";
 import {capacity} from "./planes.js";
+import {shopDraft} from "./tienda.js";
 
 export function checkSize(data) {
   const bytes = estimatedBytes(data);
@@ -166,7 +167,7 @@ export async function openBusiness(ref, snapshot, active, initial, copy) {
   }
 }
 
-export async function saveBusiness(ref, before, next, revision, split, unpublishId, syncShop, catalog, plan, assignment = null) {
+export async function saveBusiness(ref, before, next, revision, split, unpublishId, syncShop, catalog, plan, assignment = null, contact = null) {
   if (next.products.length > Math.max(capacity(plan), before.products.length)) throw Error("limit");
   const data = split ? header(next, revision + 1) : {state: next, revision: revision + 1};
   let large = checkSize(data);
@@ -206,9 +207,15 @@ export async function saveBusiness(ref, before, next, revision, split, unpublish
     }
     if (changes.length + menus.length > 498) throw Error("batch");
     let shop;
-    if (syncShop) {
+    if (syncShop || contact) {
       const shopRef = doc(ref.firestore, "shops", ref.id);
-      const settings = (await tx.get(shopRef)).data();
+      let settings = (await tx.get(shopRef)).data();
+      if (contact) {
+        // El teléfono se guarda junto al comercio, sin publicar la tienda.
+        // No pisar cambios de otro dispositivo ni publicar un número por sorpresa.
+        if ((settings?.phone || "") !== contact.previous || !!settings?.published !== contact.published) throw Error("conflict");
+        settings = {...(settings || shopDraft()), phone:contact.phone};
+      }
       shop = null;
       if (settings) {
         if (unpublishId !== null) settings.selected = settings.selected.filter(id => id !== unpublishId);
@@ -224,12 +231,14 @@ export async function saveBusiness(ref, before, next, revision, split, unpublish
   });
 }
 
-export async function publishShop(ref, revision, settings) {
+export async function publishShop(ref, revision, settings, previousPhone) {
   checkSize(settings);
   await runTransaction(ref.firestore, async tx => {
-    const business = await tx.get(ref);
-    if (!business.exists() || business.data().revision !== revision) throw Error("conflict");
-    tx.set(doc(ref.firestore, "shops", ref.id), settings);
+    const shopRef = doc(ref.firestore, "shops", ref.id);
+    const [business,shop] = await Promise.all([tx.get(ref),tx.get(shopRef)]);
+    if (!business.exists() || business.data().revision !== revision ||
+        (shop.data()?.phone || "") !== previousPhone) throw Error("conflict");
+    tx.set(shopRef, settings);
   });
 }
 
