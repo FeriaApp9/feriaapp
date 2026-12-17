@@ -52,7 +52,15 @@ html[data-dark] dialog{background:#19272e;color:#eff8f7}
 #filter-help{flex-basis:100%;line-height:1.5}
 #list article:has(.resuming) .subscription-plan,#list article:has(.resuming) .billing-actions{display:none}
 @media(max-width:540px){.account-tools button{flex:1 1 auto}.grid{grid-template-columns:1fr 1fr}}
-</style><header><div class="row"><div><h1>FeriaApp ADMIN</h1><small style="color:#c3dfda">Gestión de suscripciones</small></div><div class="spacer"></div><button id="theme">Claro / oscuro</button></div></header><main><p id="notice" role="status">Conectando…</p><section id="login" hidden><h2>Acceso exclusivo</h2><form id="form"><label>Correo<input id="email" type="email" required autocomplete="email"></label><label>Contraseña<input id="pass" type="password" required autocomplete="current-password"></label><button class="primary">Ingresar</button></form></section><section id="session" hidden><div class="row"><strong id="account"></strong><div class="spacer"></div><button id="logout">Cerrar sesión</button></div></section><div id="panel" hidden><div id="stats" class="grid"></div><section class="row"><input id="search" type="search" placeholder="Buscar comercio, correo o UID"><select id="filter" aria-label="Estado de suscripción"><option value="all">Sin archivar</option><option value="active">Activos</option><option value="trial">En prueba</option><option value="soon">Por vencer</option><option value="expired">Vencidos</option><option value="blocked">Bloqueados</option><option value="old">Vencidos hace 6 meses o más</option><option value="setup">Sin configurar</option><option value="archived">Archivados</option><option value="closing">Bajas en curso</option></select><select id="plan-filter" aria-label="Filtrar por plan"><option value="all">Todos los planes</option><option value="none">Sin plan asignado</option></select><button id="refresh">Actualizar</button><small id="filter-help"></small></section><section id="deletions" hidden></section><div id="plan-feedback" role="status"></div><div id="list"></div></div></main>
+.usage{border:1px solid #82989855;border-radius:12px;padding:12px;margin:0 0 14px}
+.usage-head{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap}
+.usage-head button{padding:8px 12px;font-size:14px}
+.usage-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(105px,1fr));gap:8px;margin:10px 0}
+.usage-grid div{padding:8px;background:#edf6f3;border-radius:8px}
+.usage-grid strong,.usage-grid small{display:block}.usage-grid strong{font-size:22px;color:#087f72}
+html[data-dark] .usage-grid div{background:#263c3c}html[data-dark] .usage-grid strong{color:#73e0bc}
+.usage-note{display:block;margin-top:6px;line-height:1.45}
+</style><header><div class="row"><div><h1>FeriaApp ADMIN</h1><small style="color:#c3dfda">Suscripciones y actividad</small></div><div class="spacer"></div><button id="theme">Claro / oscuro</button></div></header><main><p id="notice" role="status">Conectando…</p><section id="login" hidden><h2>Acceso exclusivo</h2><form id="form"><label>Correo<input id="email" type="email" required autocomplete="email"></label><label>Contraseña<input id="pass" type="password" required autocomplete="current-password"></label><button class="primary">Ingresar</button></form></section><section id="session" hidden><div class="row"><strong id="account"></strong><div class="spacer"></div><button id="logout">Cerrar sesión</button></div></section><div id="panel" hidden><div id="stats" class="grid"></div><section class="row"><input id="search" type="search" placeholder="Buscar comercio, correo o UID"><select id="filter" aria-label="Estado de suscripción"><option value="all">Sin archivar</option><option value="active">Activos</option><option value="trial">En prueba</option><option value="soon">Por vencer</option><option value="expired">Vencidos</option><option value="blocked">Bloqueados</option><option value="old">Vencidos hace 6 meses o más</option><option value="setup">Sin configurar</option><option value="archived">Archivados</option><option value="closing">Bajas en curso</option></select><select id="plan-filter" aria-label="Filtrar por plan"><option value="all">Todos los planes</option><option value="none">Sin plan asignado</option></select><select id="activity-filter" aria-label="Filtrar por último acceso"><option value="all">Toda la actividad</option><option value="recent">Acceso últimos 7 días</option><option value="inactive">Sin acceso en 7 días</option><option value="unknown">Sin acceso registrado</option></select><select id="sort" aria-label="Ordenar usuarios"><option value="lastSeen">Último acceso más reciente</option><option value="created">Registro más reciente</option></select><button id="refresh">Actualizar</button><small id="filter-help"></small></section><section id="deletions" hidden></section><div id="plan-feedback" role="status"></div><div id="list"></div></div></main>
 <dialog id="plan-dialog" aria-labelledby="plan-title">
   <form id="plan-form" method="dialog">
     <h2 id="plan-title">Asignar plan</h2>
@@ -140,6 +148,7 @@ const shopObserver = "IntersectionObserver" in window ? new IntersectionObserver
   }
 }) : null;
 function resetShops() {
+  usageChecks.clear();
   shopObserver?.disconnect();
   shopChecks.clear();
 }
@@ -159,13 +168,62 @@ function oldEnough(s) {
 function unconfigured(s) {
   return !s.lastPaymentAt && !s.paidUntil && (!s.name || s.name === "Mi comercio");
 }
+// La consulta es individual y bajo demanda para evitar leer los historiales
+// completos de todos los comercios cada vez que se abre el panel.
+const usageChecks = new Map();
+const lastAccess = s => s.lastSeenAt?.toMillis() || 0;
+const recentAccess = s => lastAccess(s)>0 && lastAccess(s)>=Date.now()-7*day;
+const countText = n => Number.isSafeInteger(n)&&n>=0 ? numberAR(n) : "—";
+function usageHTML(s,locked) {
+  if (locked) return "";
+  const result=usageChecks.get(s.id);
+  const button='<button type="button" data-action="activity" data-id="'+esc(s.id)+'"'+(result?.pending?' disabled':'')+'>'+
+    (result?.pending?"Consultando…":result?.data?"Actualizar actividad":"Ver actividad")+'</button>';
+  let detail='<small class="usage-note">Consultar cantidades y último inicio de sesión sin ver importes ni productos individuales.</small>';
+  if (result?.error) detail='<small class="usage-note" role="status">'+esc(result.error)+'</small>';
+  if (result?.data) {
+    const d=result.data;
+    detail='<div class="usage-grid">'+[
+      ["Productos activos",d.products],["Con fotos",d.photos],["Ventas",d.sales],
+      ["Ferias/eventos",d.fairs],["Puestos",d.stalls],["Vendedores",d.employees]
+    ].map(([label,count])=>'<div><small>'+label+'</small><strong>'+countText(count)+'</strong></div>').join("")+
+      '</div><small class="usage-note">Último inicio de sesión: '+fmt(d.lastLoginAt)+' · Tienda marcada como publicada: '+(d.published===true?"Sí":"No")+
+      ' · Consulta: '+fmt(d.checkedAt)+'</small><small class="usage-note">Ferias/eventos distintos con ventas o gastos, sin contar General ni ventas de puestos. Las fechas distinguen ediciones cuando fueron configuradas. Solo ventas sincronizadas. —: dato no disponible.</small>';
+  }
+  return '<div class="usage"><div class="usage-head"><strong>Actividad del comercio</strong>'+button+'</div>'+detail+'</div>';
+}
+async function loadUsage(id) {
+  const u=auth.currentUser, seq=generation;
+  if (!u || closing.has(id) || usageChecks.get(id)?.pending || !rows.some(r=>r.id===id)) return;
+  const current=()=>auth.currentUser?.uid===u.uid && seq===generation && rows.some(r=>r.id===id);
+  usageChecks.set(id,{pending:true});
+  render();
+  try {
+    const token=await u.getIdToken();
+    if (!current()) return;
+    const res=await fetch(accountsURL+"/actividad",{cache:"no-store",redirect:"error",credentials:"omit",
+      signal:AbortSignal.timeout(45000),method:"POST",headers:{"Content-Type":"application/json",Authorization:"Bearer "+token},
+      body:JSON.stringify({uid:id})});
+    const data=await res.json().catch(()=>null);
+    if (!res.ok || !data || !Number.isFinite(data.checkedAt)) {
+      throw Error(res.status===400||res.status===404 ? "El servicio de actividad todavía no está actualizado." :
+        "No se pudo consultar la actividad. Volvé a intentar.");
+    }
+    if (current()) usageChecks.set(id,{data});
+  } catch (error) {
+    if (current()) usageChecks.set(id,{error:error instanceof TypeError||error.name==="TimeoutError" ?
+      "No se pudo conectar con el servicio de actividad. Volvé a intentar." : error.message});
+  } finally { if (current()) render(); }
+}
+
 function render(){
   const visible = rows.filter(s => !archives.has(s.id));
   const valid = visible.filter(s => !s.blocked && expiry(s) > Date.now());
   const count = test => visible.filter(test).length;
   const activeIds = new Set(valid.map(s=>s.id));
   $("stats").innerHTML = [
-    ["Registrados", rows.length], ["Activos",valid.length],
+    ["Registrados", rows.length], ["Suscripción vigente",valid.length],
+    ["Acceso últimos 7 días",count(recentAccess)], ["Sin acceso registrado",count(s=>!lastAccess(s))],
     ["En prueba",valid.filter(s => !s.paidUntil).length],
     ["Por vencer",valid.filter(s => expiry(s)-Date.now() <= 5*day).length],
     ["Vencidos",count(s=>status(s)==="expired")], ["Bloqueados",count(s=>s.blocked)],
@@ -180,6 +238,7 @@ function render(){
   })[filter] || "Archivar solo oculta el comercio de la lista. Para suspender el acceso, usá Bloquear. Ninguna cuenta se borra sola.";
   const byPlan = $("plan-filter").value;
   const query = $("search").value.toLowerCase();
+  const activityFilter = $("activity-filter").value;
   const filtered = rows.filter(s => {
     let matches;
     if (filter === "archived") matches = archives.has(s.id);
@@ -190,9 +249,11 @@ function render(){
     else if (filter === "active") matches = activeIds.has(s.id);
     else if (filter === "trial") matches = activeIds.has(s.id) && !s.paidUntil;
     else matches = filter === "all" || status(s) === filter;
-    return matches && (byPlan === "all" || (s.plan || "none") === byPlan) &&
+    const activityMatch=activityFilter==="all" || (activityFilter==="recent" && recentAccess(s)) ||
+      (activityFilter==="inactive" && lastAccess(s)>0 && !recentAccess(s)) || (activityFilter==="unknown" && !lastAccess(s));
+    return matches && activityMatch && (byPlan === "all" || (s.plan || "none") === byPlan) &&
       [s.id, s.email, s.name].some(x => String(x ?? "").toLowerCase().includes(query));
-  });
+  }).sort((a,b)=> $("sort").value==="created" ? (b.createdAt?.toMillis()||0)-(a.createdAt?.toMillis()||0) : lastAccess(b)-lastAccess(a) || (b.createdAt?.toMillis()||0)-(a.createdAt?.toMillis()||0));
   $("list").innerHTML = filtered.map(s => {
     const st = status(s);
     const tone = ["blocked", "expired"].includes(st) ? "bad" : ["soon", "trial"].includes(st) ? "warn" : "";
@@ -216,6 +277,7 @@ function render(){
         ${!["blocked","expired"].includes(st) && /^[A-Za-z0-9_-]{1,128}$/.test(s.id)
           ? `<span class="shop-access" data-shop="${id}"><small>Consultando tienda…</small></span>` : ""}
       </div>
+      ${usageHTML(s,locked)}
       <div class="subscription-plan">
         <div><strong>${plan ? "Plan " + plan.name : "Sin plan asignado"}</strong>
           <small>${plan ? (welcome ? "Primer pago · 60 días por $" + numberAR(plan.price) : monthly(plan)) + " · Hasta " + numberAR(plan.limit) + " productos" :
@@ -244,7 +306,8 @@ function render(){
   $("list").querySelectorAll("button").forEach(b => b.onclick = () => {
     if (busy) return;
     $("plan-feedback").textContent = "";
-    if (b.dataset.action === "plan") openPlan(rows.find(s => s.id === b.dataset.id));
+    if (b.dataset.action === "activity") loadUsage(b.dataset.id);
+    else if (b.dataset.action === "plan") openPlan(rows.find(s => s.id === b.dataset.id));
     else if (["archive","restore","review"].includes(b.dataset.action)) manageAccount(b.dataset.id,b.dataset.action);
     else modify(b.dataset.id, b.dataset.action);
   });
@@ -260,6 +323,7 @@ for (const plan of plans) {
     </label>`);
 }
 $("plan-filter").onchange = render;
+$("activity-filter").onchange = $("sort").onchange = render;
 $("cancel-plan").onclick = () => picker.close();
 picker.onclose = () => {
   $("plan-form").onsubmit = $("plan-form").onchange = null;
