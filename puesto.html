@@ -40,6 +40,10 @@
     .quick-head label{margin:0}
     #quick-sale .quick-tools input{width:100%}
     #quick-sale .quick-row{display:flex}
+    .seller-photos{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:4px 12px}
+    .seller-photos small{flex:1 1 140px}
+    .seller-photos button{border:0;background:transparent;font-size:14px;color:var(--green);padding:6px 0;text-decoration:underline}
+    .seller-photos+.quick-hint{margin-top:4px}
     .seller-tile{display:flex;flex-direction:column;min-width:0;background:var(--paper);border:1px solid var(--line);border-radius:15px;overflow:hidden}
     #quick-sale .seller-filtered{display:none}
     #quick-sale #seller-only-photos{font-size:14px;padding:9px 12px;border-radius:22px}
@@ -64,7 +68,7 @@
 </head>
 <body>
 <header>
-  <div><img src="./feriaapp-logo.svg" width="170" height="37" alt="FeriaApp"><small>Acceso de vendedor</small></div>
+  <div><img src="./feriaapp-logo.svg" width="170" height="37" alt="FeriaApp"><small>Acceso de vendedor · 1.11.7 beta</small></div>
   <button id="exit" hidden>Cerrar sesión</button>
 </header>
 <main>

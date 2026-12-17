@@ -1,4 +1,4 @@
-# Cómo probar FeriaApp 1.11.6 beta
+# Cómo probar FeriaApp 1.11.7 beta
 
 La web se sigue publicando sin compilación. Estas dependencias se usan solamente para las pruebas locales. Usá una copia de trabajo con el historial de Git, Node 22 y Java 17 o posterior.
 
@@ -20,7 +20,7 @@ También se puede indicar la ruta de un Chromium ya instalado mediante `CHROMIUM
 - `reglas.cjs` comprueba propiedad, aislamiento, tope de productos, respaldo inmutable, suscripción y escrituras atómicas.
 - `planes.cjs` comprueba los cupos por plan, las cuentas sin plan, los permisos de administración y la continuidad de las ventas tras una reducción de cupo.
 - `puestos.cjs` prueba los permisos por identidad, verificación de correo, plan y estado del puesto. Rechaza cambios de precio, cantidad inválida, suplantación, edición de comprobantes y acceso al inventario privado.
-- `SELLER_PHOTOS=1 STALL_TESTS=1 node integracion.cjs` verifica las fotos públicas y las miniaturas privadas de cada puesto, la ampliación sin cobro, los filtros, el retiro y el acceso sin señal. El servicio de imágenes se simula con un archivo local.
+- `SELLER_PHOTOS=1 STALL_TESTS=1 node integracion.cjs` verifica el aviso sin fotos, la actualización del puesto abierto al publicar la tienda, las miniaturas privadas de cada vendedor, la ampliación sin cobro, los filtros, el retiro y el acceso sin señal. El servicio de imágenes se simula con un archivo local.
 - `ALLOCATION_TESTS=1 STALL_TESTS=1 node integracion.cjs` prueba el reparto por producto y variante entre dos puestos, los packs, los límites, el saldo libre para venta directa y tienda, la privacidad, la devolución y los faltantes sin conexión.
 - `STALL_TESTS=1 node integracion.cjs` abre el comercio y dos puestos en perfiles independientes. Verifica el registro con correo simulado, la selección de productos, packs, variantes, productos sin stock, la doble venta de la última unidad sin conexión, el regreso del dueño, un cambio de precio y la pausa de un puesto. Comprueba que solo el dueño vea el stock general por puesto, con filtros, variantes, reposición y faltantes compartidos al sincronizar. Con `GUIDE_SHOTS=1` también captura las pantallas de ayuda en `/tmp`.
 - `PHOTO_TESTS=1 node integracion.cjs` comprueba las categorías de la tienda, la selección filtrada, el permiso para publicar fotos, el reintento de carga y el carrito. Las imágenes se simulan sin acceder a Drive ni al servicio de fotos.

@@ -104,6 +104,9 @@ module.exports = async function({env,page,open,state,loaded,ready,tab,origin,ema
     return (await state(owner)).db;
   };
   if (process.env.SELLER_PHOTOS) return require("./fotos-puesto-ui.cjs")({owner,root,a,b,first,second,tab,waitSales,loaded,state,errors});
+  const noPictures = owner.locator(".stall-card").filter({hasText:"Playa Norte"}).locator(".stall-photos");
+  assert.match(await noPictures.textContent(),/Productos → Editar/);
+  assert.equal(await noPictures.locator("[data-share-images]").count(),0);
   if (process.env.ALLOCATION_TESTS) return require("./stock-puestos-ui.cjs")({owner,uid,root,a,b,first,second,tab,waitSales,reload,loaded,state,errors});
   const stockPanel = name => owner.locator(".stall-card").filter({hasText:name}).locator(".stall-stock");
   const north = stockPanel("Playa Norte"), south = stockPanel("Playa Sur");

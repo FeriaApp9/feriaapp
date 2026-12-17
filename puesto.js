@@ -2,7 +2,7 @@ import {initializeApp} from "https://www.gstatic.com/firebasejs/10.12.5/firebase
 import {getAuth,onAuthStateChanged,signOut,createUserWithEmailAndPassword,signInWithEmailAndPassword,sendPasswordResetEmail,sendEmailVerification,reload} from "https://www.gstatic.com/firebasejs/10.12.5/firebase-auth.js";
 import {getFirestore,doc,onSnapshot,setDoc,getDocFromServer,serverTimestamp} from "https://www.gstatic.com/firebasejs/10.12.5/firebase-firestore.js";
 import {quickSale,salePreferences} from "./ventas.js";
-import {saleProducts,validPreview} from "./menu-puesto.js";
+import {saleProducts,validPreview,publishedPhotos} from "./menu-puesto.js";
 import {PHOTO_SERVICE} from "./fotos.js";
 import {staffStorage} from "./sin-conexion.js";
 import {confirmar} from "./dialogos.js";
@@ -193,6 +193,15 @@ function showStallPictures(session, stall) {
   toggle.id = "seller-only-photos";
   toggle.textContent = "Con foto";
   root.querySelector(".quick-tools").append(toggle);
+  const photos = document.createElement("div");
+  photos.className = "seller-photos";
+  const status = document.createElement("small");
+  status.setAttribute("role","status");
+  const retry = document.createElement("button");
+  retry.type = "button";
+  retry.textContent = "Actualizar fotos";
+  photos.append(status,retry);
+  hint.before(photos);
   function filterPictures() {
     toggle.hidden = !tiles.size;
     const only = !!tiles.size && !!session.onlyPhotos;
@@ -248,7 +257,8 @@ function showStallPictures(session, stall) {
       const remote = published.get(id);
       const preview = validPreview(p.preview) ? p.preview : "";
       const source = remote === undefined ? preview :
-        PHOTO_SERVICE + "/foto/" + encodeURIComponent(owner) + "/" + encodeURIComponent(id);
+        PHOTO_SERVICE + "/foto/" + encodeURIComponent(owner) + "/" + encodeURIComponent(id) +
+        (typeof remote === "string" ? "?v=" + encodeURIComponent(remote) : "");
       const old = tiles.get(id);
       if (old && old.source === source && old.remote === remote) continue;
       if (old) {
@@ -272,9 +282,11 @@ function showStallPictures(session, stall) {
       zoom.append(picture,badge);
       sale.replaceWith(wrapper);
       wrapper.append(zoom,sale);
-      tiles.set(id,{wrapper,source,remote});
+      const tile = {wrapper,source,remote};
+      tiles.set(id,tile);
       let fallback = false;
       function load(src) {
+        tile.retry = null;
         zoom.setAttribute("aria-label","Ampliar foto de " + p.name);
         zoom.onclick = () => enlarge(picture,p.name);
         badge.textContent = "Ampliar";
@@ -291,7 +303,7 @@ function showStallPictures(session, stall) {
         picture.hidden = true;
         badge.textContent = "Reintentar foto";
         zoom.setAttribute("aria-label","Reintentar foto de " + p.name);
-        zoom.onclick = () => { fallback = false; load(source); };
+        tile.retry = zoom.onclick = () => { fallback = false; load(source); };
       };
       load(source);
     }
@@ -302,19 +314,50 @@ function showStallPictures(session, stall) {
   // del puesto. Las imágenes de la tienda se consultan solo con conexión.
   renderPictures(new Map());
   let stop;
-  if (session.online && navigator.onLine) {
-    stop = onSnapshot(doc(store,"shops",owner), snapshot => {
-      if (!validView() || snapshot.metadata.fromCache) return;
-      const data = snapshot.data(), published = new Map();
-      if (data?.published && Array.isArray(data.products)) {
-        for (const p of data.products) {
-          if (p.hasPhoto === true && Object.hasOwn(stall.menu,p.id)) published.set(p.id,p.photoVersion || true);
-        }
-      }
-      renderPictures(published);
-    }, () => renderPictures(new Map()));
+  function describe(incident = "") {
+    const count = tiles.size + " de " + saleButtons.length + " con foto";
+    status.textContent = incident ? (tiles.size ? count + ". " : "") + incident :
+      tiles.size ? count : "Sin fotos habilitadas. Pedile al titular que revise Puestos → Fotos del puesto → Compartir fotos.";
   }
-  session.stopPictures = () => { stop?.(); closeZoom(); };
+  // Si la tienda aún no estaba publicada, Firestore termina la escucha.
+  // Volver al puesto o pulsar Actualizar permite iniciarla de nuevo sin
+  // reiniciar el cobro, la cantidad ni los filtros del vendedor.
+  function listen() {
+    if (!validView()) return;
+    stop?.();
+    stop = null;
+    if (!session.online || !navigator.onLine) {
+      retry.hidden = true;
+      describe("Sin conexión. Solo se muestran las miniaturas guardadas.");
+      return;
+    }
+    retry.hidden = false;
+    status.textContent = "Buscando fotos…";
+    stop = onSnapshot(doc(store,"shops",owner), {includeMetadataChanges:true}, snapshot => {
+      if (!validView() || snapshot.metadata.fromCache) return;
+      renderPictures(publishedPhotos(snapshot.data(),stall.menu));
+      describe();
+    }, error => {
+      if (!validView()) return;
+      stop = null;
+      renderPictures(new Map());
+      describe(error.code === "permission-denied" ? "" : "No se pudieron consultar las fotos. Volvé a intentar.");
+    });
+  }
+  retry.onclick = () => {
+    for (const tile of tiles.values()) tile.retry?.();
+    listen();
+  };
+  function resume() {
+    if (!document.hidden && !stop && session.online) listen();
+  }
+  document.addEventListener("visibilitychange",resume);
+  listen();
+  session.stopPictures = () => {
+    document.removeEventListener("visibilitychange",resume);
+    stop?.();
+    closeZoom();
+  };
 }
 
 function display(session, stall) {

@@ -1,7 +1,7 @@
 // Cache the app shell, its exact SDK version and public help files.
 // Requests to Auth, Firestore, Drive, R2 and the public shop use the network.
 const prefix = "feriaapp-shell-";
-const version = prefix + "1.11.6-1";
+const version = prefix + "1.11.7-1";
 const assets = [
   "./referidos.js", "./ferias.js", "./historial.js", "./ferias.css",
   "./contacto.css", "./whatsapp.svg", "./instagram.svg",
@@ -24,6 +24,9 @@ self.addEventListener("install", event => {
     await cache.addAll(assets.map(reload));
     // Never block a sales app update if a guide is missing.
     await cache.addAll(help.map(reload)).catch(() => {});
+    // Activar la nueva versión para la próxima apertura aunque queden
+    // pestañas del titular abiertas. Nunca recargar una venta en curso.
+    await self.skipWaiting();
   }));
 });
 

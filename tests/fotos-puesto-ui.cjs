@@ -35,12 +35,26 @@ module.exports = async ({owner,root,a,b,first,second,tab,waitSales,loaded,state,
     await pictures.waitFor();
   };
   assert.equal(await a.locator(".seller-preview").count(),0);
+  await a.locator(".seller-photos").filter({hasText:"Sin fotos habilitadas"}).waitFor();
+  await b.locator(".seller-photos").filter({hasText:"Sin fotos habilitadas"}).waitFor();
+  assert.match(await pictures.locator("summary").innerText(),/0 de 4 con foto/);
+  assert.match(await pictures.textContent(),/Sin compartir: 2/);
+  await a.fill("#quick-search","pin");
+  await a.click("#quick-plus");
   await toggle();
-  // En el primer acceso todavía no existía una tienda pública.
-  await a.reload();
-  await b.reload();
+  // Ninguno de los dos vendedores debe salir y volver a ingresar.
+  assert.match(await pictures.locator("summary").innerText(),/1 de 4 con foto/);
+  await tab(a,"Actualizar fotos");
+  await b.evaluate(()=>document.dispatchEvent(new Event("visibilitychange")));
   await image(a,"Pin");
   await image(b,"Oculto");
+  assert.equal(await a.inputValue("#quick-search"),"pin");
+  assert.equal(await a.inputValue("#quick-qty"),"2");
+  await a.fill("#quick-search","");
+  await a.click("#quick-minus");
+  await tab(a,"Actualizar fotos");
+  await a.locator(".seller-photos").filter({hasText:"1 de 4 con foto"}).waitFor();
+  console.log("PASS aviso sin fotos y recuperación al volver al puesto o actualizar, preservando búsqueda y cantidad");
   assert.equal(await zoom(a,"Oculto").count(),0);
   assert.equal(await zoom(a,"Pañuelo").count(),0);
   assert(!requests.get(a).some(x=>x.pid!=="simple" || x.auth));
@@ -63,6 +77,8 @@ module.exports = async ({owner,root,a,b,first,second,tab,waitSales,loaded,state,
   await pictures.locator("[data-share-images]").click();
   await tab(owner,"Aceptar");
   await image(a,"Pañuelo");
+  await pictures.locator("summary").filter({hasText:"2 de 4 con foto"}).waitFor();
+  assert.match(await pictures.textContent(),/Miniaturas compartidas: 2/);
   assert.equal(await zoom(b,"Pañuelo").count(),0);
   const saved=await menu(first);
   assert.match(saved.var.preview,/^data:image\/(webp|jpeg);base64,/);
@@ -91,6 +107,7 @@ module.exports = async ({owner,root,a,b,first,second,tab,waitSales,loaded,state,
   assert.equal((await getDocs(collection(root,"staffOrders"))).size,1);
   await toggle();
   await b.locator(".seller-preview").first().waitFor({state:"detached"});
+  await b.locator(".seller-photos").filter({hasText:"Sin fotos habilitadas"}).waitFor();
   await image(a,"Pin");
   await a.context().setOffline(true);
   await a.reload();

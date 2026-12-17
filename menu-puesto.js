@@ -5,6 +5,17 @@ export const allowsStalls = plan => ["emprendedor", "profesional"].includes(plan
 export const validPreview = value => typeof value === "string" && value.length <= 16000 &&
   /^data:image\/(webp|jpeg);base64,[A-Za-z0-9+/]+={0,2}$/.test(value);
 
+// El titular y el vendedor cuentan las mismas fotos, solo dentro del puesto.
+export function publishedPhotos(shop, menu) {
+  const photos = new Map();
+  if (shop?.published === true && Array.isArray(shop.products)) {
+    for (const p of shop.products) {
+      if (p?.hasPhoto === true && Object.hasOwn(menu,p.id)) photos.set(p.id,p.photoVersion || true);
+    }
+  }
+  return photos;
+}
+
 export function stallMenu(products, selected = null, previous = null, changedPhotos = null) {
   const allowed = selected && new Set(selected);
   const menu = Object.create(null);

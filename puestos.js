@@ -1,7 +1,7 @@
 import {assignedAt, assignUnits, balanceStatus} from "./stock-puestos.js";
 import {collection, doc, getDocsFromServer, runTransaction, updateDoc} from "https://www.gstatic.com/firebasejs/10.12.5/firebase-firestore.js";
 import {estimatedBytes} from "./estado.js";
-import {address, allowsStalls, stallMenu, validPreview} from "./menu-puesto.js";
+import {address, allowsStalls, stallMenu, validPreview, publishedPhotos} from "./menu-puesto.js";
 import {checkSize} from "./datos.js";
 import {confirmar} from "./dialogos.js";
 import {tracksStock} from "./ventas.js";
@@ -106,7 +106,7 @@ function stockPanel(item, esc) {
   };
 }
 
-export function stallsScreen(view, {ref, state, sub, split, online, email, revision, esc, money, today, stockRows, savedStall, saveAssignment, cancelAssignment, readPhoto, photoConnect}) {
+export function stallsScreen(view, {ref, state, sub, split, online, email, revision, esc, money, today, stockRows, savedStall, saveAssignment, cancelAssignment, readPhoto, photoConnect, shop}) {
   const root = document.createElement("div");
   root.id = "stalls";
   view.replaceChildren(root);
@@ -352,23 +352,34 @@ export function stallsScreen(view, {ref, state, sub, split, online, email, revis
   function sellerPhotos(item,snapshot) {
     const s = snapshot.data();
     const sources = available.filter(p => p.photo?.id && Object.hasOwn(s.menu,p.id));
-    const shared = Object.values(s.menu).filter(p => validPreview(p.preview)).length;
-    if ((!eligible || !sources.length) && !shared) return;
+    const ids = Object.keys(s.menu);
+    const previews = ids.filter(id => validPreview(s.menu[id].preview));
+    const shared = previews.length;
+    const published = publishedPhotos(shop,s.menu);
+    const enabled = new Set([...published.keys(),...previews]);
+    const pending = sources.filter(p => !enabled.has(p.id)).length;
+    const summary = shop === undefined ? shared + " miniaturas compartidas" :
+      enabled.size + " de " + ids.length + " con foto";
+    const tip = !ids.length ? "Elegí productos en Editar puesto." :
+      !sources.length && !enabled.size ? "Los productos de este puesto todavía no tienen fotos. Vinculalas en Productos → Editar y volvé acá." :
+      pending && eligible ? "Para que el vendedor vea las fotos de Productos, tocá Compartir fotos y confirmá su correo. Podés hacerlo sin publicar la tienda." :
+      "Las fotos de la tienda pública se ven con conexión. Las miniaturas compartidas también sirven para vender sin señal.";
     const panel = document.createElement("details");
     panel.className = "stall-photos";
-    panel.innerHTML = `<summary>Fotos del puesto</summary>
-      <p>Las fotos publicadas en la tienda aparecen con conexión. Para mostrar también fotos privadas o usarlas sin señal, compartí miniaturas con este vendedor.</p>
-      <small>Productos con foto: ${sources.length} · Miniaturas compartidas: ${shared}</small>
+    panel.innerHTML = `<summary>Fotos del puesto · ${summary}</summary>
+      <p>${tip}</p>
+      <small>Fotos en Productos: ${sources.length} · Miniaturas compartidas: ${shared}
+        ${shop === undefined ? "· No se pudo consultar la tienda" : "· Fotos públicas: " + published.size + (pending ? " · Sin compartir: " + pending : "")}</small>
       <div class="stall-actions">
-        ${eligible && sources.length ? '<button data-share-images>Compartir fotos</button>' : ""}
+        ${eligible && sources.length ? '<button class="primary" data-share-images>Compartir fotos</button>' : ""}
         ${shared ? '<button data-clear-images>Quitar miniaturas</button>' : ""}
-        <button data-connect-drive>Conectar Drive</button>
+        ${eligible && sources.length ? '<button data-connect-drive>Conectar Drive</button>' : ""}
       </div><small role="status"></small>`;
     item.append(panel);
     const progress = panel.querySelector("[role=status]");
     const connect = panel.querySelector("[data-connect-drive]");
     // Preparar el selector de Google solo cuando el titular lo pide.
-    panel.ontoggle = () => { if (panel.open && !connect.onclick) photoConnect(panel); };
+    if (connect) panel.ontoggle = () => { if (panel.open && !connect.onclick) photoConnect(panel); };
     async function update(clear) {
       if (saving || !root.isConnected) return;
       const prompt = clear ?
