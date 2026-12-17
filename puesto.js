@@ -398,6 +398,9 @@ function display(session, stall) {
       return session.online && navigator.onLine ? "sending" : "pending";
     }
   });
+  // El vendedor necesita reconocer qué categorías le asignaron, incluso si
+  // todos los productos del puesto pertenecen a una sola.
+  $("view").querySelector("#quick-sale .quick-cats").hidden = false;
   showStallPictures(session,stall);
 }
 
