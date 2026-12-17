@@ -281,6 +281,14 @@ export function stallsScreen(view, {ref, state, sub, split, online, email, revis
     };
     if (!rows.length) { form.onsubmit = e => e.preventDefault(); return; }
     const list = $("#allocation-rows"), search = form.querySelector("input"), category = form.querySelector("select");
+    const productsById = new Map(available.map(p=>[p.id,p]));
+    const photoCache = new Map();
+    const observer = typeof IntersectionObserver === "function" ? new IntersectionObserver(items=>{
+      for (const item of items) if(item.isIntersecting){
+        observer.unobserve(item.target);
+        item.target.loadStockPhoto();
+      }
+    }) : null;
     const entries = rows.map(row => {
       const label = document.createElement("label");
       label.className = "allocation-row";
@@ -293,7 +301,51 @@ export function stallsScreen(view, {ref, state, sub, split, online, email, revis
         <small data-balance></small></span>
         <span>En el puesto<input type="number" min="0" max="${max}" step="1" inputmode="numeric"
         placeholder="Compartido" aria-label="Cantidad para ${esc(name)}" value="${current ?? ""}"></span>`;
+      const product = productsById.get(row.id);
+      const thumb = document.createElement("button");
+      thumb.type = "button";
+      thumb.disabled = true;
+      thumb.textContent = "▧";
+      thumb.setAttribute("aria-label","Foto de "+name);
+      thumb.style.cssText = "flex:0 0 50px;width:50px;height:50px;min-height:50px;padding:0;overflow:hidden;border-radius:6px;display:grid;place-items:center";
+      const info = label.firstElementChild;
+      const wrapper = document.createElement("span");
+      wrapper.style.cssText = "display:flex;align-items:center;gap:8px;min-width:0";
+      info.replaceWith(wrapper);
+      wrapper.append(thumb,info);
+      info.style.minWidth = "0";
       list.append(label);
+      if(product?.photo?.id){
+        thumb.loadStockPhoto = async ()=>{
+          try {
+            if(!photoCache.has(product.id)) photoCache.set(product.id,readPhoto(product));
+            const src = await photoCache.get(product.id);
+            if(!thumb.isConnected)return;
+            const img = document.createElement("img");
+            img.src = src;
+            img.alt = name;
+            img.style.cssText = "width:50px;height:50px;object-fit:contain";
+            await img.decode();
+            if(!thumb.isConnected)return;
+            thumb.replaceChildren(img);
+            thumb.disabled = false;
+            thumb.onclick = e=>{
+              e.preventDefault();
+              const dialog = document.createElement("dialog");
+              const large = document.createElement("img");
+              large.src = src; large.alt = name;
+              large.style.cssText = "display:block;max-width:80vw;max-height:70vh;object-fit:contain";
+              const close = document.createElement("button");
+              close.type = "button"; close.textContent = "Cerrar";
+              close.onclick = ()=>dialog.close();
+              dialog.append(large,close);
+              dialog.addEventListener("close",()=>dialog.remove(),{once:true});
+              document.body.append(dialog); dialog.showModal();
+            };
+          } catch { thumb.title = "Foto no disponible"; }
+        };
+        if(observer) observer.observe(thumb); else thumb.loadStockPhoto();
+      }
       const input = label.querySelector("input"), balance = label.querySelector("[data-balance]");
       function update() {
         const value = input.validity.badInput ? NaN : input.value === "" ? null : input.valueAsNumber;
