@@ -1,5 +1,6 @@
 const {initializeTestEnvironment, assertFails, assertSucceeds} = require("@firebase/rules-unit-testing");
-const {doc, collection, getDocs, getDoc, updateDoc, setDoc, deleteDoc, serverTimestamp, Timestamp} = require("firebase/firestore");
+const {doc, collection, query, where, getDocs, getDoc, updateDoc, setDoc, deleteDoc, serverTimestamp, Timestamp} = require("firebase/firestore");
+const assert = require("node:assert/strict");
 const {randomUUID} = require("node:crypto");
 const fs = require("node:fs");
 const path = require("node:path");
@@ -57,16 +58,29 @@ async function run() {
     await assertSucceeds(setDoc(receipt(seller,id),order));
     await assertFails(setDoc(receipt(seller,id),order));
     await assertSucceeds(getDoc(receipt(seller,id)));
+    const receipts = (db, who="seller", standId=stall) => getDocs(query(collection(root(db),"staffOrders"),
+      where("seller","==",who),where("stall","==",standId),where("date","==",order.date)));
+    assert.equal((await assertSucceeds(receipts(seller))).size,1);
+    await assertFails(receipts(outsider));
+    await assertFails(receipts(login("seller",email,false)));
+    await assertFails(receipts(seller,"outsider"));
+    await assertFails(receipts(seller,"seller",randomUUID()));
+    await assertFails(getDocs(query(collection(root(seller),"staffOrders"),where("seller","==","seller"))));
+    await assertFails(getDocs(query(collection(root(seller),"staffOrders"),where("stall","==",stall))));
+    console.log("PASS seller reads only own receipts of an assigned stall");
     await assertFails(getDoc(receipt(outsider,id)));
     await assertFails(updateDoc(receipt(seller,id),{pending:false}));
     await assertFails(updateDoc(receipt(owner,id),{pending:false}));
     await assertFails(deleteDoc(receipt(seller,id)));
     await assertSucceeds(updateDoc(stand(owner),{enabled:false}));
+    await assertFails(receipts(seller));
+    await assertFails(getDoc(receipt(seller,id)));
     await assertFails(getDoc(stand(seller)));
     await assertFails(setDoc(receipt(seller),order));
     await assertSucceeds(updateDoc(stand(owner),{enabled:true}));
     for (const fields of [{plan:"basico"},{plan:"profesional",blocked:true},{blocked:false,paidUntil:Timestamp.fromMillis(1)}]) {
       await edit(fields);
+      await assertFails(receipts(seller));
       await assertFails(getDoc(stand(seller)));
       await assertFails(setDoc(receipt(seller),order));
       await assertSucceeds(getDoc(receipt(owner,id)));
@@ -74,6 +88,9 @@ async function run() {
     await edit({paidUntil:Timestamp.fromMillis(Date.now()+86400000)});
     await assertSucceeds(setDoc(receipt(seller),order));
     await updateDoc(stand(owner),{email:"otro@example.org"});
+    await assertFails(receipts(seller));
+    await assertFails(receipts(outsider));
+    assert.equal((await assertSucceeds(receipts(outsider,"outsider"))).size,0);
     await assertFails(getDoc(stand(seller)));
     await assertFails(setDoc(receipt(seller),order));
     console.log("PASS prices, quantities, attribution, replay, suspension, plan and reassignment");

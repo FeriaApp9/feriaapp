@@ -105,6 +105,7 @@ module.exports = async function({env,page,open,state,loaded,ready,tab,origin,ema
     return (await state(owner)).db;
   };
   if (process.env.SELLER_PHOTOS) return require("./fotos-puesto-ui.cjs")({owner,root,a,b,first,second,tab,waitSales,loaded,state,errors});
+  if (process.env.CASH_TESTS) return require("./caja-puesto-ui.cjs")({owner,root,a,b,first,page,pass,env,tab,waitSales,reload,errors});
   const noPictures = owner.locator(".stall-card").filter({hasText:"Playa Norte"}).locator(".stall-photos");
   assert.match(await noPictures.textContent(),/Productos → Editar/);
   assert.equal(await noPictures.locator("[data-share-images]").count(),0);
@@ -221,6 +222,11 @@ module.exports = async function({env,page,open,state,loaded,ready,tab,origin,ema
   await a.context().setOffline(false);
   await a.locator("#pending-list button").waitFor({timeout:16000});
   assert.equal((await orders()).size,5);
+  await a.click("#show-cash");
+  await a.waitForFunction(() => document.getElementById("cash-pending").textContent.includes("rechazados"));
+  assert.match(await a.innerText("#cash-pending"),/incluye 1 venta sin enviar/);
+  assert.equal(+(await a.innerText("#cash-total")).replace(/\D/g,""),800000);
+  await a.getByRole("button",{name:"Cerrar resumen"}).click();
   await a.click("#pending-list button");
   await tab(a,"Cancelar");
   assert(await a.locator("#pending-count").isVisible());

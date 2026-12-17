@@ -6,6 +6,7 @@ import {saleProducts,validPreview,publishedPhotos} from "./menu-puesto.js";
 import {PHOTO_SERVICE} from "./fotos.js";
 import {staffStorage} from "./sin-conexion.js";
 import {confirmar} from "./dialogos.js";
+import {day,sentReceipt,showCash} from "./caja-puesto.js";
 
 const app=initializeApp({apiKey:"AIzaSyByODhVj4S3qApKK1CwubCBcWHY3zoD4w4",authDomain:"feriapp-35fc3.firebaseapp.com",projectId:"feriapp-35fc3",storageBucket:"feriapp-35fc3.firebasestorage.app",messagingSenderId:"347087703924",appId:"1:347087703924:web:1bc1e5c40433334b77a621"},"puesto");
 const auth = getAuth(app), store = getFirestore(app);
@@ -16,10 +17,6 @@ const escape = text => {
   const span = document.createElement("span");
   span.textContent = String(text);
   return span.innerHTML.replaceAll('"', "&quot;").replaceAll("'", "&#39;");
-};
-const day = () => {
-  const d = new Date();
-  return new Date(d.getTime() - d.getTimezoneOffset() * 60000).toISOString().slice(0,10);
 };
 function note(text, warn = false) {
   $("message").dataset.warn = String(warn);
@@ -85,6 +82,8 @@ $("verified").onclick = () => authenticate(async () => {
 });
 
 function resetView() {
+  active?.hideCash?.();
+  $("show-cash").hidden = true;
   active?.stop?.();
   active?.stopPictures?.();
   clearTimeout(active?.timer);
@@ -103,6 +102,7 @@ async function outbox(session) {
   const state = await staffStorage(session.key);
   const rows = state?.pending || [];
   if (!current(session)) return [];
+  session.updateCash?.(state);
   $("outbox").hidden = !rows.length;
   $("pending-count").textContent = rows.length === 1 ? "1 venta pendiente de envío" : rows.length + " ventas pendientes de envío";
   $("pending-list").replaceChildren(...rows.map(({data,id}) => {
@@ -138,10 +138,11 @@ async function send(session, row) {
   } catch (e) {
     if (e.code !== "permission-denied") throw e;
     const previous = await getDocFromServer(ref).catch(() => null);
-    if (!previous?.exists() || previous.data().seller !== session.user.uid) throw e;
+    if (!previous?.exists() || previous.data().seller !== session.user.uid || previous.data().stall !== stallId) throw e;
   }
   session.rejected.delete(row.id);
-  await staffStorage(session.key, s => s && {...s, pending:s.pending.filter(r => r.id !== row.id)});
+  const state = await staffStorage(session.key, s => sentReceipt(s,row));
+  if (current(session)) session.updateCash?.(state,row);
 }
 
 async function flush(session) {
@@ -360,11 +361,20 @@ function showStallPictures(session, stall) {
   };
 }
 
+$("show-cash").onclick = () => {
+  if (active?.stall && current(active)) showCash(active,stallRef,money);
+};
+
 function display(session, stall) {
   if (!current(session)) return;
   session.stopPictures?.();
   session.stopPictures = null;
   session.stall = stall;
+  $("show-cash").hidden = false;
+  if (session.reopenCash) {
+    showCash(session,stallRef,money,session.reopenCash);
+    session.reopenCash = false;
+  }
   $("identity").innerHTML = "<h1>" + escape(stall.name) + "</h1><small>" + escape(stall.employee) + "</small>";
   $("device").hidden = false;
   $("enable").textContent = session.trusted ? "Quitar copia del puesto" : "Activar en este dispositivo";
@@ -412,10 +422,13 @@ async function offlineView(session) {
   clearTimeout(session.expiry);
   if (cache?.stall && cache.until > Date.now()) {
     session.trusted = true;
+    session.updateCash?.(cache);
     if (!session.stall || session.stall.version !== cache.stall.version) display(session, cache.stall);
     session.expiry = setTimeout(() => offlineView(session), cache.until - Date.now() + 25);
     note("Sin conexión. Las ventas quedan pendientes en este dispositivo.");
   } else {
+    session.hideCash?.();
+    $("show-cash").hidden = true;
     session.stopPictures?.();
     session.stall = null;
     $("view").replaceChildren();
@@ -425,6 +438,7 @@ async function offlineView(session) {
 }
 
 async function start(user) {
+  const reopenCash = active && active.user.uid === user?.uid && $("cash-report").open && $("cash-date").value;
   resetView();
   $("exit").hidden = !user;
   if (!valid) return note("Abrí el enlace completo que te compartió el titular del puesto.",true);
@@ -435,7 +449,7 @@ async function start(user) {
     return note("");
   }
   if (user.uid === owner) return note("Usá una cuenta de vendedor distinta de la del titular.",true);
-  const session = active = {user, rejected:new Set(), key:[user.uid, owner, stallId], prefs:salePreferences(user.uid)};
+  const session = active = {user, reopenCash, rejected:new Set(), key:[user.uid, owner, stallId], prefs:salePreferences(user.uid)};
   note("Comprobando tu acceso…");
   const cache = await staffStorage(session.key);
   if (!current(session)) return;
@@ -463,6 +477,10 @@ async function start(user) {
     }
     if (!current(session)) return;
     if (!session.online) return;
+    if (reconnecting && $("cash-report").open && session.hideCash) {
+      session.reopenCash = $("cash-date").value;
+      session.hideCash();
+    }
     if (reconnecting || session.stall?.version !== stall.version) display(session,stall);
     note("");
     void flush(session);
@@ -470,6 +488,8 @@ async function start(user) {
     if (!current(session)) return;
     if (error.code !== "permission-denied") return offlineView(session);
     session.online = false;
+    session.hideCash?.();
+    $("show-cash").hidden = true;
     session.stopPictures?.();
     session.stall = null;
     session.trusted = false;
@@ -484,7 +504,8 @@ async function start(user) {
 
 function cacheStall(session,stall) {
   return staffStorage(session.key, state => ({
-    pending:state?.pending || [], stall, until:stall ? Date.now()+86400000 : 0
+    pending:state?.pending || [], stall, until:stall ? Date.now()+86400000 : 0,
+    ...(stall && state?.until > Date.now() && state.cash ? {cash:state.cash} : {})
   }));
 }
 $("enable").onclick = async () => {

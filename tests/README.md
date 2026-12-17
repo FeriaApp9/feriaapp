@@ -1,4 +1,4 @@
-# Cómo probar FeriaApp 1.11.9 beta
+# Cómo probar FeriaApp 1.12.0 beta
 
 La web se sigue publicando sin compilación. Estas dependencias se usan solamente para las pruebas locales. Usá una copia de trabajo con el historial de Git, Node 22 y Java 17 o posterior.
 
@@ -10,7 +10,7 @@ npx playwright-core install chromium
 node ferias.mjs
 npx firebase emulators:exec --project demo-feria --only auth,firestore "SALE_TESTS=1 node integracion.cjs && LEGACY=1 SALE_TESTS=1 node integracion.cjs"
 npx firebase emulators:exec --project demo-feria --only auth,firestore "FAIR_TESTS=1 node integracion.cjs && LEGACY=1 FAIR_TESTS=1 node integracion.cjs"
-npx firebase emulators:exec --project demo-feria --only auth,firestore "node reglas.cjs && node planes.cjs && node puestos.cjs && PHOTO_TESTS=1 node integracion.cjs && SHOP_TESTS=1 node integracion.cjs && PROMO_TESTS=1 node integracion.cjs && PLAN_TESTS=1 node integracion.cjs && ACCESS_TESTS=1 STALL_TESTS=1 node integracion.cjs && STALL_TESTS=1 node integracion.cjs && SELLER_PHOTOS=1 STALL_TESTS=1 node integracion.cjs && ALLOCATION_TESTS=1 STALL_TESTS=1 node integracion.cjs && node integracion.cjs && LEGACY=1 node integracion.cjs"
+npx firebase emulators:exec --project demo-feria --only auth,firestore "node reglas.cjs && node planes.cjs && node puestos.cjs && CASH_TESTS=1 STALL_TESTS=1 node integracion.cjs && PHOTO_TESTS=1 node integracion.cjs && SHOP_TESTS=1 node integracion.cjs && PROMO_TESTS=1 node integracion.cjs && PLAN_TESTS=1 node integracion.cjs && ACCESS_TESTS=1 STALL_TESTS=1 node integracion.cjs && STALL_TESTS=1 node integracion.cjs && SELLER_PHOTOS=1 STALL_TESTS=1 node integracion.cjs && ALLOCATION_TESTS=1 STALL_TESTS=1 node integracion.cjs && node integracion.cjs && LEGACY=1 node integracion.cjs"
 ```
 
 También se puede indicar la ruta de un Chromium ya instalado mediante `CHROMIUM_PATH`. Los emuladores usan los puertos locales 8790 y 9099. El servidor de prueba usa el 8912. Cada script carga sus reglas en el emulador antes de crear los datos de prueba. Los rechazos de permisos durante las pruebas negativas son esperables. La ejecución completa debe terminar con código 0.
@@ -21,6 +21,7 @@ También se puede indicar la ruta de un Chromium ya instalado mediante `CHROMIUM
 - `planes.cjs` comprueba los cupos por plan, las cuentas sin plan, los permisos de administración y la continuidad de las ventas tras una reducción de cupo.
 - `puestos.cjs` prueba los permisos por identidad, verificación de correo, plan y estado del puesto. Rechaza cambios de precio, cantidad inválida, suplantación, edición de comprobantes y acceso al inventario privado.
 - `ACCESS_TESTS=1 STALL_TESTS=1 node integracion.cjs` verifica el ingreso de vendedores sin iniciar una prueba, el alta explícita, la privacidad del WhatsApp y la edición del número en ambas pantallas.
+- `CASH_TESTS=1 STALL_TESTS=1 node integracion.cjs` verifica el cierre del vendedor en dos dispositivos, cuatro medios de pago, fechas, cantidades, packs, aislamiento por puesto y vendedor, importes sin señal, reconexión, procesamiento del titular y revocación del acceso. `node puestos.cjs` comprueba los permisos de consulta con y sin filtros.
 - `SELLER_PHOTOS=1 STALL_TESTS=1 node integracion.cjs` verifica los botones de categoría con una y varias secciones, el aviso sin fotos, la actualización del puesto abierto al publicar la tienda, las miniaturas privadas de cada vendedor, la ampliación sin cobro, los filtros, el retiro y el acceso sin señal. El servicio de imágenes se simula con un archivo local.
 - `ALLOCATION_TESTS=1 STALL_TESTS=1 node integracion.cjs` prueba el reparto por producto y variante entre dos puestos, los packs, los límites, el saldo libre para venta directa y tienda, la privacidad, la devolución y los faltantes sin conexión.
 - `STALL_TESTS=1 node integracion.cjs` abre el comercio y dos puestos en perfiles independientes. Verifica el registro con correo simulado, la selección de productos, packs, variantes, productos sin stock, la doble venta de la última unidad sin conexión, el regreso del dueño, un cambio de precio y la pausa de un puesto. Comprueba que solo el dueño vea el stock general por puesto, con filtros, variantes, reposición y faltantes compartidos al sincronizar. Con `GUIDE_SHOTS=1` también captura las pantallas de ayuda en `/tmp`.

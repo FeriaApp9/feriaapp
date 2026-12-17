@@ -218,8 +218,13 @@ service cloud.firestore {
         allow create: if request.auth != null && !own(uid)
           && orderId.matches('^[a-f0-9-]{36}$') && validOrder(request.resource.data)
           && !exists(/databases/$(database)/documents/businesses/$(uid)/sales/$(orderId));
-        allow get: if own(uid) || (request.auth != null && resource.data.seller == request.auth.uid);
-        allow list: if own(uid);
+        // El vendedor consulta sus comprobantes del puesto todavía asignado.
+        // Sin filtrar por vendedor y puesto, la consulta no está autorizada.
+        function ownReceipts() {
+          return request.auth != null && resource.data.seller == request.auth.uid
+            && assigned(get(/databases/$(database)/documents/businesses/$(uid)/stalls/$(resource.data.stall)).data);
+        }
+        allow get, list: if own(uid) || ownReceipts();
         allow update: if own(uid) && active(uid)
           && resource.data.pending == true && request.resource.data.pending == false
           && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['pending'])

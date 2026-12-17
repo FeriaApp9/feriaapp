@@ -32,9 +32,30 @@
     #message:empty{display:none}
     #message{border-left:4px solid var(--green);padding:10px 12px;background:var(--paper);border-radius:8px;white-space:pre-line}
     #message[data-warn="true"]{border-color:#df8729}
-    #identity{margin:5px 0 14px;display:flex;gap:6px 12px;align-items:baseline;flex-wrap:wrap}
+    .seller-heading{display:flex;align-items:center;justify-content:space-between;gap:6px 12px;flex-wrap:wrap}
+    #identity{margin:5px 0 14px;display:flex;gap:6px 12px;align-items:baseline;flex-wrap:wrap;flex:1 1 116px;min-width:0}
     #identity:empty{display:none}
     #identity h1{margin:0}
+    #show-cash{margin-bottom:12px;font-size:14px;color:var(--green);border-color:currentColor}
+    #cash-report{color:var(--ink);background:var(--paper);border:1px solid var(--line);border-radius:20px;padding:18px;width:min(420px,94vw);max-height:92dvh;overflow-wrap:anywhere;font-variant-numeric:tabular-nums}
+    #cash-report::backdrop{background:#102229bf}
+    #cash-report h2{margin:0 0 4px}
+    #cash-report small{display:block}
+    .cash-top,.cash-date,.cash-line{display:flex;gap:10px;justify-content:space-between;align-items:center}
+    .cash-top button{font-size:24px;line-height:1;padding:6px;min-width:44px}
+    .cash-date{margin:16px 0 12px}
+    .cash-date input{min-width:0;flex:1;margin:0}
+    #cash-head{padding:14px 16px;border-radius:14px;background:#123d40;color:white}
+    #cash-head small{color:#c5ece3}
+    #cash-total{display:block;margin:4px 0;font-size:clamp(22px,6vw,28px);letter-spacing:-.5px}
+    .cash-line{padding:11px 2px;border-bottom:1px solid var(--line);flex-wrap:wrap}
+    .cash-line strong{margin-left:auto}
+    .cash-line:first-child{color:var(--green);font-weight:700}
+    .cash-line small{font-weight:400}
+    #cash-status,#cash-pending{font-size:14px;margin:12px 0 0}
+    #cash-status:empty,#cash-pending:empty{display:none}
+    #cash-status[data-warn=true],#cash-pending{border-left:4px solid #df8729;padding-left:9px}
+    #cash-retry{margin-top:10px;width:100%}
     summary{cursor:pointer;font-weight:650}
     label{font-size:14px;font-weight:650}
     .quick-head label{margin:0}
@@ -68,11 +89,37 @@
 </head>
 <body>
 <header>
-  <div><img src="./feriaapp-logo.svg" width="170" height="37" alt="FeriaApp"><small>Acceso de vendedor · 1.11.9 beta</small></div>
+  <div><img src="./feriaapp-logo.svg" width="170" height="37" alt="FeriaApp"><small>Acceso de vendedor · 1.12.0 beta</small></div>
   <button id="exit" hidden>Cerrar sesión</button>
 </header>
 <main>
-  <div id="identity"></div>
+  <div class="seller-heading">
+    <div id="identity"></div>
+    <button type="button" id="show-cash" aria-haspopup="dialog" hidden>Cierre de caja</button>
+  </div>
+  <dialog id="cash-report" aria-labelledby="cash-title">
+    <form method="dialog" class="cash-top">
+      <div><h2 id="cash-title">Cierre de caja</h2><small id="cash-who"></small></div>
+      <button autofocus aria-label="Cerrar resumen">×</button>
+    </form>
+    <div class="cash-date">
+      <input type="date" id="cash-date" required aria-label="Fecha de las ventas">
+      <button type="button" id="cash-today">Hoy</button>
+    </div>
+    <div id="cash-results" hidden>
+      <div id="cash-head">
+        <small id="cash-label">Total vendido</small>
+        <strong id="cash-total"></strong>
+        <small id="cash-count"></small>
+      </div>
+      <div id="cash-lines"></div>
+    </div>
+    <div role="status">
+      <p id="cash-pending"></p>
+      <p id="cash-status"></p>
+    </div>
+    <button type="button" id="cash-retry" hidden>Volver a consultar</button>
+  </dialog>
   <p id="message" role="status">Abriendo el puesto…</p>
   <section id="access" hidden>
     <h1>Ingresar al puesto</h1>
@@ -100,7 +147,7 @@
   <div id="view"></div>
   <details id="device" hidden>
     <summary>Ventas sin conexión</summary>
-    <p>Activá esta opción solo en tu dispositivo. Guarda el catálogo y las miniaturas compartidas de este puesto durante 24 horas. Cuando vuelva la señal, abrí el mismo enlace para enviar las ventas pendientes.</p>
+    <p>Activá esta opción solo en tu dispositivo. Guarda el catálogo, las miniaturas y los importes recientes de tu caja durante 24 horas. Cuando vuelva la señal, abrí el mismo enlace para enviar las ventas pendientes.</p>
     <button id="enable"></button>
   </details>
   <footer><a href="./ayuda.html#puestos" target="_blank" rel="noopener">Ayuda para vender</a> · <a href="./privacidad.html" target="_blank" rel="noopener">Privacidad</a></footer>
