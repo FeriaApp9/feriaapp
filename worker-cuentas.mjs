@@ -88,7 +88,7 @@ export function sixMonths(ms) {
 function fields(doc) { return doc?.fields || {}; }
 const count = v => v?.arrayValue?.values?.length || 0;
 const changed = "Los datos cambiaron. Actualizá la lista y revisá la cuenta otra vez.";
-const linked = "Este correo está asignado a un puesto de otro comercio. Conservá el acceso del vendedor y archivá la cuenta o desvinculá primero el puesto.";
+const linked = "El correo se usa en un puesto de otro comercio. Se conserva el acceso de vendedor. Solo podés quitar el comercio si está vacío y sin actividad.";
 const adminsOnly = "No se puede eliminar una cuenta de administración.";
 const groups = ["products","sales","expenses","stalls","staffOrders","migration"];
 const path = (id,name) => root+"/"+name+"/"+id;
@@ -188,16 +188,23 @@ async function inspect(store,id) {
     store.get(id,"businesses"),store.get(id,"shops"),store.subcollections(id),
     store.pictureList(id,1),store.isSeller(id,email)
   ]);
-  if (linkedStaff) return {allowed:false,reason:linked};
   const active = hasActivity(data,fields(business),fields(shop),collections,photos);
+  // El alcance de una baja interrumpida no se amplía aunque cambie la asignación.
+  const businessLock = closing.phase?.stringValue==="business";
+  const businessOnly = businessLock || linkedStaff;
+  if (businessOnly && (active || !user || (lock && !businessLock)))
+    return {allowed:false,reason:linked};
+  const mode = businessOnly ? "business" : "account";
   const old = elapsed(data);
   if (active && !old) {
     return {allowed:false,reason:"Hay actividad o datos guardados. Se puede archivar o bloquear. La baja definitiva requiere seis meses desde el vencimiento."};
   }
-  const reason = lock ? "Esta baja ya se inició y quedan pasos pendientes." :
+  const reason = businessOnly ?
+    "Este correo se usa como vendedor en otro puesto. El comercio propio está vacío y sin actividad." :
+    lock ? "Esta baja ya se inició y quedan pasos pendientes." :
     old ? "Ya pasaron seis meses desde el vencimiento." :
     "No se encontraron pagos, productos, ventas, gastos, puestos, fotos ni una tienda en uso.";
-  return {allowed:true,email,reason,sub,lock,collections,authExists:!!user,old,
+  return {allowed:true,email,reason,mode,sub,lock,collections,
     version:[sub.updateTime,business?.updateTime,shop?.updateTime,lock?.updateTime,user?.createdAt,old,active]};
 }
 
@@ -205,12 +212,12 @@ async function inspect(store,id) {
 // Vence en cinco minutos y cambia al iniciar la baja o modificarse los datos.
 async function sign(secret,admin,id,review,time) {
   const key = await crypto.subtle.importKey("raw",encoder.encode(secret),{name:"HMAC",hash:"SHA-256"},false,["sign"]);
-  const message = encoder.encode(JSON.stringify(["baja-v1",admin,id,review.email,review.version,time]));
+  const message = encoder.encode(JSON.stringify(["baja-v2",admin,id,review.mode,review.email,review.version,time]));
   return time+"."+b64(await crypto.subtle.sign("HMAC",key,message));
 }
 export async function handle(input,store,actor,secret) {
   const {uid:id,action} = input;
-  requireTrue(validId(id) && ["review","delete"].includes(action),"Seleccioná una sola cuenta.");
+  requireTrue(validId(id) && ["review","delete","deleteBusiness"].includes(action),"Seleccioná una sola cuenta.");
   requireTrue(id!==actor.uid,adminsOnly);
   const operator = await store.authRecord(actor.uid);
   requireTrue(operator && !operator.disabled && Number(operator.validSince || 0)<=actor.since,
@@ -218,10 +225,15 @@ export async function handle(input,store,actor,secret) {
   const review = await inspect(store,id);
   if (action==="review") {
     if (!review.allowed) return review;
-    return {allowed:true,email:review.email,reason:review.reason,
+    // Las pantallas antiguas solo saben confirmar una baja completa.
+    if (review.mode==="business" && input.supportsBusinessOnly!==true)
+      return {allowed:false,reason:"Este correo está vinculado a un puesto. Actualizá el administrador para eliminar solo el comercio vacío."};
+    return {allowed:true,mode:review.mode,email:review.email,reason:review.reason,
       proof:await sign(secret,actor.uid,id,review,epoch())};
   }
   requireTrue(review.allowed && review.email===input.email,changed);
+  const businessOnly = review.mode==="business";
+  requireTrue(action===(businessOnly ? "deleteBusiness" : "delete"),changed);
   const time = Number(String(input.proof).split(".")[0]);
   requireTrue(Number.isInteger(time) && time<=epoch() && epoch()-time<=300 &&
     input.proof===await sign(secret,actor.uid,id,review,time),changed);
@@ -231,7 +243,7 @@ export async function handle(input,store,actor,secret) {
     updateMask:{fieldPaths:["blocked"]},currentDocument:{updateTime:version}});
   if (!review.lock) {
     await store.commit([
-      {update:lockFields(id,{email:{stringValue:review.email},phase:{stringValue:"running"}}),
+      {update:lockFields(id,{email:{stringValue:review.email},phase:{stringValue:businessOnly ? "business" : "running"}}),
         currentDocument:{exists:false}},
       locked({blocked:{booleanValue:true}},review.sub.updateTime)
     ]);
@@ -239,7 +251,7 @@ export async function handle(input,store,actor,secret) {
 
   // El bloqueo corta escrituras y pagos. Verificar de nuevo antes del primer borrado.
   const latest = await inspect(store,id);
-  if (!latest.allowed || !latest.lock || latest.email!==review.email ||
+  if (!latest.allowed || !latest.lock || latest.mode!==review.mode || latest.email!==review.email ||
       latest.version[4]!==review.version[4] || (!review.lock &&
         (latest.version[1]!==review.version[1] || latest.version[2]!==review.version[2]))) {
     if (!review.lock) {
@@ -251,6 +263,26 @@ export async function handle(input,store,actor,secret) {
       }
     }
     throw new Rejection(changed);
+  }
+  if (businessOnly) {
+    // Exclusivo para altas accidentales. Sin purga de fotos o subcolecciones,
+    // sin operaciones de escritura en Authentication ni en los puestos ajenos.
+    requireTrue(latest.collections.length===0 && fields(latest.lock).phase?.stringValue==="business",changed);
+    const [admin,user] = await Promise.all([store.get(id,"admins"),store.authRecord(id)]);
+    requireTrue(!admin,adminsOnly);
+    requireTrue(user && user.email===latest.email && user.createdAt===latest.version[4],changed);
+    const guardedDelete = (name,version) => ({delete:path(id,name),
+      currentDocument:version ? {updateTime:version} : {exists:false}});
+    // Retirar la marca temporal junto al comercio permite que el vendedor
+    // decida abrir su propio comercio en el futuro mediante el alta explícita.
+    await store.commit([
+      guardedDelete("businesses",latest.version[1]),
+      guardedDelete("shops",latest.version[2]),
+      remove(path(id,"adminArchives")),
+      guardedDelete("subscriptions",latest.sub.updateTime),
+      guardedDelete("deletionLocks",latest.lock.updateTime)
+    ]);
+    return {done:true,mode:"business"};
   }
   if (!await store.purge(id,latest.collections)) return {done:false};
   requireTrue(!await store.get(id,"admins"),adminsOnly);
@@ -282,7 +314,7 @@ export default {
     if (request.method==="OPTIONS") return new Response(null,{status:204,headers});
     const path = new URL(request.url).pathname;
     if (!env.FOTOS || !env.FIREBASE_SERVICE_ACCOUNT) return reply({error:"Falta configurar el servicio de bajas."},503);
-    if (request.method==="GET" && path==="/estado") return reply({servicio:"feriaapp-cuentas",version:"1.0.1"});
+    if (request.method==="GET" && path==="/estado") return reply({servicio:"feriaapp-cuentas",version:"1.1.0"});
     if (request.method!=="POST" || path!=="/baja" ||
       !request.headers.get("Content-Type")?.startsWith("application/json")) return reply({},400);
     let failure = "No se pudo consultar el permiso en Firebase. Probá de nuevo en unos minutos.";

@@ -8,6 +8,14 @@
 
 **Revisar baja** consulta una sola cuenta. El servicio comprueba la identidad, los pagos, el comercio, los productos, los movimientos, la tienda, los puestos y las copias de fotos. Una cuenta sin actividad puede darse de baja antes de vencer. Ante actividad registrada, se esperan seis meses calendario desde el vencimiento de la prueba o del período abonado, en horario argentino. El bloqueo y el archivo no adelantan el plazo. Se protegen las cuentas de administración y los correos asignados como vendedores en otros comercios, incluso en puestos pausados.
 
+### Cuando el titular también trabaja como vendedor
+
+Si el correo está asignado a un puesto ajeno y el comercio propio se creó por error, buscá el comercio en **Sin archivar** o **Archivados** y elegí **Revisar baja**. Para un alta vacía sin actividad, ingresá el correo y confirmá **Eliminar solo el comercio**. Si el botón dice **Eliminar definitivamente**, cancelá y revisá la asignación antes de continuar.
+
+La baja del comercio quita la suscripción, el registro de archivo y el borrador vacío que haya quedado. Conserva el usuario, la contraseña, las asignaciones, las ventas de los puestos y cualquier solicitud de eliminación de la cuenta. El vendedor puede seguir usando el enlace del titular. Para crear otro comercio deberá confirmarlo expresamente. Los comercios con actividad y un correo vinculado a otro puesto quedan protegidos.
+
+### Confirmación
+
 Para ejecutar la baja hay que ingresar el correo exacto y pulsar **Eliminar definitivamente**. El comprobante caduca a los cinco minutos. No hay vencimientos con borrado automático ni bajas masivas. Las solicitudes iniciadas por los titulares conservan el circuito de atención existente y su propio plazo.
 
 ## Configuración del servicio de bajas
@@ -21,7 +29,7 @@ Para ejecutar la baja hay que ingresar el correo exacto y pulsar **Eliminar defi
 
 Si una operación confirmada se interrumpe, actualizar la lista y revisar **Bajas en curso**. La suscripción permanece bloqueada hasta terminar. Usar **Retomar baja** y volver a confirmar el correo. Los lotes se procesan solo por pedido del administrador. Verificar la identidad si hubo cambios de usuario o de asignación de puesto. Evitar quitar un bloqueo a mano cuando ya se borraron datos.
 
-El servicio elimina la cuenta de acceso, la suscripción, el archivo, la solicitud, la tienda, el comercio y sus subcolecciones de FeriaApp, y las copias bajo el prefijo del UID en R2. Conserva una marca técnica por UID sin correo para impedir que una sesión anterior recree la cuenta. Los originales de Drive y las copias locales quedan fuera del alcance del servicio.
+En la baja definitiva de una cuenta sin puestos ajenos, el servicio elimina la cuenta de acceso, la suscripción, el archivo, la solicitud, la tienda, el comercio y sus subcolecciones de FeriaApp, y las copias bajo el prefijo del UID en R2. Conserva una marca técnica por UID sin correo para impedir que una sesión anterior recree la cuenta. Los originales de Drive y las copias locales quedan fuera del alcance del servicio.
 
 ### Creación guiada de la cuenta técnica desde Google Cloud Shell
 

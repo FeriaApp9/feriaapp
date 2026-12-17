@@ -20,13 +20,13 @@ const project="feriapp-35fc3", origin="https://feriaapp9.github.io", uid="target
 const email=uid+"@example.org", endpoint="https://test.invalid/baja";
 const old=new Date(Date.now()-300*86400000), users=new Map([[uid,{email,localId:uid,createdAt:"123"}],[admin,{localId:admin}]]);
 const keys=new Set([uid+"2/a.webp","other/b.webp"]);
-let failPhotos=false, race=false,inject=null;
+let failPhotos=false, race=false,inject=null, failCommit=false,authDeletes=0,photoDeletes=0;
 const config={
   FIREBASE_SERVICE_ACCOUNT:JSON.stringify({type:"service_account",project_id:project,client_email:"example@example.org",
     private_key:generateKeyPairSync("rsa",{modulusLength:2048}).privateKey.export({type:"pkcs8",format:"pem"})}),
   FOTOS:{
     async list({prefix}){return {objects:[...keys].filter(k=>k.startsWith(prefix)).map(key=>({key}))}},
-    async delete(ids){if(failPhotos)throw Error("offline");ids.forEach(id=>keys.delete(id))}
+    async delete(ids){photoDeletes++;if(failPhotos)throw Error("offline");ids.forEach(id=>keys.delete(id))}
   }
 };
 const rawFetch=globalThis.fetch;
@@ -44,6 +44,7 @@ globalThis.fetch=async function(url,options){
     const {localId}=JSON.parse(options.body);
     if(uri.pathname.endsWith(":lookup")) return Response.json({users:localId.map(u=>users.get(u)).filter(Boolean)});
     assert.equal(localId,uid);
+    authDeletes++;
     users.delete(localId);
     return Response.json({});
   }
@@ -55,6 +56,10 @@ globalThis.fetch=async function(url,options){
   const body=options.body?.replaceAll(project,"demo-feria");
   if(uri.pathname.endsWith(":commit")){
     writes++;
+    if(failCommit && JSON.parse(body).writes.some(w=>w.delete?.includes("/subscriptions/"))){
+      failCommit=false;
+      throw Error("offline");
+    }
     if(race){race=false; await inject()}
   }
   const res=await rawFetch("http://127.0.0.1:8790"+uri.pathname.replace(project,"demo-feria")+uri.search,
@@ -157,6 +162,78 @@ try {
     assert(users.has(admin) && !users.has(uid));
     assert.deepEqual([...keys],[uid+"2/a.webp","other/b.webp"]);
     await run(erase(retry.proof),admin,403);
+    // Alta accidental en la pantalla del titular. El vendedor ya tenía acceso por correo.
+    users.set(uid,{email,localId:uid,createdAt:"456"});
+    await deleteDoc(lock);
+    const other=uid+"2",owner=ref("subscriptions",other),shop=ref("shops",uid);
+    const assigned={email,enabled:true,menu:{item:{price:123}},employee:"Vendedor"};
+    await setDoc(owner,{createdAt:new Date(),plan:"emprendedor"});
+    await setDoc(ref("businesses",other),{schemaVersion:2});
+    await setDoc(staff,assigned);
+    const seller=env.authenticatedContext(uid,{email,email_verified:true}).firestore();
+    const access=async()=>assert.deepEqual((await getDoc(doc(seller,"businesses",other,"stalls","test"))).data(),assigned);
+    const archive=ref("adminArchives",uid), mine=ref("deletionRequests",uid);
+    await setDoc(sub,{createdAt:new Date(),email,name:"Mi comercio"});
+    await setDoc(archive,{by:admin});
+    await setDoc(mine,{status:"pending",email});
+    const profile=users.get(uid), priorDeletes=[authDeletes,photoDeletes];
+    await access();
+    const options={supportsBusinessOnly:true};
+    const drop=proof=>({...erase(proof),action:"deleteBusiness"});
+    assert.equal((await run()).allowed,false);
+    const choice=await run(options);
+    assert.equal(choice.mode,"business");
+    await run(erase(choice.proof),admin,403);
+    await run({...drop(choice.proof),email:"wrong"},admin,403);
+    await deleteDoc(staff);
+    await run(drop(choice.proof),admin,403);
+    await run(erase(choice.proof),admin,403);
+    await setDoc(staff,assigned);
+    await setDoc(product,{item:{name:"producto"}}); // Escritura entre la revisión y el clic.
+    await run(drop(choice.proof),admin,403);
+    assert.equal((await run(options)).allowed,false);
+    await deleteDoc(product);
+    keys.add(uid+"/p.webp");
+    assert.equal((await run(options)).allowed,false);
+    keys.delete(uid+"/p.webp");
+    assert(!(await getDoc(lock)).exists());
+    const clean=await run(options);
+    race=true;
+    inject=()=>setDoc(business,{revision:1,state:{event:"General",products:[{id:"added"}]}});
+    await run(drop(clean.proof),admin,403);
+    assert(!(await getDoc(lock)).exists());
+    assert((await getDoc(sub)).exists());
+    await deleteDoc(business);
+    const proof=(await run(options)).proof;
+    failCommit=true;
+    await run(drop(proof),admin,503);
+    assert.equal((await getDoc(lock)).data().phase,"business");
+    await access();
+    await deleteDoc(staff);
+    const resume=await run(options);
+    assert.equal(resume.mode,"business");
+    await run(erase(resume.proof),admin,403);
+    await setDoc(staff,assigned);
+    assert.deepEqual(await run(drop(resume.proof)),{done:true,mode:"business"});
+    await run(drop(resume.proof),admin,403);
+    for (const ref of [sub,archive,business,shop,lock])assert(!(await getDoc(ref)).exists());
+    assert.equal((await getDoc(mine)).data().status,"pending");
+    assert.equal(users.get(uid),profile);
+    await access();
+    // Misma identidad, nueva alta voluntaria y borrador inicial de tienda sin publicar.
+    const {serverTimestamp}=require("firebase/firestore");
+    await setDoc(doc(seller,"subscriptions",uid),{createdAt:serverTimestamp(),email});
+    await setDoc(business,{revision:1,state:{name:"Ejemplo",event:"General",products:[],sales:[],expenses:[]}});
+    await setDoc(shop,{name:"Ejemplo",phone:"555",published:false,products:[],selected:[]});
+    await updateDoc(staff,{enabled:false});
+    const paused=await run(options);
+    assert.equal(paused.mode,"business");
+    assert.deepEqual(await run(drop(paused.proof)),{done:true,mode:"business"});
+    for(const ref of [sub,business,shop,lock])assert(!(await getDoc(ref)).exists());
+    assert.deepEqual((await getDoc(staff)).data(),{...assigned,enabled:false});
+    assert.deepEqual([authDeletes,photoDeletes],priorDeletes);
+    assert.equal(users.get(uid),profile);
+    console.log("PASS solo comercio vacío, identidad y puesto intactos, reconexión, borrador, puesto pausado, sin borrar fotos ni credenciales");
     console.log("PASS carrera entre revisión y bloqueo, plazo, baja interrumpida, reanudación y aislamiento de otros comercios");
   });
 }finally{globalThis.fetch=rawFetch;await env.cleanup()}

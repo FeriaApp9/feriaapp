@@ -438,13 +438,18 @@ async function manageAccount(id,action) {
   } finally { busy = false; }
 }
 
-function confirmDeletion(email) {
+function confirmDeletion(label,businessOnly) {
   const dialog = document.createElement("dialog");
-  dialog.setAttribute("aria-label","Confirmar baja definitiva");
-  dialog.innerHTML = '<form method="dialog"><h2>Eliminar cuenta</h2><p></p><div class="row">' +
-    '<button autofocus value="cancel">Cancelar</button><button class="danger" value="delete">Eliminar definitivamente</button>' +
+  dialog.setAttribute("aria-labelledby","confirm-removal-title");
+  dialog.innerHTML = '<form method="dialog"><h2 id="confirm-removal-title"></h2><p></p><div class="row">' +
+    '<button autofocus value="cancel">Cancelar</button><button class="danger" value="delete"></button>' +
     '</div></form>';
-  dialog.querySelector("p").textContent = "¿Eliminar definitivamente la cuenta " + email + "? Esta acción es irreversible.";
+  const action = businessOnly ? "Eliminar solo el comercio" : "Eliminar definitivamente";
+  dialog.querySelector("h2").textContent = businessOnly ? "Quitar comercio vacío" : "Eliminar cuenta";
+  dialog.querySelector(".danger").textContent = action;
+  dialog.querySelector("p").textContent = businessOnly
+    ? "¿Eliminar solo el comercio " + label + "? Se mantienen el usuario, su contraseña y el acceso a los puestos de otros comercios. Esta acción es irreversible."
+    : "¿Eliminar definitivamente la cuenta " + label + "? Esta acción es irreversible.";
   document.body.append(dialog);
   return new Promise(resolve=>{
     dialog.onclose = () => {dialog.remove();resolve(dialog.returnValue==="delete")};
@@ -476,23 +481,32 @@ async function reviewAccount(row,u,current) {
     throw Error("No se pudo conectar al servicio de bajas. No se borró nada. Podés archivar la cuenta y revisarla después.");
   }
   try {
-    review = await send({action:"review"});
+    review = await send({action:"review",supportsBusinessOnly:true});
   } finally { if (current()) notice("Revisión de cuenta."); }
   if (!current()) return;
   if (!review.allowed) return aviso(label + "\n\n" + review.reason);
   if (!review.proof || !review.email || row.email && review.email.toLowerCase()!==row.email.toLowerCase())
     throw Error("El correo cambió. Actualizá la lista.");
-  const typed = await solicitar(label + "\n\n" + review.reason +
-    "\n\nSe eliminarán el acceso, la tienda, los productos, las ventas, los gastos, los puestos y las copias de fotos de FeriaApp. Se conservan los originales de Drive." +
+  if (!["account","business"].includes(review.mode))
+    throw Error("Actualizá el administrador y volvé a revisar la baja.");
+  const businessOnly = review.mode==="business";
+  const detail = businessOnly
+    ? "Eliminar solo el comercio quita la suscripción y el borrador de la tienda. Se mantienen el usuario, la contraseña y todos los puestos donde trabaja como vendedor."
+    : "Se eliminarán el acceso, la tienda, los productos, las ventas, los gastos, los puestos y las copias de fotos de FeriaApp. Se conservan los originales de Drive.";
+  const typed = await solicitar(label + "\n\n" + review.reason + "\n\n" + detail +
     "\n\nPara continuar, escribí el correo completo\n" + review.email, "");
   if (typed === null || !current()) return;
   if (typed.trim() !== review.email) return aviso("El correo no coincide. Se canceló la baja.");
-  if (!await confirmDeletion(review.email) || !current()) return;
+  const target = row.name ? row.name + " (" + review.email + ")" : review.email;
+  if (!await confirmDeletion(target,businessOnly) || !current()) return;
   notice("Procesando la baja…");
   let message;
   try {
-    const result = await send({action:"delete",email:typed.trim(),proof:review.proof});
-    message = result.done === true ? "Cuenta eliminada." : "La baja sigue pendiente. Buscala en Bajas en curso para continuar.";
+    const result = await send({action:businessOnly ? "deleteBusiness" : "delete",email:typed.trim(),proof:review.proof});
+    if (businessOnly && result.mode!=="business") throw Error("No se pudo confirmar la baja del comercio.");
+    message = result.done === true
+      ? (businessOnly ? "Comercio eliminado. Se conservó el acceso como vendedor." : "Cuenta eliminada.")
+      : "La baja sigue pendiente. Buscala en Bajas en curso para continuar.";
   } catch (e) {
     message = (e instanceof TypeError || e.name==="TimeoutError" ? "Se perdió la conexión." : e.message) +
       " Revisá la lista y el filtro Bajas en curso antes de volver a intentar.";

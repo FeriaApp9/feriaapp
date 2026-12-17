@@ -52,12 +52,20 @@ module.exports = async ({env,page,open,state,btn,origin,errors})=>{
   await panel.locator("dialog[open]").getByText(/No se pudo conectar al servicio/).waitFor();
   await click("Aceptar");
   console.log("PASS admin archivo, cancelar, recargar, restaurar, filtros, ancho móvil y servicio desconectado");
-  let allow=false,deleted=0;
+  let allow=false,deleted=0,business=false,removed=0;
   await panel.route("https://feriaapp-cuentas.feriaapp9.workers.dev/**",async route=>{
     const request=route.request(),data=request.postDataJSON();
     const headers={"Access-Control-Allow-Origin":origin,"Access-Control-Allow-Headers":"Content-Type, Authorization","Access-Control-Allow-Methods":"POST,GET,OPTIONS"};
     let json={servicio:"feriaapp-cuentas"};
-    if (data?.action==="review") json={allowed:allow,email,proof:"demo",reason:allow?"Sin actividad":"Todavía no pasaron seis meses."};
+    if (data?.action==="review"){
+      assert.equal(data.supportsBusinessOnly,true);
+      json={allowed:allow,email,mode:business?"business":"account",proof:"demo",reason:allow?"Sin actividad":"Todavía no pasaron seis meses."};
+    }
+    if(data?.action==="deleteBusiness"){
+      assert(business);
+      assert.equal(data.email,email);assert.equal(data.uid,id);assert.equal(data.proof,"demo");
+      removed++;json={done:true,mode:"business"};
+    }
     if(data?.action==="delete"){
       assert.equal(data.email,email);assert.equal(data.uid,id);
       assert.equal(data.proof,"demo"); deleted++;json={done:true};
@@ -84,6 +92,21 @@ module.exports = async ({env,page,open,state,btn,origin,errors})=>{
   await panel.getByText("Cuenta eliminada.",{exact:true}).waitFor();
   assert.equal(deleted,1);
   await click("Aceptar");
+  business=true;
+  await type(email);
+  const dialog=panel.locator("dialog[open]");
+  assert.match(await dialog.innerText(),/mantienen el usuario/);
+  assert.equal(await btn(panel,"Eliminar definitivamente").count(),0);
+  assert.equal(await dialog.locator("button:focus").innerText(),"Cancelar");
+  await click("Cancelar");
+  assert.equal(removed,0);
+  await type(email);
+  await click("Eliminar solo el comercio");
+  await panel.getByText(/Se conservó el acceso como vendedor/).waitFor();
+  await click("Aceptar");
+  assert.equal(removed,1);
+  assert.equal(deleted,1);
+  console.log("PASS vista de vendedor, cancelación y confirmación exclusiva del comercio");
   await click("Cerrar sesión");
   await panel.locator("#login").waitFor();
   await count(0);

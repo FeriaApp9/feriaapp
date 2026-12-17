@@ -46,7 +46,7 @@ npx firebase emulators:exec --project demo-feria --only auth,firestore "node arc
 ```
 
 - `archivo.cjs` valida el acceso a la lista privada y el bloqueo durante una baja.
-- `bajas.mjs` ejecuta el Worker con Firestore local, Auth y R2 simulados. Verifica el plazo, los puestos de otros comercios, los cambios entre revisión y confirmación, los cortes de conexión y el aislamiento entre cuentas.
+- `bajas.mjs` ejecuta el Worker con Firestore local, Auth y R2 simulados. Verifica el plazo, los puestos de otros comercios, los cambios entre revisión y confirmación, los cortes de conexión y el aislamiento entre cuentas. Para los vendedores con un comercio vacío comprueba la conservación de su acceso al puesto, la interrupción de la baja, los cambios de asignación y el alta voluntaria posterior.
 - `archivo-ui.cjs` usa la pantalla de administración con cuentas de prueba. Cubre filtros, recarga, cancelación, correo incorrecto y confirmación final.
 
 La configuración del servicio independiente está en [BAJAS.md](../BAJAS.md).
