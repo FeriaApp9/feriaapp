@@ -95,6 +95,18 @@ async function run() {
     await assertSucceeds(setDoc(receipt(seller),order)); // Cola guardada antes de incorporar la hora.
     await assertSucceeds(setDoc(receipt(seller),{...order,time:"00:00:00"}));
     console.log("PASS clock format, immutable receipt time, server timestamp and legacy offline orders");
+    await assertSucceeds(updateDoc(stand(owner),{cutoff:"04:00"}));
+    await assertFails(updateDoc(stand(seller),{cutoff:"05:00"}));
+    for (const cutoff of ["00:00","04:60","12:00",true,3]) await assertFails(updateDoc(stand(owner),{cutoff}));
+    const night = {...order,date:"2026-12-31",time:"02:15:00",calendarDate:"2027-01-01"};
+    await assertSucceeds(setDoc(receipt(seller),night));
+    await assertSucceeds(setDoc(receipt(seller),{...night,date:"2028-02-29",calendarDate:"2028-03-01"}));
+    for (const calendarDate of ["hoy","2026-12-31","2027-01-02",null]) {
+      await assertFails(setDoc(receipt(seller),{...night,calendarDate}));
+    }
+    await assertFails(setDoc(receipt(seller),{...night,time:"13:15:00"}));
+    await assertFails(setDoc(receipt(seller),{...order,calendarDate:"2026-12-14"}));
+    console.log("PASS night cutoff private to owner, next calendar day only and midnight times");
     await updateDoc(stand(owner),{email:"otro@example.org"});
     await assertFails(receipts(seller));
     await assertFails(receipts(outsider));

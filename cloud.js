@@ -1,6 +1,6 @@
 import {balanceStatus, freeUnits, reservedUnits} from "./stock-puestos.js";
 import {accountContractLink, contractLink, rememberInvitation, showInvitation} from "./referidos.js";
-import {calendar, editFair, eventForSale, eventLabel, fairInfo, portions, showExpenses} from "./ferias.js";
+import {calendar, editFair, eventForSale, eventLabel, fairCutoff, fairInfo, fairMoment, portions, setFair, shortDate, showExpenses} from "./ferias.js";
 import {historySelection, showHistory} from "./historial.js";
 import {stallsScreen} from "./puestos.js";
 import {allowsStalls} from "./menu-puesto.js";
@@ -96,7 +96,7 @@ function watchOrders(ref, current) {
           revision = result.revision;
         }
         staffChanged = false;
-        if (tab === "Puestos" && refreshStalls?.(revision, date())) {
+        if (tab === "Puestos" && refreshStalls?.(revision, saleMoment())) {
           syncStatus();
           updateEventBar();
         } else render();
@@ -419,14 +419,21 @@ function watchSub(u) {
   });
 }
 let eventDay;
+const currentDay = () => fairMoment(db, saleMoment()).date;
+function dayKey(moment) {
+  return moment.date + "/" + fairMoment(db, moment).date;
+}
 function updateEventBar(){
  const bar=$("event-bar");bar.hidden=!user||!sub||!db.name.trim()||db.name==="Mi comercio";
  if(bar.hidden)return;
  $("event-date").textContent=new Date().toLocaleDateString("es-AR",{weekday:"long",day:"numeric",month:"long",year:"numeric"});
- eventDay = date();
- const outside = eventForSale(db.event, eventDay) !== (db.event || "General");
+ const now = saleMoment(), cutoff = fairCutoff(db);
+ eventDay = dayKey(now);
+ const day = fairMoment(db,now).date;
+ const outside = eventForSale(db.event, day) !== (db.event || "General");
+ const schedule = cutoff && !outside ? " · Jornada del " + shortDate(day) + " · Corte " + cutoff : "";
  $("event-place").textContent = !db.event || db.event==="General" ? "Sin lugar asignado" :
-   "Feria / lugar: " + eventLabel(db.event) + (outside ? " · Hoy las ventas van a General" : "");
+   "Feria / lugar: " + eventLabel(db.event) + schedule + (outside ? " · Hoy las ventas van a General" : "");
  $("event-place").classList.toggle("outside-fair",outside);
  $("event-change").disabled=busy||locked();
 }
@@ -442,7 +449,10 @@ function editEvent(){
 $("event-change").onclick=editEvent;
 // Un celular puede volver a la feria al día siguiente con la app abierta.
 function checkEventDay() {
-  if (!user || busy || loading || document.hidden || !eventDay || date() === eventDay) return;
+  if (!user || busy || loading || document.hidden || !eventDay) return;
+  const moment = saleMoment();
+  if (tab === "Puestos") refreshStalls?.(revision, moment);
+  if (dayKey(moment) === eventDay) return;
   if (tab === "Inicio" && !$("view").querySelector("form") && !$("event-bar").hidden) render();
   else updateEventBar();
 }
@@ -876,7 +886,7 @@ async function chargeSale(lines, pay, packaging) {
   if (!payments.includes(pay) || !lines.length || !lines.every(validLine)) {
     return aviso("Revisá el medio de pago, la cantidad y los importes.");
   }
-  const moment = saleMoment(), next = structuredClone(db), ticket = uid();
+  const moment = fairMoment(db, saleMoment()), next = structuredClone(db), ticket = uid();
   const sales = lines.map((line, i) => ({
     ...line, id: uid(), ticket, ...(i || !packaging ? {} : {packaging}),
     pay, event: eventForSale(db.event, moment.date), ...moment
@@ -1329,7 +1339,7 @@ if(!locked()&&(!db.name.trim()||db.name==="Mi comercio")){
  catch(error){return aviso(error.message)}
  const phone=readPhone("welcome-phone")
  if(phone===null)return
- tab="Inicio";saveProfile({...db,name,event},phone)},"Guardar y comenzar");
+ tab="Inicio";saveProfile(setFair({...db,name},event,welcomeCalendar.cutoff()),phone)},"Guardar y comenzar");
  const welcomeCalendar=calendar($("fair-dates"),date());
  return}
 if(tab==="Stock"){stockEditor(v);return}
@@ -1346,11 +1356,11 @@ if(tab==="Puestos"){
     return Drive.imageURL(p.photo.id)
   }
   refreshStalls = stallsScreen(v, {ref:businessRef(user.uid), state:db, sub, split, online:navigator.onLine && !offline && !pending,
-    email:user.email, revision, esc, money:m, today:date(), stockRows:()=>stockList(db,defaultLimit()),
+    email:user.email, revision, esc, money:m, stockRows:()=>stockList(db,defaultLimit()),
     readPhoto, photoConnect, shop:shopReady ? shop : undefined, savedStall, saveAssignment:(next,assignment)=>save(next,null,assignment), cancelAssignment:()=>change("Puestos")});
   return
 }
-if(tab==="Inicio"){const today=date();let sales=db.sales.filter(s=>s.date===today),ex=db.expenses.flatMap(portions).filter(s=>s.date===today),rev=sum(sales,s=>s.price*s.qty),cost=sum(sales,s=>saleCost(s)),expenses=sum(ex,s=>s.amount);let groups={};db.sales.forEach(s=>{let g=groups[JSON.stringify([s.pid,s.optionLabel||""])]||(groups[JSON.stringify([s.pid,s.optionLabel||""])]={name:titleOf(s),qty:0,profit:0,cost:0});g.qty+=unitsSold(s);g.cost+=saleCost(s);g.profit+=(s.price*s.qty-saleCost(s))});v.innerHTML='<h2>Hoy · '+date()+'</h2><div class="grid">'+tile("Ingresos",m(rev))+tile("Costo vendido",m(cost))+tile("Ganancia bruta",m(rev-cost))+tile("Ganancia sobre costo",pct(rev-cost,cost))+tile("Gastos",m(expenses))+tile("Resultado",m(rev-cost-expenses))+tile("Resultado sobre costos y gastos",pct(rev-cost-expenses,cost+expenses))+tile("Unidades",sum(sales,unitsSold))+'</div><section id="inventory"></section><section><h2>Cobros de hoy</h2>'+table(["Medio","Total"],payments.map(p=>[p,m(sum(sales.filter(s=>s.pay===p),s=>s.price*s.qty))]))+'</section><section><h2>Ventas por categoría · Hoy</h2>'+categoryReport(sales)+'</section><section><h2>Ventas por categoría · Histórico</h2>'+categoryReport(db.sales)+'</section><section><h2>Productos más vendidos · Histórico</h2>'+table(["Artículo","Unidades","Ganancia bruta","% sobre costo"],Object.values(groups).sort((a,b)=>b.qty-a.qty).map(g=>[esc(g.name),g.qty,m(g.profit),pct(g.profit,g.cost)]))+'</section>';inventoryPanel();return}
+if(tab==="Inicio"){const today=currentDay();let sales=db.sales.filter(s=>s.date===today),ex=db.expenses.flatMap(portions).filter(s=>s.date===today),rev=sum(sales,s=>s.price*s.qty),cost=sum(sales,s=>saleCost(s)),expenses=sum(ex,s=>s.amount);let groups={};db.sales.forEach(s=>{let g=groups[JSON.stringify([s.pid,s.optionLabel||""])]||(groups[JSON.stringify([s.pid,s.optionLabel||""])]={name:titleOf(s),qty:0,profit:0,cost:0});g.qty+=unitsSold(s);g.cost+=saleCost(s);g.profit+=(s.price*s.qty-saleCost(s))});v.innerHTML='<h2>'+ (fairCutoff(db) ? 'Jornada del '+shortDate(today) : 'Hoy · '+today) +'</h2><div class="grid">'+tile("Ingresos",m(rev))+tile("Costo vendido",m(cost))+tile("Ganancia bruta",m(rev-cost))+tile("Ganancia sobre costo",pct(rev-cost,cost))+tile("Gastos",m(expenses))+tile("Resultado",m(rev-cost-expenses))+tile("Resultado sobre costos y gastos",pct(rev-cost-expenses,cost+expenses))+tile("Unidades",sum(sales,unitsSold))+'</div><section id="inventory"></section><section><h2>Cobros de la jornada</h2>'+table(["Medio","Total"],payments.map(p=>[p,m(sum(sales.filter(s=>s.pay===p),s=>s.price*s.qty))]))+'</section><section><h2>Ventas por categoría · Jornada</h2>'+categoryReport(sales)+'</section><section><h2>Ventas por categoría · Histórico</h2>'+categoryReport(db.sales)+'</section><section><h2>Productos más vendidos · Histórico</h2>'+table(["Artículo","Unidades","Ganancia bruta","% sobre costo"],Object.values(groups).sort((a,b)=>b.qty-a.qty).map(g=>[esc(g.name),g.qty,m(g.profit),pct(g.profit,g.cost)]))+'</section>';inventoryPanel();return}
 if(tab==="Productos"){const base=defaultLimit();let p=activeProducts().find(x=>x.id===edit)||{},draftPhoto=p.photo||null;form('<h2>'+(edit?"Editar":"Nuevo")+' producto</h2>'+field("Nombre","name","text",p.name)+('<label>Categoría<select id="cat-select">'+categoryList().map(c=>'<option value="'+esc(c)+'" '+(c===(p.cat||"General")?"selected":"")+'>'+esc(c)+'</option>').join("")+'<option value="">＋ Agregar nueva categoría</option></select></label><label id="cat-new-label" hidden>Nueva categoría<input id="cat" maxlength="100" placeholder="Ej. Abanicos" value="'+esc(p.cat||"General")+'"></label>')+'<div id="options-editor"></div>'+field("Costo unitario ($)" ,"cost","number",(p.cost||0)/100,'min="0" step=".01"')+field("Costo adicional ($)","extra","number",(p.extra||0)/100,'min="0" step=".01"')+field("Precio de venta ($)","price","number",(p.price||0)/100,'min="0" step=".01"')+field(p.stallStock?"Stock total, incluidos los puestos":"Stock disponible","stock","number",p.stock||0,'min="0" step="1"')+'<div class="drive-tools"><button type="button" id="pick-photo">Elegir / subir foto desde Drive</button><button type="button" id="remove-photo">Quitar foto</button></div><div id="photo-preview" class="drive-preview"></div><small id="photo-status" class="drive-status"></small><label>Ganancia deseada sobre costo (%)<input id="markup" type="number" step="any" min="-100" placeholder="Ej. 300"></label><p id="calc"></p>',async()=>{const owner=user;let row={id:edit||uid(),name:$("form").dataset.template||$("name").value.trim(),cat:$("cat").value.trim(),cost:num("cost"),extra:num("extra"),price:num("price"),stock:Number($("stock").value)};if(!row.name||!row.cat){aviso("Ingresá nombre y categoría");return}row.cat=categoryList().find(c=>c.toLocaleLowerCase("es")===row.cat.toLocaleLowerCase("es"))||row.cat;if(draftPhoto){row.photo=draftPhoto;if(p.publicPhotoId===draftPhoto.id)row.publicPhotoId=p.publicPhotoId;if(p.cloudPhotoId===draftPhoto.id)row.cloudPhotoId=p.cloudPhotoId;}let n=structuredClone(db);try{if(!await applyOptions(row,n))return}catch(e){aviso(e.message);return}if($("form").dataset.template){await save(n);return}n.products=n.products.filter(x=>x.id!==row.id).concat(row);
  const editing=edit
  edit=null
@@ -1373,18 +1383,18 @@ if(tab==="Productos"){const base=defaultLimit();let p=activeProducts().find(x=>x
  catalogPanel(v,base);mountQuota(v);return}
 if(tab==="Vender"){showSales(v);return}
 if(tab==="Historial"){
- historyFilter ??= historySelection(date());
+ historyFilter ??= historySelection(currentDay());
  showHistory(v, db, historyFilter, {esc, m, table, tile, saleCost, unitsSold, saleCategory, titleOf, pct, download, csv});
  return
 }
 if(tab==="Gastos"){
- showExpenses(v, db, date(), {form, field, esc, table, m, num, uid, save, aviso});
+ showExpenses(v, db, saleMoment, {form, field, esc, table, m, num, uid, save, aviso});
  return
 }
 
 const activeFair = fairInfo(db.event);
 form('<h2>Configuración</h2>'+field("Nombre de la tienda","business","text",db.name,'maxlength="120"')+phoneField("settings-phone")+field("Feria, evento o sucursal actual","event","text",activeFair.name,'maxlength="120"')+'<div id="fair-dates"></div><h3>Stock mínimo general</h3>'+(db.products.length?stockInput(defaultLimit(),true):'<small>El aviso inicial es de 3 unidades. Podés cambiarlo al cargar tu primer producto y ajustar el valor general después.</small>'),async()=>{
- const next=structuredClone(db)
+ let next=structuredClone(db)
  const input=$("business"),name=input.value.trim(),renamed=name!==db.name
  if(!name||name==="Mi comercio"||(renamed&&name.length>120)){
   input.setCustomValidity("Ingresá un nombre de tienda de hasta 120 caracteres, distinto de Mi comercio.")
@@ -1392,7 +1402,7 @@ form('<h2>Configuración</h2>'+field("Nombre de la tienda","business","text",db.
   return
  }
  next.name=name;
- try { next.event=settingsCalendar.read($("event").value.trim()); }
+ try { next=setFair(next,settingsCalendar.read($("event").value.trim()),settingsCalendar.cutoff()); }
  catch(error){ return aviso(error.message); }
  if(next.products.length){
   const host=next.products.find(p=>p.defaultStockLimit!=null)||next.products[0]
@@ -1408,7 +1418,7 @@ form('<h2>Configuración</h2>'+field("Nombre de la tienda","business","text",db.
   if(status)status.textContent=changed?"Configuración y WhatsApp guardados.":renamed?"Nombre de la tienda actualizado.":"Configuración guardada."
  }
 },"Guardar cambios");
-const settingsCalendar=calendar($("fair-dates"),date(),activeFair.days,activeFair.days.length>0);
+const settingsCalendar=calendar($("fair-dates"),date(),activeFair.days,activeFair.days.length>0,fairCutoff(db));
 if(activeFair.days.length)$("fair-dates").insertAdjacentHTML("beforeend", "<small>Si cambiás el nombre del lugar o las fechas, se crea otra edición. Los movimientos anteriores se conservan.</small>");
 $("business").oninput=e=>e.target.setCustomValidity("");v.insertAdjacentHTML("beforeend",'<p id="settings-status" role="status"></p>');v.insertAdjacentHTML("beforeend",'<section><h2>Copia de seguridad</h2><p>Los datos se guardan en tu cuenta de Firebase. Descargá una copia de seguridad periódicamente.</p><button id="backup">Descargar respaldo JSON</button></section>');$("backup").onclick=()=>download("feriaapp-respaldo.json",JSON.stringify(db,null,2),"application/json");offlineSettings(v);mountQuota(v);showInvitation(v,user.uid);deletionSection(v)}
 async function deletionSection(v){

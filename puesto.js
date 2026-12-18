@@ -6,6 +6,7 @@ import {saleProducts,validPreview,publishedPhotos} from "./menu-puesto.js";
 import {PHOTO_SERVICE} from "./fotos.js";
 import {staffStorage} from "./sin-conexion.js";
 import {confirmar} from "./dialogos.js";
+import {isCutoff,shortDate,workMoment} from "./ferias.js";
 import {sentReceipt,showCash} from "./caja-puesto.js";
 
 const app=initializeApp({apiKey:"AIzaSyByODhVj4S3qApKK1CwubCBcWHY3zoD4w4",authDomain:"feriapp-35fc3.firebaseapp.com",projectId:"feriapp-35fc3",storageBucket:"feriapp-35fc3.firebasestorage.app",messagingSenderId:"347087703924",appId:"1:347087703924:web:1bc1e5c40433334b77a621"},"puesto");
@@ -107,7 +108,8 @@ async function outbox(session) {
   $("pending-count").textContent = rows.length === 1 ? "1 venta pendiente de envío" : rows.length + " ventas pendientes de envío";
   $("pending-list").replaceChildren(...rows.map(({data,id}) => {
     const li = document.createElement("li");
-    li.textContent = [data.date, data.time, data.qty + " × " + data.name, data.choice.label,
+    li.textContent = [data.calendarDate || data.date, data.time,
+      data.calendarDate && "Jornada del " + shortDate(data.date), data.qty + " × " + data.name, data.choice.label,
       data.pay, money(data.choice.price * data.qty)].filter(Boolean).join(" · ");
     if (session.rejected.has(id)) {
       const resolve = document.createElement("button");
@@ -376,6 +378,11 @@ function display(session, stall) {
     session.reopenCash = false;
   }
   $("identity").innerHTML = "<h1>" + escape(stall.name) + "</h1><small>" + escape(stall.employee) + "</small>";
+  if (isCutoff(stall.cutoff)) {
+    const schedule = document.createElement("small");
+    schedule.textContent = "Jornada nocturna · Corte " + stall.cutoff;
+    $("identity").append(schedule);
+  }
   $("device").hidden = false;
   $("enable").textContent = session.trusted ? "Quitar copia del puesto" : "Activar en este dispositivo";
   const products = saleProducts(stall.menu);
@@ -393,7 +400,7 @@ function display(session, stall) {
       const row = {id:crypto.randomUUID(), data:{
         seller:session.user.uid, stall:stallId, stallName:stall.name, employee:stall.employee,
         pid:line.pid, name:p.name, cat:p.cat, mode:p.mode, option, choice:p.choices[option],
-        qty:line.qty, pay, ...saleMoment()
+        qty:line.qty, pay, ...workMoment(saleMoment(),stall.cutoff)
       }};
       session.writing = true;
       try {

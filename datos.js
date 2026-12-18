@@ -19,7 +19,8 @@ export function checkSize(data) {
 function header(state, revision) {
   return {
     schemaVersion: 2, revision,
-    state: {name: state.name, event: state.event, products: state.products.map(p => ({id: p.id}))},
+    state: {name: state.name, event: state.event, products: state.products.map(p => ({id: p.id})),
+      ...(state.nightHours?.length ? {nightHours:state.nightHours} : {})},
     saleCount: state.sales.length, expenseCount: state.expenses.length
   };
 }
@@ -296,6 +297,7 @@ function staffLine(id, order, product) {
     // en que el titular volvió a abrir la aplicación.
     receivedAt:order.received.toMillis(),
     ...(order.time ? {time:order.time} : {}),
+    ...(order.calendarDate ? {calendarDate:order.calendarDate} : {}),
     ...(mode === "simple" ? {} : {
       modeAtSale:mode, optionId:option, optionLabel:choice.label, packSize:choice.size
     }),

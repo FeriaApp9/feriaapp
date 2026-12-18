@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
-import {eventForSale, eventKey, eventLabel, fairInfo, portions} from "../ferias.js";
-import {historySelection, selectHistory} from "../historial.js";
+import {eventForSale, eventKey, eventLabel, fairInfo, portions, fairCutoff, fairMoment, setFair, workMoment} from "../ferias.js";
+import {historySelection, salesByTime, selectHistory} from "../historial.js";
 
 const dates = ["2024-12-31","2025-01-01","2025-01-04"];
 const name = "San Pedro";
@@ -36,3 +36,44 @@ assert.deepEqual(select({event:name}).expenses,[previous]);
 assert.deepEqual(select({event}).sales,[db.sales[0]]);
 assert.deepEqual(db, original);
 console.log("PASS fechas, edición, prorrateo exacto, años, meses, períodos y registros anteriores");
+
+const jan = ["2027-01-19","2027-01-20","2027-01-21"];
+const summer = eventKey("Verano",jan);
+const closed = {sales:[],expenses:[],event:summer};
+const night = setFair(closed,summer,"04:00");
+const sale = (date,time,active=night) => {
+  const moment = fairMoment(active,{date,time});
+  return {...moment,event:eventForSale(active.event,moment.date)};
+};
+assert.equal(fairCutoff(closed),"");
+assert.equal(sale(jan[1],"00:45:00",closed).date,jan[1]);
+assert.equal(sale(jan[0],"02:00:00").date,jan[0]);
+assert.deepEqual(sale(jan[1],"00:45:00"),{date:jan[0],time:"00:45:00",calendarDate:jan[1],event:summer});
+assert.equal(sale(jan[2],"02:15:00").date,jan[1]);
+assert.equal(sale(jan[2],"23:40:00").date,jan[2]);
+assert.equal(sale("2027-01-22","03:59:59").event,summer);
+assert.equal(sale("2027-01-22","04:00:00").event,"General");
+assert.equal(sale(jan[1],"04:00:00").date,jan[1]);
+assert.equal(sale(jan[1],"00:00:00").date,jan[0]);
+const oldSale=sale(jan[1],"02:15:00");
+const earlier=setFair({...night,sales:[oldSale]},summer,"02:15");
+assert.equal(sale(jan[1],"02:15:00",earlier).date,jan[1]);
+assert.equal(selectHistory(earlier,{period:"day",day:jan[0]}).sales.length,1);
+assert.equal(fairCutoff(setFair(night,summer,"")),"");
+const alternate=setFair(night,event,"03:30");
+assert.equal(fairCutoff(alternate,summer),"04:00");
+assert.equal(sale("2025-01-01","03:29:59",alternate).date,"2024-12-31");
+assert.equal(sale("2025-01-03","02:15:00",alternate).event,"General");
+assert.equal(sale("2025-01-04","02:15:00",alternate).date,"2025-01-04");
+assert.equal(workMoment({date:"2028-03-01",time:"00:35:00"},"04:00").date,"2028-02-29");
+const atNight=sale("2025-01-01","00:05:00",alternate);
+const days=[{...atNight,id:"a"},{date:atNight.date,time:"23:58:00",id:"b",event},
+  {date:atNight.date,time:"00:05:01",id:"c",event}];
+const sorted=salesByTime(days);
+assert.deepEqual(sorted.map(row=>row.s.id),["a","b","c"]);
+assert.equal(sorted[0].minute.size,1);
+for(const period of ["month","year"]) {
+  const select={...historySelection("2024-12-31"),period};
+  assert.equal(selectHistory({sales:days,expenses:[]},select).sales.length,3);
+}
+console.log("PASS nocturnas, cortes, días separados, orden real, mes, año, bisiesto y cambios de horario");

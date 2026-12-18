@@ -1,7 +1,8 @@
 // El cierre solo lee los comprobantes del vendedor. La incorporación al
 // historial privado del titular no genera otra venta ni cambia el importe.
 import {collection,query,where,onSnapshot} from "https://www.gstatic.com/firebasejs/10.12.5/firebase-firestore.js";
-import {payments} from "./ventas.js";
+import {payments, saleMoment} from "./ventas.js";
+import {isCutoff, workMoment} from "./ferias.js";
 import {staffStorage} from "./sin-conexion.js";
 
 const $ = id => document.getElementById(id);
@@ -57,15 +58,20 @@ function totals(confirmed, pending) {
   return {sum, count:byId.size, groups, waiting, waitingAmount, review};
 }
 
-export function showCash(session, stallRef, money, initialDate = day()) {
+export function showCash(session, stallRef, money, initialDate) {
+  const {cutoff} = session.stall;
+  const night = isCutoff(cutoff);
+  const currentDay = () => workMoment(saleMoment(),cutoff).date;
   const dialog = $("cash-report"), date = $("cash-date");
   const status = $("cash-status"), results = $("cash-results"), retry = $("cash-retry");
   const [seller,,stall] = session.key;
   const orders = collection(stallRef.parent.parent,"staffOrders");
   let stop, slow, generation = 0;
-  $("cash-who").textContent = session.stall.name + " · " + session.stall.employee;
+  $("cash-who").textContent = session.stall.name + " · " + session.stall.employee +
+    (night ? " · Corte de jornada a las " + cutoff : "");
+  $("cash-today").textContent = night ? "Jornada actual" : "Hoy";
   date.max = day();
-  date.value = initialDate;
+  date.value = initialDate || currentDay();
   dialog.showModal();
   function clear() {
     generation++;
@@ -133,7 +139,7 @@ export function showCash(session, stallRef, money, initialDate = day()) {
       const displayDate = new Date(selected + "T12:00:00").toLocaleDateString("es-AR", {
         day:"numeric", month:"long", year:"numeric"
       });
-      $("cash-count").textContent = countText(count) + " · " + displayDate;
+      $("cash-count").textContent = countText(count) + (night ? " · Jornada del " : " · ") + displayDate;
       $("cash-lines").replaceChildren(...payments.map(pay => {
         const group = groups.get(pay);
         const row = document.createElement("div");
@@ -202,6 +208,6 @@ export function showCash(session, stallRef, money, initialDate = day()) {
     });
   }
   date.onchange = retry.onclick = consult;
-  $("cash-today").onclick = () => { date.value = day(); consult(); };
+  $("cash-today").onclick = () => { date.value = currentDay(); consult(); };
   consult();
 }

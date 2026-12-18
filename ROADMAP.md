@@ -1,5 +1,12 @@
 # FeriaApp — hoja de ruta
 
+## Jornada nocturna en 1.13.0 beta
+
+- El titular puede activar una hora de corte por feria con fechas y por puesto. La hora sugerida es 04:00 y se puede elegir entre 00:01 y 11:59. Por defecto se mantiene la medianoche.
+- Cada comprobante conserva su jornada en `date`. Cuando el día real es diferente, se guarda en `calendarDate`. El cálculo se hace al cobrar. Las fechas del calendario siguen indicando el comienzo de cada jornada y el identificador de la feria se mantiene. Los puestos siguen siendo independientes de la feria del titular.
+- Inicio, gastos, filtros de Historial, resumen por día y cierre del vendedor usan la jornada. El orden de ventas, el control por minuto y la primera columna del CSV usan la fecha real. El CSV agrega la columna Jornada al final.
+- Publicar las reglas antes de actualizar la web. Sincronizar y volver a abrir la aplicación en todos los dispositivos antes de configurar los horarios. Al cambiar el horario, verificar que los equipos de los vendedores hayan recibido el ajuste antes de vender sin señal. Las versiones anteriores desconocen el horario nocturno.
+
 ## Botones de venta en 1.11.1 beta
 
 - Venta rápida y Venta completa comparten los botones de pago y cantidad, el buscador y los filtros de categorías. Los botones se acomodan en filas al agregar categorías o cambiar el ancho de pantalla.

@@ -4,7 +4,8 @@ import {estimatedBytes} from "./estado.js";
 import {address, allowsStalls, stallMenu, validPreview, publishedPhotos} from "./menu-puesto.js";
 import {checkSize} from "./datos.js";
 import {confirmar} from "./dialogos.js";
-import {tracksStock} from "./ventas.js";
+import {tracksStock, saleMoment} from "./ventas.js";
+import {isCutoff, nightEditor, shortDate, workMoment} from "./ferias.js";
 
 // Reducir en el navegador del titular y volver a codificar solo los píxeles.
 // No se adjuntan el nombre del archivo, los metadatos ni el enlace de Drive.
@@ -106,13 +107,15 @@ function stockPanel(item, esc) {
   };
 }
 
-export function stallsScreen(view, {ref, state, sub, split, online, email, revision, esc, money, today, stockRows, savedStall, saveAssignment, cancelAssignment, readPhoto, photoConnect, shop}) {
+export function stallsScreen(view, {ref, state, sub, split, online, email, revision, esc, money, stockRows, savedStall, saveAssignment, cancelAssignment, readPhoto, photoConnect, shop}) {
   const root = document.createElement("div");
   root.id = "stalls";
   view.replaceChildren(root);
   const eligible = allowsStalls(sub?.plan);
   let available = state.products.filter(p => !p.trashed);
   const refreshCards = [];
+  const cutoffs = new Map();
+  let days = new Map();
   const status = document.createElement("p");
   status.setAttribute("role", "status");
   const host = document.createElement("div");
@@ -190,6 +193,7 @@ export function stallsScreen(view, {ref, state, sub, split, online, email, revis
         <label>Correo del empleado<input type="email" required name="email" maxlength="254" autocomplete="off" value="${esc(current?.email)}"></label>
       </div>
       <p>Solo este correo verificado podrá entrar al enlace. Si cambiás el correo, se revoca el acceso anterior y se quitan las miniaturas compartidas.</p>
+      <div id="stall-night"></div>
       <h3>Productos del puesto</h3>
       <label class="stall-check"><input type="checkbox" name="all" ${current?.selected == null ? "checked" : ""}>Todo el catálogo, incluidos los productos nuevos</label>
       <small>Estas cantidades son los totales generales. Después de guardar, tocá Asignar stock para completar las cantidades de este puesto.</small>
@@ -203,6 +207,7 @@ export function stallsScreen(view, {ref, state, sub, split, online, email, revis
       <div class="stall-actions"><button class="primary">Guardar puesto</button><button type="button" id="cancel-stall">Cancelar</button></div>
     </form></section>`;
     const form = $("#stall-form"), fields = form.elements;
+    const night = nightEditor($("#stall-night"), current?.cutoff);
     function update() {
       for (const group of form.querySelectorAll("details")) {
         const all = fields.all.checked;
@@ -236,7 +241,8 @@ export function stallsScreen(view, {ref, state, sub, split, online, email, revis
         return status.scrollIntoView({block:"nearest"});
       }
       if (current && mail !== current.email && !await confirmar("¿Reemplazar el acceso de " + current.email + " por " + mail + "? Antes, verificá que el vendedor anterior haya sincronizado sus ventas.")) return;
-      await write(target, current, {name, employee, email:mail, enabled:current?.enabled ?? true, selected});
+      await write(target, current, {name, employee, email:mail, enabled:current?.enabled ?? true, selected,
+        ...(night.read() ? {cutoff:night.read()} : {})});
     };
     fields.stall.focus();
   }
@@ -529,12 +535,14 @@ export function stallsScreen(view, {ref, state, sub, split, online, email, revis
       item.insertBefore(notice, panel);
       requestAnimationFrame(()=>item.scrollIntoView({block:"start"}));
     }
+    cutoffs.set(id, s.cutoff);
     refreshCards.push((totals, inventory) => {
       const count = selected ? available.filter(p => selected.has(p.id)).length : available.length;
       const title = selected ? count + (count === 1 ? " producto" : " productos") : "Todo el catálogo";
       const sales = totals.get(id) || {sum:0,count:0};
       item.querySelector("[data-totals]").textContent =
-        title + " · Hoy, " + sales.count + (sales.count === 1 ? " venta · " : " ventas · ") + money(sales.sum);
+        title + (isCutoff(s.cutoff) ? " · Jornada del " + shortDate(days.get(id)) +
+          " · Corte " + s.cutoff + " · " : " · Hoy, ") + sales.count + (sales.count === 1 ? " venta · " : " ventas · ") + money(sales.sum);
       updateStock(inventoryRows(selected ? available.filter(p=>selected.has(p.id)) : available,
         selected ? inventory.filter(row=>selected.has(row.id)) : inventory, id));
     });
@@ -575,16 +583,21 @@ export function stallsScreen(view, {ref, state, sub, split, online, email, revis
       status.textContent = "";
       if (add) { add.disabled = false; add.onclick = () => editor(); }
       refreshCards.length = 0;
+      cutoffs.clear();
       host.replaceChildren(...result.docs.map(card));
       refresh();
       if (!result.size && eligible) host.innerHTML = "<section><h2>Tu primer puesto</h2><p>Elegí un nombre, indicá el correo del vendedor y compartile su enlace privado. Cada persona usa su propia contraseña.</p></section>";
     } catch (e) { showError(e); }
   }
   // Las ventas confirmadas actualizan la lista abierta sin perder filtros ni foco.
-  function refresh() {
+  function refresh(moment = saleMoment(), clockOnly = false) {
+    const current = new Map();
+    for (const [id,cutoff] of cutoffs) current.set(id,workMoment(moment,cutoff).date);
+    if (clockOnly && [...current].every(([id,day]) => days.get(id) === day)) return;
+    days = current;
     const totals = new Map();
     for (const line of state.sales) {
-      if (!line.stallId || line.date !== today) continue;
+      if (!line.stallId || line.date !== days.get(line.stallId)) continue;
       const t = totals.get(line.stallId) || {sum:0,count:0};
       t.sum += line.price * line.qty;
       t.count++;
@@ -594,12 +607,12 @@ export function stallsScreen(view, {ref, state, sub, split, online, email, revis
     for (const update of refreshCards) update(totals, inventory);
   }
   list();
-  return (newRevision, day) => {
+  return (newRevision, moment) => {
     if (!root.isConnected || saving || $("#stall-form") || $("#stall-allocation")) return false;
+    const clockOnly = newRevision === revision;
     revision = newRevision;
-    today = day;
     available = state.products.filter(p => !p.trashed);
-    refresh();
+    refresh(moment, clockOnly);
     return true;
   };
 }

@@ -56,6 +56,9 @@ export function eventOptions(element, keys) {
 // Los puestos conservan el lugar declarado en su comprobante.
 export function eventsOf(db, includeStalls = false) {
   const keys = new Set([db.event || "General"]);
+  if (Array.isArray(db.nightHours)) {
+    for (const row of db.nightHours) if (isCutoff(row?.cutoff) && fairInfo(row.event).days.length) keys.add(row.event);
+  }
   for (const row of db.sales) if (includeStalls || !row.stallId) keys.add(row.event || "General");
   for (const row of db.expenses) keys.add(row.event || "General");
   return [...keys].sort((a,b) => a.localeCompare(b, "es"));
@@ -64,6 +67,68 @@ export function eventsOf(db, includeStalls = false) {
 export function eventForSale(key, day) {
   const {days} = fairInfo(key);
   return days.length && !days.includes(day) ? "General" : (key || "General");
+}
+
+// La hora se configura por edición y no modifica su identificador. Un cambio
+// de horario jamás se vuelve a aplicar a los comprobantes ya emitidos.
+export const isCutoff = hour => typeof hour === "string" && /^(0\d|1[01]):[0-5]\d$/.test(hour) && hour !== "00:00";
+export function fairCutoff(db, event = db.event) {
+  const hour = Array.isArray(db.nightHours) && db.nightHours.find(row => row?.event === event)?.cutoff;
+  return isCutoff(hour) ? hour : "";
+}
+
+export function setFair(db, event, cutoff) {
+  const nightHours = Array.isArray(db.nightHours) ? db.nightHours.filter(row => row?.event !== event) : [];
+  if (isCutoff(cutoff) && fairInfo(event).days.length) nightHours.push({event, cutoff});
+  const next = {...db, event};
+  if (nightHours.length) next.nightHours = nightHours;
+  else delete next.nightHours;
+  return next;
+}
+
+// date identifica la jornada en caja, en los gastos y en la consulta del
+// puesto. Si cruza medianoche, calendarDate conserva el día real del cobro.
+// Restar en UTC evita los cambios de horario del dispositivo.
+export function workMoment(moment, cutoff, days = []) {
+  if (!isCutoff(cutoff) || !moment.time || moment.time.slice(0,5) >= cutoff || !valid(moment.date)) return moment;
+  const previous = iso(new Date(+utc(moment.date) - 86400000));
+  if (days.length && !days.includes(previous)) return moment;
+  return {...moment, date:previous, calendarDate:moment.date};
+}
+
+export function fairMoment(db, moment, event = db.event) {
+  return workMoment(moment, fairCutoff(db, event), fairInfo(event).days);
+}
+
+export function nightEditor(host, initial = "") {
+  host.innerHTML = `
+    <div class="night-setting">
+      <label class="night-toggle"><input type="checkbox" class="night-enabled"> Jornada nocturna</label>
+      <div hidden>
+        <label>Hora de corte del día siguiente
+          <input class="night-cutoff" type="time" min="00:01" max="11:59" step="60" required>
+        </label>
+        <small role="status"></small>
+      </div>
+    </div>`;
+  const enabled = host.querySelector(".night-enabled");
+  const hour = host.querySelector(".night-cutoff");
+  const details = host.querySelector(".night-setting > div");
+  function refresh() {
+    details.hidden = hour.disabled = !enabled.checked;
+    details.querySelector("small").textContent = isCutoff(hour.value) ?
+      "Desde medianoche y hasta antes de las " + hour.value +
+      ", las ventas siguen en la jornada anterior. Se guarda la hora real. Solo afecta a ventas nuevas." :
+      "Elegí una hora entre las 00:01 y las 11:59.";
+  }
+  function reset(cutoff) {
+    enabled.checked = isCutoff(cutoff);
+    hour.value = enabled.checked ? cutoff : "04:00";
+    refresh();
+  }
+  enabled.onchange = hour.oninput = refresh;
+  reset(initial);
+  return {reset, read:() => enabled.checked ? hour.value : ""};
 }
 
 // Un solo comprobante guarda el importe original. El resto en centavos
@@ -77,12 +142,12 @@ export function portions(item) {
   return sorted.map((date, i) => ({...item, date, amount: share + Number(i < extra)}));
 }
 
-export function calendar(host, today, selected = [], enabled = false) {
+export function calendar(host, today, selected = [], enabled = false, cutoff = "") {
   const days = new Set(selected);
   let month;
   host.innerHTML = `
     <label class="fair-toggle"><input type="checkbox" id="fair-dated"> Elegir días de la feria</label>
-    <div class="fair-calendar" hidden>
+    <fieldset class="fair-calendar" hidden>
       <small>Tocá cada día de feria, aunque sean de distintos meses. Volvé a tocarlo para quitarlo.</small>
       <div class="month-nav">
         <button type="button" aria-label="Mes anterior" data-move="-1">‹</button>
@@ -96,12 +161,14 @@ export function calendar(host, today, selected = [], enabled = false) {
         <button type="button" id="fair-clear">Limpiar</button>
       </div>
       <p class="fair-summary" role="status"></p>
-    </div>
+      <div class="night-options"></div>
+    </fieldset>
     <small class="no-calendar">Sin fechas, el lugar sigue activo hasta que lo cambies.</small>`;
   const toggle = host.querySelector("#fair-dated");
   const panel = host.querySelector(".fair-calendar");
   const grid = host.querySelector(".month-days");
   const summary = host.querySelector(".fair-summary");
+  const night = nightEditor(host.querySelector(".night-options"), cutoff);
   function refresh() {
     const list = [...days].sort();
     summary.textContent = list.length ? list.length + (list.length === 1 ? " día" : " días") + " · " + daySummary(list)
@@ -128,7 +195,7 @@ export function calendar(host, today, selected = [], enabled = false) {
     refresh();
   }
   function show() {
-    panel.hidden = !toggle.checked;
+    panel.hidden = panel.disabled = !toggle.checked;
     host.querySelector(".no-calendar").hidden = toggle.checked;
     if (toggle.checked) renderMonth();
   }
@@ -158,6 +225,7 @@ export function calendar(host, today, selected = [], enabled = false) {
   month = (selected[0] || today).slice(0,7);
   show();
   return {
+    cutoff:() => toggle.checked ? night.read() : "",
     read(name) {
       if (!toggle.checked) return name || "General";
       if (!name) throw Error("Ingresá un nombre para la feria.");
@@ -173,33 +241,39 @@ export function editFair(db, today, {form, field, save, aviso, cancel}) {
       <option value="">Nueva feria</option>
       <option value="General">Sin feria · General</option>
     </select></label>
-    <div id="fair-editor">
+    <fieldset id="fair-editor">
       ${field("Nombre de la feria o lugar", "quick-event", "text", "", 'maxlength="120" placeholder="Ej. Feria Plaza Martínez"')}
       <div id="fair-dates"></div>
-    </div>
+    </fieldset>
+    <div id="existing-night" hidden></div>
     <p id="fair-note"></p>
     <button type="button" id="cancel-fair">Cancelar</button> `, async () => {
-      if (choice.value) return save({...db, event:choice.value});
+      if (choice.value) return save(setFair(db,choice.value,existing.read()));
       const name = input.value.trim();
       if (!name) return aviso("Ingresá un nombre para la feria.");
       let event;
       try { event = picker.read(name); }
       catch (error) { return aviso(error.message); }
-      return save({...db, event});
+      return save(setFair(db,event,picker.cutoff()));
     }, "Guardar lugar");
   const choice = document.getElementById("fair-choice");
   const input = document.getElementById("quick-event");
   const picker = calendar(document.getElementById("fair-dates"), today, [], true);
+  const existingHost = document.getElementById("existing-night");
+  const existing = nightEditor(existingHost);
   eventOptions(choice, eventsOf(db).filter(key => key !== "General"));
   const note = document.getElementById("fair-note");
   choice.onchange = () => {
     input.required = !choice.value;
-    document.getElementById("fair-editor").hidden = !!choice.value;
+    const editor = document.getElementById("fair-editor");
+    editor.hidden = editor.disabled = !!choice.value;
+    existingHost.hidden = !fairInfo(choice.value).days.length;
+    existing.reset(fairCutoff(db,choice.value));
     note.textContent = choice.value ? eventLabel(choice.value) :
       "Las ventas se asignan a los días marcados. Fuera de esas fechas se registran en General. Los movimientos anteriores se conservan.";
   };
   choice.onchange();
-  if (fairInfo(db.event).days.length && !db.sales.some(s => s.event === db.event) &&
+  if (!fairCutoff(db) && fairInfo(db.event).days.length && !db.sales.some(s => s.event === db.event) &&
       !db.expenses.some(e => e.event === db.event)) {
     const hint = document.createElement("p");
     hint.textContent = "La feria actual todavía no tiene movimientos. Si la cambiás, vas a tener que volver a marcar sus fechas.";
@@ -208,7 +282,7 @@ export function editFair(db, today, {form, field, save, aviso, cancel}) {
   document.getElementById("cancel-fair").onclick = cancel;
 }
 
-export function showExpenses(view, db, today, {form, field, esc, table, m, num, uid, save, aviso}) {
+export function showExpenses(view, db, now, {form, field, esc, table, m, num, uid, save, aviso}) {
   const types = ["Puesto / stand / alquiler de feria","Alquiler del local","Transporte / combustible",
     "Comida y bebida","Publicidad","Servicios","Embalaje e insumos generales","Comisiones","Otros"];
   form(`<h2>Gastos del negocio o feria</h2>
@@ -251,6 +325,7 @@ export function showExpenses(view, db, today, {form, field, esc, table, m, num, 
     }
   }
   function options() {
+    const today = fairMoment(db, now(), place.value).date;
     days = fairInfo(place.value).days;
     day.replaceChildren();
     if (days.length > 1) day.add(new Option("Repartir entre los " + days.length + " días", "split"));

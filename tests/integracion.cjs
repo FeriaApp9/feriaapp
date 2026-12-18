@@ -556,6 +556,7 @@ async function adminShopTests() {
 async function run() {
   await setup();
   if (process.env.SALE_TESTS) return require('./ventas-ui.cjs')({env,page,open,state,loaded,tab,errors});
+  if (process.env.NIGHT_TESTS && !process.env.STALL_TESTS) return require("./nocturnas-ui.cjs").fair({page,open,state,loaded,tab,sell,trust,errors});
   if (process.env.FAIR_TESTS) return require('./ferias-ui.cjs')({page,open,state,loaded,tab,btn,sell,trust,errors});
   if (process.env.STALL_TESTS) return require('./puestos-ui.cjs')({env,page,open,state,loaded,ready,tab,btn,origin,email,pass,errors});
   if (process.env.PHOTO_TESTS) return require("./tienda-ui.cjs")({env,page,open,state,loaded,tab,origin,errors});

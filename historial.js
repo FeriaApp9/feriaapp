@@ -14,13 +14,14 @@ function received(ms) {
 
 // Contar cobros distintos, no renglones del carrito ni unidades de un pack.
 // Una sincronización tardía no agrupa ventas por el momento del envío.
+const actualDate = s => s.calendarDate || s.date;
 export function salesByTime(sales) {
   const groups = new Map();
   const rows = sales.map(s => {
     const time = typeof s.time === "string" && /^([01]\d|2[0-3]):[0-5]\d:[0-5]\d$/.test(s.time) ? s.time : "";
     let minute;
     if (s.date && time) {
-      const key = JSON.stringify([s.stallId || s.event,s.seller || s.employee,s.date,time.slice(0,5)]);
+      const key = JSON.stringify([s.stallId || s.event,s.seller || s.employee,actualDate(s),time.slice(0,5)]);
       if (!groups.has(key)) groups.set(key,new Set());
       minute = groups.get(key);
       minute.add(s.ticket || s.id || s);
@@ -29,7 +30,7 @@ export function salesByTime(sales) {
     return {s, time, minute, pack, arrival:received(s.receivedAt)};
   });
   return rows.reverse().sort((a,b) =>
-    String(b.s.date || "").localeCompare(String(a.s.date || "")) || b.time.localeCompare(a.time));
+    String(actualDate(b.s) || "").localeCompare(String(actualDate(a.s) || "")) || b.time.localeCompare(a.time));
 }
 
 export function historySelection(today) {
@@ -76,6 +77,8 @@ export function showHistory(view, db, filter, ui) {
       </div>
       <div class="history-controls" id="history-dates"></div>
       <small id="history-summary" role="status"></small>
+      ${db.nightHours?.length || db.sales.some(s=>s.calendarDate) ?
+        '<small class="history-hint">Las fechas filtran por jornada de caja. En cada venta ves la fecha y hora reales de carga.</small>' : ""}
     </section>
     <div id="history-results"></div>`;
   const find = id => view.querySelector("#history-" + id);
@@ -161,8 +164,9 @@ export function showHistory(view, db, filter, ui) {
       ["minute","Mismo minuto", row => row.minute?.size > 1]
     ];
     function saleRow({s,time,minute,pack,arrival}) {
-      const receivedText = arrival.startsWith(shortDate(s.date) + " ") ? arrival.slice(11) : arrival;
-      const clock = '<strong class="sale-hour">' + (time || "Sin hora") + '</strong><small>' + dateText(s.date) + '</small>';
+      const receivedText = arrival.startsWith(shortDate(actualDate(s)) + " ") ? arrival.slice(11) : arrival;
+      const clock = '<strong class="sale-hour">' + (time || "Sin hora") + '</strong><small>' + dateText(actualDate(s)) + '</small>' +
+        (s.calendarDate ? '<small class="sale-night">Jornada del ' + dateText(s.date) + '</small>' : "");
       const badge = minute?.size > 1 ? '<small class="sale-minute">' + minute.size + ' ventas en ese minuto</small>' : "";
       const qty = pack ? esc(s.qty) + (s.qty === 1 ? " pack de " : " packs de ") + esc(s.packSize) :
         esc(s.qty) + (s.qty === 1 ? " unidad" : " unidades");
@@ -225,11 +229,11 @@ export function showHistory(view, db, filter, ui) {
       const downloadSales = view.querySelector("#csv");
       downloadSales.disabled = !visible.length;
       downloadSales.onclick = () => exportRows("ventas.csv",
-        "Fecha;Evento;Categoría;Artículo;Cantidad;Unidades;Cobro;Total;Costo;Embalaje;Ganancia bruta;Ganancia sobre costo (%);Puesto;Vendedor;Hora de carga;Recepción del puesto (hora argentina);Precio por presentación;Unidades por presentación;Ventas en el mismo minuto;Comprobante",
-        visible.map(({s,time,arrival,minute}) => [s.date,names.get(s.event || "General"),saleCategory(s),titleOf(s),s.qty,unitsSold(s),s.pay,
+        "Fecha;Evento;Categoría;Artículo;Cantidad;Unidades;Cobro;Total;Costo;Embalaje;Ganancia bruta;Ganancia sobre costo (%);Puesto;Vendedor;Hora de carga;Recepción del puesto (hora argentina);Precio por presentación;Unidades por presentación;Ventas en el mismo minuto;Comprobante;Jornada",
+        visible.map(({s,time,arrival,minute}) => [actualDate(s),names.get(s.event || "General"),saleCategory(s),titleOf(s),s.qty,unitsSold(s),s.pay,
           s.price*s.qty/100,saleCost(s)/100,(s.packaging?.total||0)/100,(s.price*s.qty-saleCost(s))/100,
           saleCost(s)>0 ? ((s.price*s.qty-saleCost(s))/saleCost(s)*100).toFixed(2) : "",s.stallId?s.event:"",s.employee||"Titular",
-          time,arrival,s.price/100,s.packSize||1,minute?.size || "",s.ticket || s.id || ""]));
+          time,arrival,s.price/100,s.packSize||1,minute?.size || "",s.ticket || s.id || "",s.date]));
     }
     if (chooser) chooser.onclick = e => {
       const key = e.target.closest("button")?.dataset.review;

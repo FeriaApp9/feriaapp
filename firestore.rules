@@ -104,17 +104,18 @@ service cloud.firestore {
         let data = request.resource.data;
         return data.state is map && data.state.name is string && data.state.event is string
           && data.revision is int && data.state.products is list
+          && (!('nightHours' in data.state) || data.state.nightHours is list)
           && withinQuota(data.state.products)
           && (legacy(data) || split(data));
       }
       function legacy(data) {
         return data.keys().hasOnly(['state','revision'])
-          && data.state.keys().hasOnly(['name','event','products','sales','expenses'])
+          && data.state.keys().hasOnly(['name','event','products','sales','expenses','nightHours'])
           && data.state.sales is list && data.state.expenses is list;
       }
       function split(data) {
         return data.keys().hasOnly(['schemaVersion','state','revision','saleCount','expenseCount'])
-          && data.state.keys().hasOnly(['name','event','products'])
+          && data.state.keys().hasOnly(['name','event','products','nightHours'])
           && data.schemaVersion == 2
           && data.saleCount is int && data.saleCount >= 0
           && data.expenseCount is int && data.expenseCount >= 0;
@@ -174,7 +175,9 @@ service cloud.firestore {
       }
       match /stalls/{stallId} {
         function validStall(s) {
-          return s.keys().hasOnly(['name','employee','email','enabled','selected','menu','version'])
+          return s.keys().hasOnly(['name','employee','email','enabled','selected','menu','version','cutoff'])
+            && (!('cutoff' in s) || (s.cutoff is string && s.cutoff != '00:00'
+              && s.cutoff.matches('^(0[0-9]|1[01]):[0-5][0-9]$')))
             && s.name is string && s.name.size() > 0 && s.name.size() <= 80
             && s.employee is string && s.employee.size() > 0 && s.employee.size() <= 80
             && s.email is string && s.email.size() <= 254 && s.email == s.email.lower()
@@ -204,9 +207,16 @@ service cloud.firestore {
             && d.choice.price * d.qty <= 9007199254740991
             && d.choice.size * d.qty <= 9007199254740991;
         }
+        function dayStamp(date) {
+          return timestamp.date(int(date[0:4]),int(date[5:7]),int(date[8:10]));
+        }
         function validOrder(d) {
           return d.keys().hasOnly(['seller','stall','stallName','employee','pid','name','cat',
-            'mode','option','choice','qty','pay','date','time','received','pending'])
+            'mode','option','choice','qty','pay','date','time','calendarDate','received','pending'])
+            && (!('calendarDate' in d) || (d.calendarDate is string
+              && d.calendarDate.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$')
+              && 'time' in d && d.time.matches('^(0[0-9]|1[01]):.*$')
+              && dayStamp(d.calendarDate) == dayStamp(d.date) + duration.value(1, 'd')))
             && (!('time' in d) || (d.time is string && d.time.matches('^([01][0-9]|2[0-3]):[0-5][0-9]:[0-5][0-9]$')))
             && d.seller == request.auth.uid && d.received == request.time && d.pending == true
             && d.stall is string && d.stall.matches('^[a-f0-9-]{36}$')

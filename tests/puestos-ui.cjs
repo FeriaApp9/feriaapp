@@ -34,6 +34,8 @@ module.exports = async function({env,page,open,state,loaded,ready,tab,origin,ema
       if (p!==variant) p.publicPhotoId = p.photo.id;
     }
   }
+  // Detener los listeners antes de sustituir la cuenta por datos del esquema anterior.
+  await owner.goto("about:blank");
   await env.withSecurityRulesDisabled(async context => {
     const db = context.firestore();
     await setDoc(doc(db,root.path),{revision:1,state:{name:"Tienda del Sol",event:"Paseo",sales:[],expenses:[],
@@ -105,6 +107,7 @@ module.exports = async function({env,page,open,state,loaded,ready,tab,origin,ema
     return (await state(owner)).db;
   };
   if (process.env.SELLER_PHOTOS) return require("./fotos-puesto-ui.cjs")({owner,root,a,b,first,second,tab,waitSales,loaded,state,errors});
+  if (process.env.NIGHT_TESTS) return require("./nocturnas-ui.cjs").stall({owner,root,a,b,tab,waitSales,errors});
   if (process.env.CASH_TESTS) return require("./caja-puesto-ui.cjs")({owner,root,a,b,first,page,pass,env,tab,waitSales,reload,errors});
   const noPictures = owner.locator(".stall-card").filter({hasText:"Playa Norte"}).locator(".stall-photos");
   assert.match(await noPictures.textContent(),/Productos → Editar/);
