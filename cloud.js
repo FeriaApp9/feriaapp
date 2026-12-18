@@ -1601,7 +1601,9 @@ async function load(u, trialFor = null) {
       await runTransaction(store, async tx => {
         const previous = await tx.get(subscriptionRef);
         if (!current()) throw Error("session");
-        if (!previous.exists()) tx.set(subscriptionRef, {createdAt: serverTimestamp()});
+        // El alta y el correo para la bienvenida quedan juntos, incluso si
+        // se cierra la pantalla antes de completar el nombre del comercio.
+        if (!previous.exists()) tx.set(subscriptionRef, {createdAt: serverTimestamp(), email:u.email});
       });
       snapshot = await getDocFromServer(subscriptionRef);
     }

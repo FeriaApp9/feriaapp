@@ -63,7 +63,9 @@ module.exports = async ({env,a,first,uid,origin,pass,state,loaded,tab,errors}) =
   await loaded(panel);
   await panel.locator("#welcome-name").waitFor();
   assert.equal(signups,0);
-  const start = (await getDoc(subscription)).data().createdAt;
+  const firstSubscription = (await getDoc(subscription)).data();
+  assert.equal(firstSubscription.email,first.mail);
+  const start = firstSubscription.createdAt;
   assert(start);
   await checkMobile();
   await capture("bienvenida-whatsapp");
