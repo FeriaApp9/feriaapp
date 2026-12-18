@@ -30,7 +30,28 @@ async function run() {
     await setDoc(root(owner),{schemaVersion:2,state:{name:"Demo",event:"Playa",products:[{id:"p"}]},revision:1,saleCount:0,expenseCount:0});
     await assertFails(setDoc(stand(owner),data));
     await edit({plan:"emprendedor"});
+    const invitation = doc(root(owner),"stalls",randomUUID());
+    await assertFails(setDoc(invitation,{...data,inviteAt:Timestamp.fromMillis(10)}));
+    await assertSucceeds(setDoc(invitation,{...data,inviteAt:serverTimestamp()}));
+    const sent = (await getDoc(invitation)).data().inviteAt;
+    await assertFails(updateDoc(invitation,{inviteAt:serverTimestamp()}));
+    await assertFails(updateDoc(invitation,{inviteAt:null}));
+    await assertFails(updateDoc(doc(seller,invitation.path),{email:"other@example.org",inviteAt:serverTimestamp()}));
+    await assertSucceeds(updateDoc(invitation,{menu:{},version:randomUUID()}));
+    assert(sent.isEqual((await getDoc(invitation)).data().inviteAt));
+    await assertFails(updateDoc(invitation,{email:"other@example.org",inviteAt:sent}));
+    await assertSucceeds(updateDoc(invitation,{email:"other@example.org",inviteAt:serverTimestamp()}));
+    await assertFails(getDoc(doc(seller,invitation.path)));
+    await assertSucceeds(updateDoc(invitation,{enabled:false}));
+    await assertFails(updateDoc(invitation,{email,inviteAt:serverTimestamp()}));
+    await assertSucceeds(updateDoc(invitation,{email,inviteAt:null}));
+    await assertSucceeds(updateDoc(invitation,{enabled:true,inviteAt:serverTimestamp()}));
+    await assertSucceeds(updateDoc(invitation,{enabled:false}));
+    await assertFails(updateDoc(invitation,{enabled:true,inviteAt:serverTimestamp()}));
+    await assertSucceeds(updateDoc(invitation,{enabled:true}));
+    console.log("PASS invitation is stamped only on creation and reassignment, including paused stalls");
     await assertSucceeds(setDoc(stand(owner),data));
+    await assertFails(updateDoc(stand(owner),{inviteAt:serverTimestamp()}));
     await assertSucceeds(getDoc(stand(seller)));
     await assertSucceeds(getDoc(stand(login("case","ANA@example.org"))));
     for (const other of [env.unauthenticatedContext().firestore(), outsider,login("seller",email,false)]) {

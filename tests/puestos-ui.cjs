@@ -65,7 +65,8 @@ module.exports = async function({env,page,open,state,loaded,ready,tab,origin,ema
     const entry = result.docs.find(d => d.data().email === mail);
     assert.equal(Object.keys(entry.data().menu).length,all?5:4);
     assert(!/stock|cost|extra|profit|photo|trackStock/i.test(JSON.stringify(entry.data().menu)));
-    return {mail,url:origin+"/puesto.html#"+uid+"/"+entry.id};
+    assert(entry.data().inviteAt.toMillis()>0);
+    return {mail,url:origin+"/puesto.html#"+uid+"/"+entry.id,stamp:entry.data().inviteAt,id:entry.id};
   };
   const first = await add("Playa Norte","Ana",false);
 
@@ -296,4 +297,22 @@ module.exports = async function({env,page,open,state,loaded,ready,tab,origin,ema
   assert.equal(latest.sales.at(-1).price,350000);
   assert.equal(errors.length,0);
   console.log("PASS updating prices, pausing one stall and revoking its cached catalog");
+  const currentStall = async () => (await getDocs(collection(root,"stalls"))).docs.find(d=>d.id===first.id).data();
+  assert(first.stamp.isEqual((await currentStall()).inviteAt));
+  await card.locator("[data-edit-stall]").click();
+  await owner.fill("[name=email]","nueva@example.org");
+  await owner.click("#stall-form button.primary");
+  await tab(owner,"Aceptar");
+  await card.getByText("nueva@example.org",{exact:false}).first().waitFor();
+  assert.equal((await currentStall()).inviteAt,null);
+  await card.locator("[data-toggle]").click();
+  await card.locator("[data-copy]").waitFor();
+  const assigned = (await currentStall()).inviteAt;
+  assert(assigned.toMillis()>first.stamp.toMillis());
+  await card.locator("[data-edit-stall]").click();
+  await owner.click("#stall-form button.primary");
+  await card.locator("[data-copy]").waitFor();
+  assert(assigned.isEqual((await currentStall()).inviteAt));
+  assert.equal(errors.length,0);
+  console.log("PASS paused replacement waits for activation, edits and price changes do not invite twice");
 };

@@ -174,8 +174,20 @@ service cloud.firestore {
           && teamEnabled();
       }
       match /stalls/{stallId} {
+        function validInvitation(s) {
+          // Sin marca en puestos anteriores. Una reasignación en pausa espera la reactivación.
+          return !('inviteAt' in s)
+            || (resource != null && s.email == resource.data.email
+              && 'inviteAt' in resource.data && s.inviteAt == resource.data.inviteAt
+              && (s.inviteAt != null || !s.enabled))
+            || (s.enabled && s.inviteAt == request.time
+              && (resource == null || s.email != resource.data.email
+                || (!resource.data.enabled && 'inviteAt' in resource.data && resource.data.inviteAt == null)))
+            || (!s.enabled && s.inviteAt == null && resource != null && s.email != resource.data.email);
+        }
         function validStall(s) {
-          return s.keys().hasOnly(['name','employee','email','enabled','selected','menu','version','cutoff'])
+          return s.keys().hasOnly(['name','employee','email','enabled','selected','menu','version','cutoff','inviteAt'])
+            && validInvitation(s)
             && (!('cutoff' in s) || (s.cutoff is string && s.cutoff != '00:00'
               && s.cutoff.matches('^(0[0-9]|1[01]):[0-5][0-9]$')))
             && s.name is string && s.name.size() > 0 && s.name.size() <= 80

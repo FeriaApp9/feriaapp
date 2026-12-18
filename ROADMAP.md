@@ -1,5 +1,12 @@
 # FeriaApp — hoja de ruta
 
+## Invitaciones a puestos en 1.14.0 beta
+
+- Al crear un puesto o reemplazar el correo del vendedor, el titular solicita una invitación con el enlace directo del puesto. Si cambia el correo en pausa, se solicita al reactivar. Editar el catálogo, los precios, las fotos, el horario o el stock conserva la fecha del último pedido. Los puestos anteriores siguen funcionando con **Copiar enlace**.
+- El enlace abre el acceso de vendedor. Se requiere el correo autorizado y verificado. El titular nunca comparte su clave. El registro del vendedor sigue separado del alta de un comercio.
+- Antes de publicar la web, actualizar las reglas de Firestore y habilitar el índice ascendente del grupo de colecciones `stalls` para `inviteAt`. El campo se omite en clientes anteriores, vale `null` en una reasignación pendiente de reactivación y recibe la hora del servidor cuando corresponde invitar.
+- El proyecto privado de correo revisa las nuevas asignaciones cada cinco minutos, comprueba el acceso vigente y usa el mismo cupo diario que las bienvenidas. Si el empleado no recibe el mensaje, comprobar su dirección, revisar spam y compartir el enlace por privado.
+
 ## Jornada nocturna en 1.13.0 beta
 
 - El titular puede activar una hora de corte por feria con fechas y por puesto. La hora sugerida es 04:00 y se puede elegir entre 00:01 y 11:59. Por defecto se mantiene la medianoche.

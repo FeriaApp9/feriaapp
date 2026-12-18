@@ -1,5 +1,5 @@
 import {assignedAt, assignUnits, balanceStatus} from "./stock-puestos.js";
-import {collection, doc, getDocsFromServer, runTransaction, updateDoc} from "https://www.gstatic.com/firebasejs/10.12.5/firebase-firestore.js";
+import {collection, doc, getDocsFromServer, runTransaction, serverTimestamp, updateDoc} from "https://www.gstatic.com/firebasejs/10.12.5/firebase-firestore.js";
 import {estimatedBytes} from "./estado.js";
 import {address, allowsStalls, stallMenu, validPreview, publishedPhotos} from "./menu-puesto.js";
 import {checkSize} from "./datos.js";
@@ -157,8 +157,13 @@ export function stallsScreen(view, {ref, state, sub, split, online, email, revis
       if (value.email === email.toLowerCase()) throw Error("self");
       if (value.selected && available.some(p=>!value.selected.includes(p.id) &&
           p.stallStock?.some(x=>x.stall===target.id))) throw Error("distribution");
-      const keep = previous?.email === value.email ? previous.menu : null;
+      const changed = previous?.email !== value.email;
+      const invite = value.enabled && (changed || previous?.inviteAt === null);
+      const keep = changed ? null : previous.menu;
       const data = {...value, version:crypto.randomUUID(), menu:stallMenu(available, value.selected, keep)};
+      if (invite) data.inviteAt = serverTimestamp();
+      else if (changed) data.inviteAt = null;
+      else if (previous.inviteAt !== undefined) data.inviteAt = previous.inviteAt;
       checkSize(data);
       await runTransaction(ref.firestore, async tx => {
         const [business, stall] = await Promise.all([tx.get(ref), tx.get(target)]);
@@ -166,7 +171,10 @@ export function stallsScreen(view, {ref, state, sub, split, online, email, revis
         tx.set(target, data);
       });
       await list();
-      status.textContent = "Puesto guardado. Compartí el enlace con " + data.employee + ".";
+      status.textContent = invite ? "Puesto guardado. La invitación para " + data.email +
+        " puede tardar unos minutos. Si no llega, usá Copiar enlace." :
+        data.inviteAt === null ? "Puesto guardado. La invitación se enviará cuando reactives el puesto." :
+        "Puesto guardado.";
       status.scrollIntoView({block:"nearest"});
     } catch (e) { showError(e); }
     finally { saving = false; host.inert = false; }
@@ -192,7 +200,8 @@ export function stallsScreen(view, {ref, state, sub, split, online, email, revis
         <label>Nombre del empleado<input name="employee" required maxlength="80" placeholder="Ej. Ana" value="${esc(current?.employee)}"></label>
         <label>Correo del empleado<input type="email" required name="email" maxlength="254" autocomplete="off" value="${esc(current?.email)}"></label>
       </div>
-      <p>Solo este correo verificado podrá entrar al enlace. Si cambiás el correo, se revoca el acceso anterior y se quitan las miniaturas compartidas.</p>
+      <p>${current ? "Si cambiás el correo, se revoca el acceso anterior y se quitan las miniaturas compartidas. El nuevo vendedor recibirá una invitación " + (current.enabled ? "al guardar." : "cuando reactives el puesto.") :
+        "Al guardar, enviaremos al empleado un correo con el enlace del puesto y los pasos para ingresar."} Solo podrá entrar con el correo autorizado y verificado.</p>
       <div id="stall-night"></div>
       <h3>Productos del puesto</h3>
       <label class="stall-check"><input type="checkbox" name="all" ${current?.selected == null ? "checked" : ""}>Todo el catálogo, incluidos los productos nuevos</label>
@@ -238,6 +247,10 @@ export function stallsScreen(view, {ref, state, sub, split, online, email, revis
       const selected = fields.all.checked ? null : [...form.querySelectorAll("[data-stall-pid]:checked")].map(e => e.value);
       if (!name || !employee || !mail || selected?.length === 0) {
         status.textContent = "Completá los datos y elegí los productos para este puesto.";
+        return status.scrollIntoView({block:"nearest"});
+      }
+      if (mail !== current?.email && !/^[a-z0-9._%+'-]+@[a-z0-9-]+(?:\.[a-z0-9-]+)+$/.test(mail)) {
+        status.textContent = "Revisá el correo del empleado. Escribí una sola dirección completa.";
         return status.scrollIntoView({block:"nearest"});
       }
       if (current && mail !== current.email && !await confirmar("¿Reemplazar el acceso de " + current.email + " por " + mail + "? Antes, verificá que el vendedor anterior haya sincronizado sus ventas.")) return;
@@ -586,7 +599,7 @@ export function stallsScreen(view, {ref, state, sub, split, online, email, revis
       cutoffs.clear();
       host.replaceChildren(...result.docs.map(card));
       refresh();
-      if (!result.size && eligible) host.innerHTML = "<section><h2>Tu primer puesto</h2><p>Elegí un nombre, indicá el correo del vendedor y compartile su enlace privado. Cada persona usa su propia contraseña.</p></section>";
+      if (!result.size && eligible) host.innerHTML = "<section><h2>Tu primer puesto</h2><p>Elegí un nombre y escribí el correo del vendedor. Le enviaremos el enlace de su puesto. Cada persona usa su propia contraseña.</p></section>";
     } catch (e) { showError(e); }
   }
   // Las ventas confirmadas actualizan la lista abierta sin perder filtros ni foco.
