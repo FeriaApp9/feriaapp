@@ -1,4 +1,4 @@
-// FeriaApp Imagenes 2.3 — GET privado y publico sin cache de autorizaciones.
+// FeriaApp Imagenes 2.4 — Fotos de Drive y cargas directas con versión privada.
 const BASE =
   "https://firestore.googleapis.com/v1/projects/feriapp-35fc3/databases/(default)/documents/";
 
@@ -43,6 +43,30 @@ function imageType(d) {
   return null;
 }
 
+// Dos posiciones por producto para poder conservar la foto anterior si falla una subida.
+// La tienda elige la versión por Firestore. Una URL por sí sola nunca la habilita.
+const directPhoto = /^fa:([01]):[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/;
+function slot(version) {
+  return directPhoto.exec(version || "")?.[1];
+}
+
+async function atLimit(bucket, uid, pid) {
+  const prefix = uid + "/";
+  const ids = new Set();
+  let cursor;
+  do {
+    const page = await bucket.list({prefix, limit:1000, cursor});
+    for (const o of page.objects) {
+      const id = o.key.slice(prefix.length).replace(/\.(?:webp|direct[01])$/, "");
+      if (id === pid) return false;
+      ids.add(id);
+    }
+    cursor = page.truncated ? page.cursor : undefined;
+    if (page.truncated && !cursor) throw Error("Listado de fotos incompleto");
+  } while (cursor);
+  return ids.size >= 500;
+}
+
 export default {
   async fetch(request, env) {
     const url = new URL(request.url);
@@ -57,24 +81,28 @@ export default {
 
         return json({
           servicio: "FeriaApp Imagenes",
-          version: "2.3",
+          version: "2.4",
           estado: "activo",
           almacenamiento: "conectado"
         });
       }
 
-      const match = url.pathname.match(
+      const uploading = request.method === "PUT" && url.pathname.startsWith("/directa/");
+      const version = url.searchParams.get("v") || "";
+      if (uploading && !directPhoto.test(version)) return json({error:"Versión inválida"},400);
+      const match = uploading ? url.pathname.match(/^\/directa\/([A-Za-z0-9_-]{1,128})\/([A-Za-z0-9_-]{1,128})$/) : url.pathname.match(
         /^\/foto\/([A-Za-z0-9_-]{1,128})\/([A-Za-z0-9_-]{1,128})$/
       );
 
       if (!match) return json({ error: "Ruta invalida" }, 404);
 
       const [, uid, pid] = match;
-      const key = `${uid}/${pid}.webp`; // el nombre se mantiene; el tipo real va en httpMetadata
+      const keyFor = v => uid + "/" + pid + (slot(v) ? ".direct" + slot(v) : ".webp");
 
       // GET privado: Firestore comprueba el permiso del propietario.
       // GET publico: requiere autorizacion vigente en shops.
       if (request.method === "GET") {
+        let wanted = version;
         const token = request.headers.get("Authorization");
         if (token) {
           if (!token.startsWith("Bearer ")) return json({ error: "Inicia sesion" }, 401);
@@ -86,14 +114,20 @@ export default {
         } else {
           const shop = await getDoc(`shops/${uid}`);
           const products = shop?.products?.arrayValue?.values || [];
-          const visible = products.some(p => p.mapValue?.fields?.id?.stringValue === pid
+          const visible = products.find(p => p.mapValue?.fields?.id?.stringValue === pid
             && p.mapValue?.fields?.hasPhoto?.booleanValue === true);
           if (!shop?.published?.booleanValue || !visible) {
             return json({ error: "Foto no disponible" }, 404);
           }
+          wanted = visible.mapValue.fields.photoVersion?.stringValue || "";
+          if ((slot(wanted) || slot(version)) && version && wanted !== version)
+            return json({error:"Foto no disponible"},404);
         }
-        const photo = await env.FOTOS.get(key);
-        if (!photo) return json({ error: "Sin fotografia" }, 404);
+        const photo = await env.FOTOS.get(keyFor(wanted));
+        if (!photo || (slot(wanted) && photo.customMetadata?.version !== wanted)) {
+          if (photo) await photo.body.cancel();
+          return json({error:"Sin fotografia"},404);
+        }
         return new Response(photo.body, { headers: {
           ...cors,
           "Content-Type": photo.httpMetadata?.contentType || "image/webp",
@@ -190,17 +224,33 @@ export default {
         return json({ error: "Imagen invalida" }, 415);
       }
 
+      const key = keyFor(uploading ? version : "");
       const existing = await env.FOTOS.head(key);
-
-      if (!existing) {
-        const list = await env.FOTOS.list({ prefix: `${uid}/`, limit: 500 });
-
-        if (list.objects.length >= 500 || list.truncated) {
-          return json({ error: "Limite de fotos alcanzado" }, 403);
-        }
+      if (!existing && await atLimit(env.FOTOS, uid, pid)) {
+        return json({error:"Limite de fotos alcanzado"},403);
       }
-
-      await env.FOTOS.put(key, data, { httpMetadata: { contentType: type } });
+      const options = {httpMetadata:{contentType:type}};
+      if (uploading) {
+        // Volver a comprobar la reserva después de recibir el cuerpo de la solicitud.
+        let item;
+        if (business.schemaVersion?.integerValue === "2") {
+          const record = await getDoc(`businesses/${uid}/products/${pid}`,token);
+          item = record?.item?.mapValue?.fields;
+        } else {
+          const current = await getDoc(`businesses/${uid}`,token);
+          item = current?.state?.mapValue?.fields?.products?.arrayValue?.values
+            ?.find(p=>p.mapValue?.fields?.id?.stringValue===pid)?.mapValue?.fields;
+        }
+        const active = item?.photo?.mapValue?.fields?.id?.stringValue;
+        if (item?.photoUpload?.stringValue !== version || slot(active) === slot(version) || item?.trashed?.booleanValue)
+          return json({error:"La selección de foto cambió"},409);
+        if (existing?.customMetadata?.version === version) return json({ok:true,version});
+        options.customMetadata = {version};
+        options.onlyIf = existing ? {etagMatches:existing.etag} : new Headers({"If-None-Match":"*"});
+      }
+      const written = await env.FOTOS.put(key, data, options);
+      if (!written) return json({error:"La foto cambió. Volvé a intentarlo."},409);
+      if (uploading) return json({ok:true,version});
 
       console.log("PUT ok " + size + " bytes " + type);
 
