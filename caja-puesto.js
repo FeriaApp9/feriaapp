@@ -7,7 +7,7 @@ import {staffStorage} from "./sin-conexion.js";
 
 const $ = id => document.getElementById(id);
 const countText = n => n === 1 ? "1 venta" : n + " ventas";
-const receipt = (id, data) => ({id, pay:data.pay, amount:data.choice.price * data.qty});
+const receipt = (id, data) => ({id, pay:data.correctedPay ?? data.pay, amount:data.choice.price * data.qty});
 
 export function day(offset = 0) {
   const d = new Date();

@@ -1,4 +1,5 @@
 import {eventLabel, eventOptions, eventsOf, fairInfo, portions, shortDate} from "./ferias.js";
+import {payments} from "./ventas.js";
 
 // La hora de carga pertenece al dispositivo. La recepción siempre se muestra
 // en hora argentina, incluso si el titular consulta desde otra zona horaria.
@@ -53,6 +54,64 @@ export function selectHistory(db, filter) {
     matchesDate(row.date, filter);
   // La distribución se calcula para la feria completa incluso si se consulta un solo día.
   return {sales:db.sales.filter(include), expenses:db.expenses.flatMap(portions).filter(include)};
+}
+
+// Un solo comprobante puede ocupar varios renglones, incluso los que no
+// coinciden con el filtro de packs. Una venta antigua sin ticket es individual.
+export function paymentPositions(sales, index) {
+  const line = sales[index];
+  if (!line) return [];
+  if (!line.ticket || line.stallId) return [index];
+  const positions = [];
+  sales.forEach((s,i)=>{if (!s.stallId && s.ticket === line.ticket) positions.push(i);});
+  return positions;
+}
+
+function paymentDialog(view,db,index,ui) {
+  const {esc,m,titleOf,changePayment} = ui;
+  const positions = paymentPositions(db.sales,index);
+  const lines = positions.map(i=>db.sales[i]), s=lines[0];
+  if (!s || !changePayment || !view.isConnected || view.querySelector("dialog[open]")) return;
+  const dialog = document.createElement("dialog");
+  dialog.id = "edit-payment";
+  dialog.setAttribute("aria-labelledby","edit-payment-title");
+  const total = lines.reduce((sum,item)=>sum + item.price*item.qty,0);
+  const changes = s.paymentEdits || [];
+  dialog.innerHTML = `
+    <h2 id="edit-payment-title">Corregir cobro</h2>
+    <small>${esc(shortDate(actualDate(s)))} · ${esc(s.time || "Sin hora")} · ${esc(s.employee || "Titular")}</small>
+    <small>${esc(eventLabel(s.event || "General"))}</small>
+    <div class="payment-ticket">
+      ${lines.map(item=>'<div><span>'+esc(item.qty)+' × '+esc(titleOf(item))+'</span><span>'+m(item.price*item.qty)+'</span></div>').join("")}
+      <div><strong>Total del cobro</strong><strong>${m(total)}</strong></div>
+    </div>
+    <p>Registrado como <b>${esc(s.pay)}</b></p>
+    ${changes.length ? '<details><summary>Ver cambios del titular</summary><small>Original · '+esc(s.originalPay)+'</small>'+
+      changes.map(c=>'<small>'+received(c.at)+' (AR) · '+esc(c.pay)+'</small>').join("")+'</details>' : ""}
+    <fieldset><legend>¿Cómo te pagaron?</legend>
+      <div>${payments.map(pay=>'<button type="button" data-pay="'+pay+'" aria-pressed="'+(s.pay===pay)+'">'+pay+'</button>').join("")}</div>
+    </fieldset>
+    <small>${lines.length>1 ? "El cambio se aplica a los "+lines.length+" renglones de esta venta. " : ""}${s.stallId ? "También se actualiza el cierre del puesto. " : ""}Se mantienen el importe, la hora y el stock.</small>
+    <div class="payment-actions"><button type="button" id="cancel-payment">Cancelar</button>
+      <button type="button" class="primary" id="save-payment" disabled>Guardar cambio</button></div>`;
+  view.append(dialog);
+  const buttons = [...dialog.querySelectorAll("[data-pay]")], save = dialog.querySelector("#save-payment");
+  let selected = s.pay;
+  for (const button of buttons) button.onclick = () => {
+    selected = button.dataset.pay;
+    buttons.forEach(btn=>btn.setAttribute("aria-pressed",String(btn === button)));
+    save.disabled = selected === s.pay;
+    save.textContent = save.disabled ? "Guardar cambio" : "Cambiar a " + selected;
+  };
+  dialog.onclose = () => dialog.remove();
+  dialog.querySelector("#cancel-payment").onclick = () => dialog.close();
+  save.onclick = () => {
+    if (!dialog.open || selected === s.pay || !payments.includes(selected)) return;
+    save.disabled = true;
+    dialog.close();
+    changePayment(db,positions,selected);
+  };
+  dialog.showModal();
 }
 
 export function showHistory(view, db, filter, ui) {
@@ -119,6 +178,7 @@ export function showHistory(view, db, filter, ui) {
     filter.period = period.value = "all";
     filter.event = event.value = "";
     filter.review = "all";
+    filter.payment = "";
     controls();
   };
 
@@ -157,11 +217,13 @@ export function showHistory(view, db, filter, ui) {
     summary.textContent = (filter.event ? names.get(filter.event) + " · " : "") +
       count + (count === 1 ? " venta" : " ventas") + " · " + sum.units + (sum.units === 1 ? " unidad" : " unidades");
     const entries = salesByTime(sales);
+    const positions = new Map(db.sales.map((s,i)=>[s,i]));
     const types = [
       ["all","Todas", () => true],
       ["packs","Packs", row => row.pack],
       ["multi","Varias unidades", row => unitsSold(row.s) > 1],
-      ["minute","Mismo minuto", row => row.minute?.size > 1]
+      ["minute","Mismo minuto", row => row.minute?.size > 1],
+      ["corrected","Corregidas", row => !!row.s.paymentEdits?.length]
     ];
     function saleRow({s,time,minute,pack,arrival}) {
       const receivedText = arrival.startsWith(shortDate(actualDate(s)) + " ") ? arrival.slice(11) : arrival;
@@ -175,7 +237,9 @@ export function showHistory(view, db, filter, ui) {
         clock + badge,
         '<strong>'+esc(s.employee || "Titular")+'</strong><small>'+fair(s)+'</small>',
         esc(titleOf(s)) + '<small>'+esc(saleCategory(s))+'</small>',
-        '<strong>'+m(amount)+'</strong><small>'+esc(s.pay)+'</small>',
+        '<strong>'+m(amount)+'</strong><small>'+esc(s.pay)+'</small>'+
+          (s.paymentEdits?.length ? '<small class="changed-pay">Corregido · Original '+esc(s.originalPay)+'</small>' : '')+
+          (ui.changePayment ? '<button type="button" class="fix-pay" data-pos="'+positions.get(s)+'" aria-haspopup="dialog">Corregir cobro</button>' : ''),
         '<span'+(pack ? ' class="sale-pack"' : '')+'>'+qty+'</span><small>'+
           (pack ? esc(unitsSold(s))+' unidades · ' : '')+esc(s.qty)+' × '+m(s.price)+'</small>',
         receivedText ? '<span class="sale-received">'+receivedText+'</span>' : '<span class="no-receipt">—</span>',
@@ -197,7 +261,9 @@ export function showHistory(view, db, filter, ui) {
         table(["Fecha","Unidades","Ingresos","Costo vendido","Gastos","Resultado"],dayRows)+'</details></section>' : ""}
       <section id="history-sales"><div class="history-heading"><h2>Ventas registradas</h2>
         <button id="csv" ${sales.length ? "" : "disabled"}>Exportar CSV</button></div>
-        ${entries.length ? `<div id="history-review" role="group" aria-label="Filtrar ventas registradas">
+        ${entries.length ? `<label class="history-pay-filter">Medio de pago
+          <select id="history-payment"><option value="">Todos los medios</option>${payments.map(pay=>'<option>'+pay+'</option>').join("")}</select>
+          </label><div id="history-review" role="group" aria-label="Filtrar ventas registradas">
           ${types.map(([key,label]) => '<button type="button" data-review="'+key+'">'+label+'</button>').join("")}
           </div>
           <small id="history-note" role="status"></small>
@@ -211,16 +277,24 @@ export function showHistory(view, db, filter, ui) {
     function exportRows(filename, columns, rows) {
       download(filename, [columns, ...rows.map(row => row.map(csv).join(";"))].join("\n"), "text/csv");
     }
-    const chooser = find("review"), list = find("lines");
+    const chooser = find("review"), list = find("lines"), payment = find("payment");
+    if (payment) {
+      payment.value = filter.payment || "";
+      payment.onchange = () => { filter.payment = payment.value; showSales(); };
+    }
+    list.onclick = e => {
+      const button = e.target.closest("button.fix-pay");
+      if (button) paymentDialog(view,db,Number(button.dataset.pos),ui);
+    };
     function showSales() {
       const type = types.find(([key]) => key === filter.review) || types[0];
-      const visible = entries.filter(type[2]);
+      const visible = entries.filter(row=>(!filter.payment || row.s.pay === filter.payment) && type[2](row));
       const howMany = new Set(visible.map(({s}) => s.ticket || s.id || s)).size;
       if (chooser) {
         for (const button of chooser.querySelectorAll("button")) {
           button.setAttribute("aria-pressed",String(button.dataset.review === type[0]));
         }
-        find("note").textContent = type[0] === "all" ? "" :
+        find("note").textContent = type[0] === "all" && !filter.payment ? "" :
           howMany + (howMany === 1 ? " venta" : " ventas") + " en el detalle y el CSV. Los totales de arriba incluyen todas las ventas de la selección.";
       }
       list.innerHTML = visible.length ?

@@ -1,5 +1,11 @@
 # FeriaApp — hoja de ruta
 
+## Corrección de cobros en 1.18.0 beta
+
+- Desde **Historial → Ventas registradas**, el titular puede filtrar por medio de pago, corregir una venta sincronizada y revisar el medio original y cada corrección con la hora del servidor. El cambio afecta al comprobante completo. Los filtros del detalle y del CSV conservan los totales generales.
+- Las ventas y sus posiciones originales se mantienen intactas. Se guardan los cambios junto a cada línea en una transacción. Para los puestos, se actualiza en la misma operación el medio que lee el cierre del vendedor. La copia de confianza recupera las correcciones posteriores a su revisión al sincronizar.
+- Publicar primero las reglas de Firestore que validan las correcciones del titular. La actualización de la web por sí sola no habilita la escritura.
+
 ## Logo y cartel QR en 1.17.0 beta
 
 - Desde **Mi tienda online**, el titular de una tienda publicada puede preparar el cartel con el nombre del comercio y un logo opcional. El QR usa el mismo enlace que **Abrir tienda**. Para conservar los carteles impresos ante un cambio de dominio, hay que mantener la dirección anterior o redirigirla conservando el parámetro `local`.

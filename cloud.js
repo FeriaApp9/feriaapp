@@ -7,7 +7,7 @@ import {historySelection, showHistory} from "./historial.js";
 import {stallsScreen} from "./puestos.js";
 import {allowsStalls} from "./menu-puesto.js";
 import {payments, tracksStock, stockOf, saleLine, saleMoment, validLine, salePreferences, salePicker, quickSale, productFilters, bindProductFilters} from "./ventas.js";
-import {openBusiness, saveBusiness, commitTicket, applyTicket, publishShop, pendingOrders, settleOrders} from "./datos.js";
+import {openBusiness, saveBusiness, commitTicket, applyTicket, publishShop, pendingOrders, settleOrders, correctPayment} from "./datos.js";
 import {readDevice, saveDevice, removeDevice, queueTicket, setDeviceAccess} from "./sin-conexion.js";
 import {publicShop, updateCatalog, shopDraft} from "./tienda.js";
 import {PHOTO_SERVICE,privateImage,clearPrivatePhotos} from "./fotos.js";
@@ -164,7 +164,7 @@ function watchBusiness(ref, current) {
 }
 
 function deviceSnapshot() {
-  return {state: db, revision, ...deviceAccess()};
+  return {state: db, revision, paymentsSynced:true, ...deviceAccess()};
 }
 
 function deviceAccess() {
@@ -959,6 +959,43 @@ function optionsEditor(p){
   return true
  }
 }
+async function changePayment(snapshot, positions, pay) {
+  if (!user || !split || busy || loading || tab !== "Historial" || db !== snapshot || locked()) return;
+  if (offline || pending || !navigator.onLine) return aviso("Conectate y sincronizá las ventas pendientes antes de corregir el cobro.");
+  if (staffChanged || remoteRevision > revision) return aviso("Hay cambios nuevos. Tocá Actualizar y revisá el cobro antes de corregirlo.");
+  const owner = user.uid, start = revision;
+  const current = () => user?.uid === owner && db === snapshot && revision === start;
+  busy = true;
+  $("view").inert = true;
+  try {
+    const lines = await correctPayment(businessRef(owner),snapshot.sales,positions,pay,start);
+    if (!current()) return;
+    if (!lines) {
+      await load(user);
+      if (user?.uid === owner) aviso("Se guardó la corrección. Actualizá con conexión para comprobar el último medio de pago.");
+      return;
+    }
+    const sales = snapshot.sales.slice();
+    positions.forEach((pos,i)=>{sales[pos]=lines[i];});
+    db = {...snapshot, sales};
+    revision = start + 1;
+    await remember(owner);
+    if (user?.uid !== owner) return;
+    // Mantener visible el comprobante al dejar de coincidir con el medio anterior.
+    if (historyFilter?.payment) historyFilter.payment = pay;
+    render();
+    aviso("Cobro corregido a " + pay + ". El total vendido y el stock siguen iguales.");
+  } catch (error) {
+    if (!current()) return;
+    aviso(disconnected(error) ? "Se perdió la conexión. Actualizá el historial antes de volver a intentarlo." : messageFor(error));
+    if (error.message === "conflict") await load(user);
+  } finally {
+    busy = false;
+    $("view").inert = false;
+    updateEventBar();
+  }
+}
+
 async function chargeSale(lines, pay, packaging) {
   if (!user || locked() || busy || loading || tab !== "Vender") return;
   if (!payments.includes(pay) || !lines.length || !lines.every(validLine)) {
@@ -1530,7 +1567,8 @@ if(tab==="Productos"){const base=defaultLimit();let p=activeProducts().find(x=>x
 if(tab==="Vender"){showSales(v);return}
 if(tab==="Historial"){
  historyFilter ??= historySelection(currentDay());
- showHistory(v, db, historyFilter, {esc, m, table, tile, saleCost, unitsSold, saleCategory, titleOf, pct, download, csv});
+ showHistory(v, db, historyFilter, {esc, m, table, tile, saleCost, unitsSold, saleCategory, titleOf, pct, download, csv,
+   changePayment:split && !locked() ? changePayment : null});
  return
 }
 if(tab==="Gastos"){

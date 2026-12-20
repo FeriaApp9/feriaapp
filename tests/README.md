@@ -1,4 +1,4 @@
-# Cómo probar FeriaApp 1.17.0 beta
+# Cómo probar FeriaApp 1.18.0 beta
 
 La web se sigue publicando sin compilación. Estas dependencias se usan solamente para las pruebas locales. Usá una copia de trabajo con el historial de Git, Node 22 y Java 17 o posterior.
 
@@ -9,6 +9,7 @@ npm install --no-save --package-lock=false --prefix . firebase@10.12.5 @firebase
 npx playwright-core install chromium
 node ferias.mjs
 node horas.mjs
+npx firebase emulators:exec --project demo-feria --only auth,firestore "node cobros.cjs && PAY_TESTS=1 node integracion.cjs && CASH_TESTS=1 STALL_TESTS=1 node integracion.cjs"
 # Para los PDF del cartel se necesitan pdfinfo y pdftoppm (Poppler).
 npx firebase emulators:exec --project demo-feria --only auth,firestore "POSTER_TESTS=1 node integracion.cjs"
 npx firebase emulators:exec --project demo-feria --only auth,firestore "NIGHT_TESTS=1 node integracion.cjs && NIGHT_TESTS=1 STALL_TESTS=1 node integracion.cjs"
@@ -19,6 +20,7 @@ npx firebase emulators:exec --project demo-feria --only auth,firestore "node reg
 
 También se puede indicar la ruta de un Chromium ya instalado mediante `CHROMIUM_PATH`. Los emuladores usan los puertos locales 8790 y 9099. El servidor de prueba usa el 8912. Cada script carga sus reglas en el emulador antes de crear los datos de prueba. Los rechazos de permisos durante las pruebas negativas son esperables. La ejecución completa debe terminar con código 0.
 
+- `cobros.cjs` verifica en el emulador los permisos y la sincronización del cobro con el puesto. `PAY_TESTS=1` cubre comprobantes migrados, ventas rápidas, carritos con filtros, varias correcciones, totales, CSV, dos dispositivos y falta de señal. `CASH_TESTS=1 STALL_TESTS=1` también comprueba el cierre abierto del empleado mientras el titular corrige el pago.
 - `POSTER_TESTS=1` prueba una tienda de ejemplo antes y después de publicarla. Decodifica el QR de las imágenes PNG y los PDF A4 y A5, abre el catálogo como comprador y verifica el recuerdo local y la eliminación del logo.
 - `NIGHT_TESTS=1` verifica la hora de corte, la última madrugada, las ventas sin conexión, los filtros y el CSV al desactivar el horario. Con `STALL_TESTS=1` compara dos puestos con distinto horario y comprueba el cierre del vendedor antes y después de sincronizar. `ferias.mjs` también cubre días salteados, años bisiestos, cambio de año y orden por hora real.
 - `horas.mjs` prueba el cambio de día, la hora argentina del servidor, los datos anteriores y la agrupación por minuto, puesto, vendedor y comprobante. `STALL_TESTS=1` verifica las horas sin señal y al sincronizar, la cantidad por pack y el CSV. `SALE_TESTS=1` comprueba que un carrito de varias líneas conserva una única hora de cobro.

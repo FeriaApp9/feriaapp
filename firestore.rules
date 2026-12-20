@@ -252,6 +252,15 @@ service cloud.firestore {
           && resource.data.pending == true && request.resource.data.pending == false
           && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['pending'])
           && getAfter(/databases/$(database)/documents/businesses/$(uid)/sales/$(orderId)).data.item.stallId == resource.data.stall;
+        // El puesto recibe únicamente el medio corregido. Su comprobante original se conserva.
+        function sameCorrection() {
+          let sale = getAfter(/databases/$(database)/documents/businesses/$(uid)/sales/$(orderId)).data;
+          return sale.item.stallId == resource.data.stall && sale.item.seller == resource.data.seller
+            && sale.payment.at == request.time && sale.payment.pay == request.resource.data.correctedPay;
+        }
+        allow update: if own(uid) && active(uid) && resource.data.pending == false
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['correctedPay'])
+          && sameCorrection();
       }
 
       match /{group}/{entry} {
@@ -278,6 +287,23 @@ service cloud.firestore {
         allow create: if journal() && own(uid) && active(uid) && validEntry()
           && (staging() ? copyOfOriginal() : appendEntry());
         allow update: if journal() && own(uid) && active(uid) && validEntry() && copyOfOriginal();
+        // La venta y su posición son inmutables. Cada corrección conserva las anteriores.
+        function paymentOnly() {
+          let old = resource.data;
+          let next = request.resource.data;
+          let pay = next.payment;
+          return next.diff(old).affectedKeys().hasOnly(['payment','pastPayments'])
+            && pay.keys().hasOnly(['pay','at','revision']) && pay.at == request.time
+            && pay.revision == afterBusiness(uid).revision
+            && pay.pay in ['Efectivo','Transferencia','QR','Tarjeta']
+            && pay.pay != ('payment' in old ? old.payment.pay : old.item.pay)
+            && next.pastPayments == ('payment' in old ? old.pastPayments.concat([old.payment]) : [])
+            && (!('stallId' in old.item) ||
+              getAfter(/databases/$(database)/documents/businesses/$(uid)/staffOrders/$(entry)).data.correctedPay == pay.pay);
+        }
+        allow update: if group == 'sales' && own(uid) && active(uid) && advancing()
+          && afterBusiness(uid).diff(business(uid)).affectedKeys().hasOnly(['revision'])
+          && resource.data.position < business(uid).saleCount && paymentOnly();
       }
     }
     // Public catalog is deliberately separate from private business records.

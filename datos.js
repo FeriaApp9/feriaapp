@@ -1,8 +1,8 @@
 import {assignedAt, freeUnits, validateDistribution} from "./stock-puestos.js";
 import {
-  collection, doc, getDocFromServer, getDocsFromServer, increment, query, runTransaction, where
+  collection, doc, getDocFromServer, getDocsFromServer, increment, query, runTransaction, serverTimestamp, where
 } from "https://www.gstatic.com/firebasejs/10.12.5/firebase-firestore.js";
-import {tracksStock, validLine} from "./ventas.js";
+import {payments, tracksStock, validLine} from "./ventas.js";
 import {estimatedBytes} from "./estado.js";
 
 import {allowsStalls, sameMenu, stallMenu} from "./menu-puesto.js";
@@ -100,24 +100,42 @@ async function migrate(ref, original) {
   return {state, revision: next.revision, split: true};
 }
 
+// El comprobante conserva el cobro original. Aplicar la última corrección
+// al leer mantiene una sola venta para caja, historial, CSV y stock.
+function journalItem(row) {
+  if (!row.payment) return row.item;
+  const edits = [...row.pastPayments, row.payment].map(({pay,at}) => ({pay,at:at.toMillis()}));
+  return {...row.item, pay:row.payment.pay, originalPay:row.item.pay, paymentEdits:edits};
+}
+
 function history(snapshot, count, saved) {
   const rows = snapshot.docs.map(s => s.data()).filter(row => row.position < count);
   rows.sort((a, b) => a.position - b.position);
   if (saved.length + rows.length !== count || rows.some((row, i) => row.position !== saved.length + i)) {
     throw Error("incomplete");
   }
-  return saved.concat(rows.map(row => row.item));
+  return saved.concat(rows.map(journalItem));
 }
 
 async function readCollections(ref, data, copy) {
-  // Journals become append-only after migration. Only reuse server-confirmed
-  // rows on a trusted device. Its offline tickets are stored separately.
+  // Las posiciones son estables. En equipos de confianza también buscamos
+  // correcciones posteriores a la copia local, aunque no haya ventas nuevas.
   const saved = copy?.revision <= data.revision ? copy.state : null;
   async function journal(group, count) {
     const prior = saved?.[group];
-    const rows = Array.isArray(prior) && prior.length <= count ? prior : [];
-    if (rows.length === count) return rows;
+    const rows = Array.isArray(prior) && prior.length <= count ? prior.slice() : [];
     const source = collection(ref, group);
+    if (group === "sales" && rows.length) {
+      const since = copy.paymentsSynced ? copy.revision : 0;
+      if (since < data.revision) {
+        const changes = await getDocsFromServer(query(source, where("payment.revision", ">", since)));
+        for (const snapshot of changes.docs) {
+          const row = snapshot.data();
+          if (row.position < rows.length) rows[row.position] = journalItem(row);
+        }
+      }
+    }
+    if (rows.length === count) return rows;
     const tail = rows.length ? query(source, where("position", ">=", rows.length)) : source;
     return history(await getDocsFromServer(tail), count, rows);
   }
@@ -137,6 +155,45 @@ async function readCollections(ref, data, copy) {
     sales, expenses
   };
   return {state, revision: data.revision, split: true};
+}
+
+// Las ventas migradas tienen IDs v1-... y las nuevas usan el ID de la línea.
+// Localizarlas por su posición evita depender de cómo se creó la cuenta.
+export async function correctPayment(ref, sales, positions, pay, revision) {
+  if (!payments.includes(pay) || !positions.length || new Set(positions).size !== positions.length) throw Error("conflict");
+  if (positions.length > 498) throw Error("batch");
+  const source = collection(ref,"sales"), targets = new Map();
+  for (let i=0; i<positions.length; i+=30) {
+    const result = await getDocsFromServer(query(source, where("position","in",positions.slice(i,i+30))));
+    for (const row of result.docs) targets.set(row.data().position,row.ref);
+  }
+  if (targets.size !== positions.length) throw Error("conflict");
+  const first = sales[positions[0]];
+  const written = await runTransaction(ref.firestore, async tx => {
+    const root = await tx.get(ref);
+    checkRevision(root,revision,true);
+    if (root.data().saleCount !== sales.length) throw Error("conflict");
+    const rows = await Promise.all(positions.map(pos => tx.get(targets.get(pos))));
+    for (const [index, row] of rows.entries()) {
+      const pos=positions[index], expected=sales[pos], data=row.data();
+      if (!data || data.position !== pos || expected.pay === pay || expected.pay !== first.pay ||
+          (positions.length > 1 && (!first.ticket || expected.ticket !== first.ticket || expected.stallId)) ||
+          ["id","ticket","date","time","event","stallId","pid","price","qty"].some(key=>data.item[key] !== expected[key]) ||
+          (data.payment?.pay ?? data.item.pay) !== expected.pay) throw Error("conflict");
+      const pastPayments = data.payment ? [...data.pastPayments,data.payment] : [];
+      tx.update(row.ref,{payment:{pay,at:serverTimestamp(),revision:revision+1},pastPayments});
+      if (data.item.stallId) tx.update(doc(ref,"staffOrders",row.id),{correctedPay:pay});
+    }
+    tx.update(ref,{revision:revision+1});
+    return rows.map(row=>row.data());
+  });
+  // Una lectura trae la hora del servidor que comparten todas las líneas.
+  // Si el servidor ya tiene otra versión, el llamador vuelve a sincronizar.
+  const latest = await getDocFromServer(targets.get(positions[0])).catch(()=>null);
+  const payment = latest?.data()?.payment;
+  if (payment?.revision !== revision+1 || payment.pay !== pay) return null;
+  return written.map(data=>journalItem({...data, payment,
+    pastPayments:data.payment ? [...data.pastPayments,data.payment] : []}));
 }
 
 export async function openBusiness(ref, snapshot, active, initial, copy) {

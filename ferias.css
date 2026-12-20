@@ -94,3 +94,28 @@ html[data-theme=dark] #history-lines .sale-minute{background:#483917;color:#ffe4
 .night-setting input.night-cutoff{display:block;max-width:170px;min-height:44px;font-variant-numeric:tabular-nums}
 .night-setting small{display:block;line-height:1.5;margin-bottom:8px}
 #history-lines .sale-night{color:var(--green);font-weight:700}
+
+.history-pay-filter{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin:8px 0 14px}
+#history-payment{width:auto;min-width:172px;max-width:100%;font-size:16px;margin:0}
+#history-lines .fix-pay{font-size:13px;padding:8px;margin-top:8px;min-height:40px;max-width:100%;white-space:normal;color:var(--green);border:1px solid var(--green);line-height:1.25}
+#history-lines .changed-pay{color:var(--green);font-weight:650;white-space:normal}
+#edit-payment{width:min(430px,94vw);max-width:96vw;max-height:92vh;max-height:92dvh;overflow:auto;overscroll-behavior:contain;padding:20px;border:1px solid var(--line);border-radius:20px;background:white;color:var(--ink);font:inherit;overflow-wrap:anywhere}
+#edit-payment::backdrop{background:#061d28a8}
+html[data-theme=dark] #edit-payment{background:#19272e}
+#edit-payment h2{margin:0 0 8px;font-size:22px}
+#edit-payment small{display:block;color:var(--muted);line-height:1.45}
+#edit-payment .payment-ticket{margin-top:16px;max-height:26vh;overflow:auto;font-size:14px;font-variant-numeric:tabular-nums}
+#edit-payment .payment-ticket>div{display:flex;justify-content:space-between;gap:8px;margin-bottom:6px}
+#edit-payment .payment-ticket>div>:last-child{flex-shrink:0}
+#edit-payment .payment-ticket>div:last-child{border-top:1px solid var(--line);padding-top:10px;font-size:16px}
+#edit-payment p{margin:10px 0}
+#edit-payment summary{cursor:pointer;font-weight:650;font-size:14px;color:var(--green);padding:6px 0}
+#edit-payment fieldset{margin:14px 0 10px;border:0;min-width:0;padding:0}
+#edit-payment legend{font-weight:700;padding:0;margin-bottom:8px}
+#edit-payment fieldset div,#edit-payment .payment-actions{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+#edit-payment button{min-height:45px;padding:9px 4px;font-size:14px;line-height:1.35}
+#edit-payment button[aria-pressed=true]{border-color:#077463;background:#e2f6f0;box-shadow:0 0 0 1px #077463 inset;color:#075b50}
+html[data-theme=dark] #edit-payment button[aria-pressed=true]{background:#184c44;color:#c0ffea;border-color:#73e0bc}
+#edit-payment .payment-actions{grid-template-columns:1fr 1.7fr;margin-top:16px}
+#edit-payment button:disabled{opacity:.5;cursor:default}
+@media(max-width:360px){#edit-payment{padding:14px}#edit-payment button{font-size:13px}}

@@ -596,7 +596,7 @@
           </div>
         </article>
 
-        <article id="historial" data-group="En la feria" data-title="Historial y respaldo" data-terms="historial hora de carga recepción servidor mismo minuto packs promociones vendedor día mes año período fechas feria puesto filtros ver ventas registradas reportes informes exportar csv excel descargar respaldo copia de seguridad json">
+        <article id="historial" data-group="En la feria" data-title="Historial y respaldo" data-terms="historial corregir cobro cambiar pago efectivo transferencia tarjeta qr error caja hora de carga recepción servidor mismo minuto packs promociones vendedor día mes año período fechas feria puesto filtros ver ventas registradas reportes informes exportar csv excel descargar respaldo copia de seguridad json">
           <h2 tabindex="-1">Consultar ventas y descargar una copia</h2>
           <p class="lead">Usá el historial para revisar una venta o llevar los datos a una planilla.</p>
           <div class="lesson">
@@ -608,7 +608,7 @@
                 <li>En <b>Ventas registradas</b> vas a ver la hora de carga según el reloj del dispositivo. Para los puestos, <b>Recibida</b> indica cuándo llegó a FeriaApp, en hora argentina. Puede ser más tarde si faltó señal. Las ventas sin hora de carga guardada figuran como <b>Sin hora</b>.</li>
                 <li>Usá <b>Packs</b> para ver las presentaciones de más de una pieza o <b>Varias unidades</b> para incluir también los artículos sueltos vendidos juntos. Por ejemplo, un pack de 3 por $50 se distingue de 3 unidades de $20 por un total de $60.</li>
                 <li><b>Mismo minuto</b> muestra dos o más cobros registrados en el mismo minuto por la misma persona en el mismo puesto. Un carrito cuenta como un cobro. Usá esta información para cotejar los comprobantes con la caja. Los horarios por sí solos no demuestran cuánto se cobró.</li>
-                <li>Estos botones filtran el detalle y su CSV. Los totales de arriba siguen mostrando todo el período y lugar elegidos. Para ver todos los cobros de esa selección, tocá <b>Todas</b>.</li>
+                <li>Estos botones filtran el detalle y su CSV. Los totales de arriba siguen mostrando todo el período y lugar elegidos. Para volver a verlos, elegí <b>Todos los medios</b> y tocá <b>Todas</b>.</li>
                 <li>Tocá <b>Exportar CSV</b> para descargar las ventas o <b>Exportar gastos</b> para ver cuánto corresponde a cada jornada. Ambos archivos respetan los filtros. En las ventas, <b>Fecha</b> indica el día real y <b>Jornada</b> indica en qué caja se sumó. Si todo aparece en una columna, elegí el punto y coma como separador.</li>
               </ol>
               <p class="tip">Para guardar además los productos y gastos, entrá en <b>Configuración → Copia de seguridad → Descargar respaldo JSON</b>. Guardá el archivo en un lugar privado.</p>
@@ -618,6 +618,25 @@
                 <img src="./ayuda/historial.webp" width="716" height="598" alt="Filtros de fecha y feria del historial" loading="lazy">
               </a>
               <figcaption>Filtros de fecha y feria del historial</figcaption>
+            </figure>
+          </div>
+          <div class="lesson">
+            <div>
+              <h3>Corregir el medio de pago de una venta</h3>
+              <p>Si anotaste una transferencia y te pagaron en efectivo, podés corregir el comprobante desde la cuenta del titular. Conectate a internet y sincronizá las ventas pendientes antes de empezar.</p>
+              <ol>
+                <li>En <b>Historial</b>, buscá el día y la feria o el puesto. En <b>Ventas registradas</b>, elegí <b>Transferencia</b> en el filtro de medio de pago.</li>
+                <li>Buscá la operación por su hora, artículo e importe y tocá <b>Corregir cobro</b>. Revisá el total y los artículos del comprobante. Si se cobraron juntos, el cambio se aplica a todos.</li>
+                <li>Elegí <b>Efectivo</b> y confirmá con <b>Cambiar a Efectivo</b>. Si elegiste otra venta, tocá <b>Cancelar</b>.</li>
+                <li>El historial, el resumen de Inicio y las nuevas exportaciones CSV toman el medio corregido. Si la venta es de un puesto, su cierre se actualiza al sincronizar. El vendedor puede consultar su cierre y solo el titular puede corregirlo.</li>
+              </ol>
+              <p class="tip">La corrección mantiene el total vendido, la fecha, la hora y las cantidades de stock. Para ver el medio original y cada cambio con su fecha y hora, elegí <b>Corregidas</b>, abrí <b>Corregir cobro</b> y tocá <b>Ver cambios del titular</b>.</p>
+            </div>
+            <figure>
+              <a href="./ayuda/cobro.webp" aria-label="Ampliar imagen. Cambio de transferencia a efectivo">
+                <img src="./ayuda/cobro.webp" width="732" height="1018" alt="Comprobante de dos artículos con el botón Cambiar a Efectivo" loading="lazy">
+              </a>
+              <figcaption>Corrección del medio de pago de un carrito</figcaption>
             </figure>
           </div>
         </article>

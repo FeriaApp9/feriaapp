@@ -141,6 +141,8 @@ async function send(session, row) {
     if (e.code !== "permission-denied") throw e;
     const previous = await getDocFromServer(ref).catch(() => null);
     if (!previous?.exists() || previous.data().seller !== session.user.uid || previous.data().stall !== stallId) throw e;
+    // Si se perdió la confirmación, el titular pudo corregir el cobro desde entonces.
+    row = {id:row.id, data:previous.data()};
   }
   session.rejected.delete(row.id);
   const state = await staffStorage(session.key, s => sentReceipt(s,row));
