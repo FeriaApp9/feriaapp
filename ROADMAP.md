@@ -1,5 +1,10 @@
 # FeriaApp — hoja de ruta
 
+## Logo y cartel QR en 1.17.0 beta
+
+- Desde **Mi tienda online**, el titular de una tienda publicada puede preparar el cartel con el nombre del comercio y un logo opcional. El QR usa el mismo enlace que **Abrir tienda**. Para conservar los carteles impresos ante un cambio de dominio, hay que mantener la dirección anterior o redirigirla conservando el parámetro `local`.
+- El navegador genera un PDF A5 o A4 con el QR vectorial, una imagen PNG del cartel o el código suelto. La biblioteca qrcode-generator 2.0.4 se sirve con la aplicación. La imagen del logo se procesa en el dispositivo y solo se conserva en ese navegador si el titular lo elige.
+
 ## Imprimibles en 1.16.0 beta
 
 - El titular puede elegir productos, de a uno o por filtro. Un aviso en Inicio resume los pendientes de todas las ferias. Cada unidad vendida desde la activación cuenta una vez, con o sin control de stock. Los packs se cuentan por unidades y las variantes se agrupan en el producto.

@@ -1,14 +1,16 @@
-# Cómo probar FeriaApp 1.13.0 beta
+# Cómo probar FeriaApp 1.17.0 beta
 
 La web se sigue publicando sin compilación. Estas dependencias se usan solamente para las pruebas locales. Usá una copia de trabajo con el historial de Git, Node 22 y Java 17 o posterior.
 
 Desde la carpeta `tests`, en bash, ejecutá
 
 ```sh
-npm install --no-save --package-lock=false --prefix . firebase@10.12.5 @firebase/rules-unit-testing@3.0.4 firebase-tools@13.35.1 playwright-core@1.49.1
+npm install --no-save --package-lock=false --prefix . firebase@10.12.5 @firebase/rules-unit-testing@3.0.4 firebase-tools@13.35.1 playwright-core@1.56.1 jsqr@1.4.0 pngjs@7.0.0
 npx playwright-core install chromium
 node ferias.mjs
 node horas.mjs
+# Para los PDF del cartel se necesitan pdfinfo y pdftoppm (Poppler).
+npx firebase emulators:exec --project demo-feria --only auth,firestore "POSTER_TESTS=1 node integracion.cjs"
 npx firebase emulators:exec --project demo-feria --only auth,firestore "NIGHT_TESTS=1 node integracion.cjs && NIGHT_TESTS=1 STALL_TESTS=1 node integracion.cjs"
 npx firebase emulators:exec --project demo-feria --only auth,firestore "SALE_TESTS=1 node integracion.cjs && LEGACY=1 SALE_TESTS=1 node integracion.cjs"
 npx firebase emulators:exec --project demo-feria --only auth,firestore "FAIR_TESTS=1 node integracion.cjs && LEGACY=1 FAIR_TESTS=1 node integracion.cjs"
@@ -17,6 +19,7 @@ npx firebase emulators:exec --project demo-feria --only auth,firestore "node reg
 
 También se puede indicar la ruta de un Chromium ya instalado mediante `CHROMIUM_PATH`. Los emuladores usan los puertos locales 8790 y 9099. El servidor de prueba usa el 8912. Cada script carga sus reglas en el emulador antes de crear los datos de prueba. Los rechazos de permisos durante las pruebas negativas son esperables. La ejecución completa debe terminar con código 0.
 
+- `POSTER_TESTS=1` prueba una tienda de ejemplo antes y después de publicarla. Decodifica el QR de las imágenes PNG y los PDF A4 y A5, abre el catálogo como comprador y verifica el recuerdo local y la eliminación del logo.
 - `NIGHT_TESTS=1` verifica la hora de corte, la última madrugada, las ventas sin conexión, los filtros y el CSV al desactivar el horario. Con `STALL_TESTS=1` compara dos puestos con distinto horario y comprueba el cierre del vendedor antes y después de sincronizar. `ferias.mjs` también cubre días salteados, años bisiestos, cambio de año y orden por hora real.
 - `horas.mjs` prueba el cambio de día, la hora argentina del servidor, los datos anteriores y la agrupación por minuto, puesto, vendedor y comprobante. `STALL_TESTS=1` verifica las horas sin señal y al sincronizar, la cantidad por pack y el CSV. `SALE_TESTS=1` comprueba que un carrito de varias líneas conserva una única hora de cobro.
 - `ferias.mjs` verifica fechas, centavos, ediciones con un mismo nombre y filtros. `FAIR_TESTS=1` prueba el calendario, los gastos compartidos e individuales, los resultados, la exportación filtrada, el cambio de lugar y la persistencia. Con el esquema 2 también prueba una venta sin señal y la sincronización posterior. `GUIDE_SHOTS=1` genera las capturas locales de la guía en `/tmp`.

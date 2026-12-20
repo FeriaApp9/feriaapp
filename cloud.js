@@ -638,6 +638,11 @@ $("shop-rename").onclick=()=>{
   <p><a href="${esc(link.href)}" target="_blank" rel="noopener">Abrir tienda</a>
    <button type="button" id="shop-copy">Copiar enlace</button></p>`)
  $("shop-copy").onclick=()=>navigator.clipboard.writeText(link.href).then(()=>aviso("Enlace copiado")).catch(()=>solicitar("Copiá tu enlace",link.href))
+ const anchor=$("shop-rename"),ownerUid=user.uid
+ import("./logo-tienda.js").then(({mountPoster})=>{
+   if(anchor.isConnected && user?.uid===ownerUid)
+     mountPoster(anchor,{uid:ownerUid,link:link.href,name:db.name,color:old.color,published:shopReady&&old.published})
+ }).catch(()=>{if(anchor.isConnected)anchor.insertAdjacentHTML("afterend","<p>Conectate y volvé a abrir Mi tienda online para cargar el cartel QR.</p>")})
  const formEl=$("form"),root=$("shop-products")
  const rows=[...root.querySelectorAll("[data-shop-product]")].map((input,i)=>({input,button:input.closest("label"),p:products[i]}))
  const matches=$("shop-matches"),all=$("shop-all"),none=$("shop-none")

@@ -1,0 +1,23 @@
+#shop-poster{margin:16px 0;border:1px solid var(--line);border-radius:15px;overflow:hidden;--paper-accent:#096858;--paper-tint:#e8f7f3}
+html[data-theme=dark] #shop-poster{--paper-accent:#a5ead4;--paper-tint:#1d423f}
+#shop-poster summary{display:flex;gap:10px;align-items:center;cursor:pointer;list-style:none;padding:15px;background:var(--paper-tint);color:var(--paper-accent);font-weight:750}
+#shop-poster summary::-webkit-details-marker{display:none}
+#shop-poster summary svg{width:24px;height:24px;stroke:currentColor;fill:none;stroke-width:1.8}
+#shop-poster summary:after{content:"";width:8px;height:8px;border-right:2px solid;border-bottom:2px solid;transform:rotate(45deg);margin:-4px 4px 0 auto}
+#shop-poster[open] summary:after{transform:rotate(225deg);margin-top:4px}
+.poster-body{display:grid;grid-template-columns:minmax(0,1fr) minmax(220px,35%);gap:20px;align-items:start;padding:18px}
+.poster-tools{min-width:0}
+.poster-tools small,.poster-tools strong{display:block}
+.poster-tools small{line-height:1.5;margin:6px 0 12px}
+.poster-tools button{font-size:14px;padding:10px 12px;min-height:44px}
+.poster-logo,.poster-row,#shop-poster .poster-remember{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+#view #poster-remember{width:20px;min-height:20px;height:20px;margin:0;accent-color:var(--green)}
+#poster-brand{width:70px;height:55px;object-fit:contain;background:white;border:1px solid var(--line);padding:3px;border-radius:10px}
+#poster-downloads{border-top:1px solid var(--line);margin-top:15px;padding-top:15px}
+#poster-pdf{width:100%;background:#087566;color:white;border-color:#087566}
+.poster-row{margin:8px 0 12px}
+.poster-row button{flex:1;min-width:105px}
+#poster-preview{border-radius:12px;background:#e6eeec;padding:16px;display:flex;align-items:center;justify-content:center;align-self:stretch}
+#poster-preview canvas{width:100%;height:auto;max-width:300px;box-shadow:0 3px 10px #143e3c2b;display:block}
+#poster-message:not(:empty){background:var(--paper-tint);color:var(--paper-accent);border-radius:8px;padding:11px;font-size:14px;margin:10px 0;overflow-wrap:anywhere}
+@media(max-width:670px){.poster-body{grid-template-columns:1fr;gap:10px;padding:13px}.poster-tools button{padding:9px}#poster-preview canvas{max-width:235px}}
