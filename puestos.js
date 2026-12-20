@@ -456,7 +456,7 @@ export function stallsScreen(view, {ref, state, sub, split, online, email, revis
       const prompt = clear ?
         "¿Quitar las miniaturas de " + s.name + "? Las fotos públicas seguirán visibles con conexión." :
         "¿Compartir las fotos de " + sources.length + " productos de " + s.name + " con " + s.employee +
-        " (" + s.email + ")? Incluye fotos privadas. Podrá guardar miniaturas para vender sin señal durante 24 horas. Los originales siguen en tu Drive.";
+        " (" + s.email + ")? Incluye fotos privadas. Podrá guardar miniaturas para vender sin señal durante 24 horas. Solo se comparten copias reducidas.";
       if (!await confirmar(prompt) || saving || !item.isConnected) return;
       saving = true;
       host.inert = true;
@@ -492,7 +492,7 @@ export function stallsScreen(view, {ref, state, sub, split, online, email, revis
           await Promise.all([prepare(),prepare(),prepare()]);
           if (!item.isConnected) return;
           if (count < shared || !count) {
-            progress.textContent = "No se pudieron recuperar las fotos. Se conservó la selección anterior. Conectá Drive y volvé a intentar.";
+            progress.textContent = "No se pudieron recuperar las fotos. Se conservó la selección anterior. Revisá la conexión. Si la foto viene de Drive, conectá esa cuenta.";
             return;
           }
         }
@@ -507,7 +507,7 @@ export function stallsScreen(view, {ref, state, sub, split, online, email, revis
         await list();
         status.textContent = clear ? "Miniaturas quitadas de " + s.name + "." :
           s.name + " · Miniaturas compartidas: " + count + " de " + sources.length +
-          (count < sources.length ? ". Para las restantes, conectá Drive desde Fotos del puesto y repetí la operación." : ".");
+          (count < sources.length ? ". Revisá la conexión y repetí la operación. Para fotos de Drive, conectá esa cuenta." : ".");
         status.scrollIntoView({block:"nearest"});
       } catch (error) { showError(error); }
       finally {

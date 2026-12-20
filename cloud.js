@@ -1,3 +1,4 @@
+import {direct, nextPhoto, photoFields, localPicker, compressPhoto, sendDirect} from "./foto-directa.js";
 import {balanceStatus, freeUnits, reservedUnits} from "./stock-puestos.js";
 import {accountContractLink, contractLink, rememberInvitation, showInvitation} from "./referidos.js";
 import {calendar, editFair, eventForSale, eventLabel, fairCutoff, fairInfo, fairMoment, portions, setFair, shortDate, showExpenses} from "./ferias.js";
@@ -231,7 +232,7 @@ async function save(next, unpublishId = null, assignment = null, contact = null)
     return false;
   }
   const owner = user.uid;
-  const syncShop = shopReady || unpublishId !== null || (revision > 0 && next.name !== db.name);
+  const syncShop = shopReady || tab==="Productos" || unpublishId !== null || (revision > 0 && next.name !== db.name);
   busy = true;
   $("view").inert = true;
   try {
@@ -373,7 +374,7 @@ function refreshQuota() {
     const form = $("form");
     const atLimit = db.products.length >= capacity(sub?.plan);
     form.querySelector("button.primary").disabled =
-      (!edit && !form.dataset.template && atLimit) || $("pick-photo").disabled;
+      (!edit && !form.dataset.template && atLimit) || $("photo-fields").disabled || $("pick-photo").disabled;
   }
 }
 
@@ -459,8 +460,8 @@ function checkEventDay() {
 document.addEventListener("visibilitychange", checkEventDay);
 setInterval(checkEventDay, 60000);
 function hasCopy(p){return !!p.photo?.id&&(p.cloudPhotoId===p.photo.id||p.publicPhotoId===p.photo.id)}
-function photoMarkup(p){return p.photo?.id?'<img class="drive-photo" data-drive-id="'+esc(p.photo.id)+'" data-cloud-pid="'+esc(p.id&&hasCopy(p)?p.id:"")+'" alt="Foto del producto" hidden><small data-photo-fallback>Foto de Drive</small>':navIcon("Productos")}
-function hydratePhotos(root=$("view")){const u=user;if(!u)return;root.querySelectorAll("img[data-drive-id]").forEach(async img=>{try{let url;if(img.dataset.cloudPid){try{url=await privateImage(u,img.dataset.cloudPid,img.dataset.driveId)}catch(e){if(!Drive.connected())throw e}}if(!url){if(!Drive.connected())return;url=await Drive.imageURL(img.dataset.driveId)}if(!img.isConnected||user?.uid!==u.uid)return;img.src=url;img.hidden=false;const f=img.nextElementSibling;if(f?.hasAttribute("data-photo-fallback"))f.hidden=true}catch(e){if(img.isConnected){img.hidden=true;const f=img.nextElementSibling;if(f?.hasAttribute("data-photo-fallback")){f.hidden=false;f.textContent="Foto no disponible: revisá la cuenta de Drive"}}}})}
+function photoMarkup(p){return p.photo?.id?'<img class="drive-photo" data-drive-id="'+esc(p.photo.id)+'" data-cloud-pid="'+esc(p.id&&hasCopy(p)?p.id:"")+'" alt="Foto del producto" hidden><small data-photo-fallback>' + (direct(p.photo.id) ? 'Foto de FeriaApp' : 'Foto de Drive') + '</small>':navIcon("Productos")}
+function hydratePhotos(root=$("view")){const u=user;if(!u)return;root.querySelectorAll("img[data-drive-id]").forEach(async img=>{try{let url;if(img.dataset.cloudPid){try{url=await privateImage(u,img.dataset.cloudPid,img.dataset.driveId)}catch(e){if(direct(img.dataset.driveId)||!Drive.connected())throw e}}if(!url){if(direct(img.dataset.driveId)||!Drive.connected())return;url=await Drive.imageURL(img.dataset.driveId)}if(!img.isConnected||user?.uid!==u.uid)return;img.src=url;img.hidden=false;const f=img.nextElementSibling;if(f?.hasAttribute("data-photo-fallback"))f.hidden=true}catch(e){if(img.isConnected){img.hidden=true;const f=img.nextElementSibling;if(f?.hasAttribute("data-photo-fallback")){f.hidden=false;f.textContent=direct(img.dataset.driveId)?"Foto no disponible. Revisá la conexión.":"Foto no disponible: revisá la cuenta de Drive"}}}})}
 function photoConnect(root){const b=root.querySelector("[data-connect-drive]");if(b){Drive.prepare().catch(()=>{});b.textContent=b.dataset.compact||"Conectar / cambiar cuenta de Drive";b.onclick=async()=>{b.disabled=true;try{Drive.clearDrive();await Drive.connect();hydratePhotos(root);if(b.isConnected)b.textContent=b.dataset.compact||"Cambiar cuenta de Drive"}catch(e){if(b.isConnected)aviso(e.message)}finally{b.disabled=false}}}hydratePhotos(root)}
 function saleCost(s){return s.cost*s.qty+(Number.isSafeInteger(s.packaging?.total)&&s.packaging.total>=0?s.packaging.total:0)}
 function categoryList(){return [...new Set(["General",...activeProducts().map(p=>p.cat),...db.sales.map(s=>s.cat)].filter(Boolean))].sort((a,b)=>a.localeCompare(b,"es"))}
@@ -468,11 +469,74 @@ function saleCategory(s){return s.cat||db.products.find(p=>p.id===s.pid)?.cat||"
 function categoryReport(sales){const groups=new Map();for(const s of sales){const cat=saleCategory(s),g=groups.get(cat)||{cat,qty:0,rev:0,cost:0};g.qty+=unitsSold(s);g.rev+=s.price*s.qty;g.cost+=saleCost(s);groups.set(cat,g)}return groups.size?table(["Categoría","Unidades","Ingresos","Ganancia bruta"],[...groups.values()].sort((a,b)=>b.rev-a.rev).map(g=>[esc(g.cat),g.qty,m(g.rev),m(g.rev-g.cost)])):'<p class="empty">Todavía no hay ventas.</p>'}
 
 
-async function optimizedPhoto(id){const src=await Drive.imageURL(id);const img=new Image();img.src=src;await img.decode();let scale=Math.min(1,800/Math.max(img.naturalWidth,img.naturalHeight));const canvas=document.createElement("canvas");for(let i=0;i<8;i++){canvas.width=Math.max(1,Math.round(img.naturalWidth*scale));canvas.height=Math.max(1,Math.round(img.naturalHeight*scale));const ctx=canvas.getContext("2d");ctx.fillStyle="#fff";ctx.fillRect(0,0,canvas.width,canvas.height);ctx.drawImage(img,0,0,canvas.width,canvas.height);for(const format of ["image/webp","image/jpeg"]){for(const q of [.82,.68,.5,.35]){const blob=await new Promise(ok=>canvas.toBlob(ok,format,q));if(blob?.type===format&&blob.size<=150000)return blob}}scale*=.75}throw Error("No se pudo comprimir la imagen")}
+async function optimizedPhoto(id) {
+  if (direct(id)) throw Error("Volvé a elegir la foto desde Productos.");
+  return compressPhoto(await Drive.imageURL(id));
+}
+
+// La reserva sólo guarda un identificador. La foto previa conserva su autorización
+// hasta que el archivo nuevo esté en R2 y se confirme la segunda transacción.
+const retries = new Map();
+function photoResult(row, message, retry=false) {
+  if (tab!=="Productos") return;
+  const area=$("product-catalog");
+  if (!area) return;
+  const notice=document.createElement("p");
+  notice.setAttribute("role","status");
+  notice.id="photo-result";
+  notice.textContent=message+" ";
+  const link=document.createElement("button");
+  link.type="button";
+  if (retry) {
+    link.textContent="Reintentar subida";
+    link.id="retry-photo";
+    link.onclick=()=>{if(!busy && !loading && !edit)finishDirect(user,row);};
+    notice.append(link);
+  } else if (shop?.published) {
+    notice.append(shop.selected.includes(row.id)?"Publicala para que aparezca en la tienda. ":"Seleccioná este producto en la tienda para poder publicar su foto. ");
+    link.textContent="Ir a Mi tienda online";
+    link.id="shop-open-photos";
+    link.onclick=()=>change("Mi tienda online");
+    notice.append(link);
+  }
+  $("photo-result")?.remove();
+  area.prepend(notice);
+  notice.scrollIntoView({block:"nearest"});
+}
+async function finishDirect(owner,row) {
+  const version=row.photoUpload;
+  const blob=retries.get(version);
+  if (user!==owner || !owner || !blob || busy || loading) return;
+  const current=()=>user===owner && !locked() && activeProducts().some(x=>x.id===row.id && x.photoUpload===version);
+  if (!current()) return aviso("Actualizá los productos y revisá la foto.");
+  busy=true;
+  $("view").inert=true;
+  photoResult(row,"Producto guardado. Subiendo la foto…");
+  let error="";
+  try {
+    await sendDirect(owner,row.id,version,blob);
+  } catch(e) { error=e.message; }
+  finally { busy=false; $("view").inert=false; }
+  if (!current()) return;
+  if (!error) {
+    const next=structuredClone(db), item=next.products.find(x=>x.id===row.id);
+    item.photo={id:version,name:"Foto de FeriaApp",source:"device"};
+    item.cloudPhotoId=version;
+    delete item.publicPhotoId;
+    delete item.photoUpload;
+    if (await save(next)) {
+      retries.delete(version);
+      if (user===owner) photoResult(item,"Producto guardado con foto privada.");
+      return;
+    }
+    error="No se confirmó la asociación de la foto.";
+  }
+  if (current()) photoResult(row,"Producto guardado. La foto nueva quedó pendiente. "+error,true);
+}
 function photoStatus(msg){const el=$("shop-photo-status");if(el)el.textContent=msg}
 async function uploadPhotoCopy(u,p){const blob=await optimizedPhoto(p.photo.id);if(user?.uid!==u.uid||locked())throw Error("Sesión o suscripción cambiada");const token=await u.getIdToken();const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),30000);try{const r=await fetch(PHOTO_SERVICE+"/foto/"+encodeURIComponent(u.uid)+"/"+encodeURIComponent(p.id),{method:"PUT",headers:{Authorization:"Bearer "+token,"Content-Type":blob.type},body:blob,signal:controller.signal});const j=await r.json().catch(()=>({}));if(!r.ok||j.ok!==true)throw Error("HTTP "+r.status+" "+(j.error||""));return p.photo.id}finally{clearTimeout(timer)}}
 async function storeProductPhoto(u,row){if(!row.photo?.id||hasCopy(row)||user?.uid!==u.uid||locked())return;busy=true;try{await uploadPhotoCopy(u,row)}catch(e){aviso("Producto guardado. La copia privada quedó pendiente: "+e.message);return}finally{busy=false}if(user?.uid!==u.uid)return;const next=structuredClone(db),p=next.products.find(x=>x.id===row.id&&x.photo?.id===row.photo.id);if(!p)return;p.cloudPhotoId=row.photo.id;if(!await save(next))aviso("La copia se subió, pero no se confirmó en Firebase. Podés reintentar desde Mi tienda online.")}
-async function publishPhotos(){if(busy||locked()||!user||!shopReady||!shop?.published){photoStatus("Primero guardá y publicá la tienda.");return}const u=user,selected=new Set(shop.selected),items=activeProducts().filter(p=>selected.has(p.id)&&p.photo?.id&&p.publicPhotoId!==p.photo.id).slice(0,500);if(!items.length){photoStatus("No hay fotos nuevas pendientes de publicación.");return}if(!await confirmar("¿Publicar las fotos de "+items.length+" productos para que las vea cualquier comprador?"))return;busy=true;const btn=$("shop-photos");btn.disabled=true;const uploaded=new Map(),errors=[];try{let driveReady=Drive.connected();for(const p of items){if(user?.uid!==u.uid||locked())throw Error("Sesión o suscripción cambiada");try{if(!hasCopy(p)){photoStatus("Recuperando foto de "+p.name+" desde Drive…");if(!driveReady){await Drive.connect();driveReady=true}await uploadPhotoCopy(u,p)}uploaded.set(p.id,p.photo.id)}catch(e){errors.push(p.name+": "+e.message)}}}catch(e){errors.push(e.message)}finally{busy=false;btn.disabled=false}if(user?.uid!==u.uid)return;const next=structuredClone(db);let done=0;for(const p of next.products){if(uploaded.has(p.id)&&uploaded.get(p.id)===p.photo?.id){p.cloudPhotoId=p.photo.id;p.publicPhotoId=p.photo.id;done++}}const saved=done?await save(next):false;const msg=(saved?done+" fotos publicadas.":done?"No se confirmó la publicación en Firebase.":"No se publicaron fotos.")+(errors.length?"\n"+errors.join("\n"):"");photoStatus(msg);aviso(msg)}
+async function publishPhotos(){if(busy||locked()||!user||!shopReady||!shop?.published){photoStatus("Primero guardá y publicá la tienda.");return}const u=user,selected=new Set(shop.selected),items=activeProducts().filter(p=>selected.has(p.id)&&p.photo?.id&&p.publicPhotoId!==p.photo.id).slice(0,500);if(!items.length){photoStatus("No hay fotos nuevas pendientes de publicación.");return}if(!await confirmar("¿Publicar las fotos de "+items.length+" productos para que las vea cualquier comprador?"))return;busy=true;const btn=$("shop-photos");btn.disabled=true;const uploaded=new Map(),errors=[];try{let driveReady=Drive.connected();for(const p of items){if(user?.uid!==u.uid||locked())throw Error("Sesión o suscripción cambiada");try{if(!hasCopy(p)){if(direct(p.photo.id))throw Error("Revisá la foto en Productos.");photoStatus("Recuperando foto de "+p.name+" desde Drive…");if(!driveReady){await Drive.connect();driveReady=true}await uploadPhotoCopy(u,p)}uploaded.set(p.id,p.photo.id)}catch(e){errors.push(p.name+": "+e.message)}}}catch(e){errors.push(e.message)}finally{busy=false;btn.disabled=false}if(user?.uid!==u.uid)return;const next=structuredClone(db);let done=0;for(const p of next.products){if(uploaded.has(p.id)&&uploaded.get(p.id)===p.photo?.id){p.cloudPhotoId=p.photo.id;p.publicPhotoId=p.photo.id;done++}}const saved=done?await save(next):false;const msg=(saved?done+" fotos publicadas.":done?"No se confirmó la publicación en Firebase.":"No se publicaron fotos.")+(errors.length?"\n"+errors.join("\n"):"");photoStatus(msg);aviso(msg)}
 function phoneField(id, required = false) {
   const phone = shop?.phone || "";
   const mustFill = required || !!phone;
@@ -830,7 +894,7 @@ function optionsEditor(p){
   $("template-name").required=true
   track.closest("label").hidden=$("tracking-info").hidden=true
   $("form").querySelector("h2").textContent="Editar plantilla"
-  $("form").querySelectorAll("#template-panel button,#template,#pick-photo,#remove-photo,#photo-preview,#photo-status").forEach(x=>x.hidden=true)
+  $("form").querySelectorAll("#template-panel button,#template,#photo-fields").forEach(x=>x.hidden=true)
   $("name").closest("label").hidden=true;$("name").disabled=true
   $("template-name").closest("label").firstChild.textContent="Nombre de la plantilla"
   $("template-panel").querySelectorAll("small").forEach(x=>x.hidden=true)
@@ -1350,9 +1414,9 @@ if(tab==="Puestos"){
     if(user!==owner||locked())throw Error("session")
     if(hasCopy(p)){
       try{return await privateImage(owner,p.id,p.photo.id)}
-      catch(error){if(!Drive.connected())throw error}
+      catch(error){if(direct(p.photo.id)||!Drive.connected())throw error}
     }
-    if(user!==owner||!Drive.connected())throw Error("drive")
+    if(direct(p.photo.id)||user!==owner||!Drive.connected())throw Error("drive")
     return Drive.imageURL(p.photo.id)
   }
   refreshStalls = stallsScreen(v, {ref:businessRef(user.uid), state:db, sub, split, online:navigator.onLine && !offline && !pending,
@@ -1361,26 +1425,77 @@ if(tab==="Puestos"){
   return
 }
 if(tab==="Inicio"){const today=currentDay();let sales=db.sales.filter(s=>s.date===today),ex=db.expenses.flatMap(portions).filter(s=>s.date===today),rev=sum(sales,s=>s.price*s.qty),cost=sum(sales,s=>saleCost(s)),expenses=sum(ex,s=>s.amount);let groups={};db.sales.forEach(s=>{let g=groups[JSON.stringify([s.pid,s.optionLabel||""])]||(groups[JSON.stringify([s.pid,s.optionLabel||""])]={name:titleOf(s),qty:0,profit:0,cost:0});g.qty+=unitsSold(s);g.cost+=saleCost(s);g.profit+=(s.price*s.qty-saleCost(s))});v.innerHTML='<h2>'+ (fairCutoff(db) ? 'Jornada del '+shortDate(today) : 'Hoy · '+today) +'</h2><div class="grid">'+tile("Ingresos",m(rev))+tile("Costo vendido",m(cost))+tile("Ganancia bruta",m(rev-cost))+tile("Ganancia sobre costo",pct(rev-cost,cost))+tile("Gastos",m(expenses))+tile("Resultado",m(rev-cost-expenses))+tile("Resultado sobre costos y gastos",pct(rev-cost-expenses,cost+expenses))+tile("Unidades",sum(sales,unitsSold))+'</div><section id="inventory"></section><section><h2>Cobros de la jornada</h2>'+table(["Medio","Total"],payments.map(p=>[p,m(sum(sales.filter(s=>s.pay===p),s=>s.price*s.qty))]))+'</section><section><h2>Ventas por categoría · Jornada</h2>'+categoryReport(sales)+'</section><section><h2>Ventas por categoría · Histórico</h2>'+categoryReport(db.sales)+'</section><section><h2>Productos más vendidos · Histórico</h2>'+table(["Artículo","Unidades","Ganancia bruta","% sobre costo"],Object.values(groups).sort((a,b)=>b.qty-a.qty).map(g=>[esc(g.name),g.qty,m(g.profit),pct(g.profit,g.cost)]))+'</section>';inventoryPanel();return}
-if(tab==="Productos"){const base=defaultLimit();let p=activeProducts().find(x=>x.id===edit)||{},draftPhoto=p.photo||null;form('<h2>'+(edit?"Editar":"Nuevo")+' producto</h2>'+field("Nombre","name","text",p.name)+('<label>Categoría<select id="cat-select">'+categoryList().map(c=>'<option value="'+esc(c)+'" '+(c===(p.cat||"General")?"selected":"")+'>'+esc(c)+'</option>').join("")+'<option value="">＋ Agregar nueva categoría</option></select></label><label id="cat-new-label" hidden>Nueva categoría<input id="cat" maxlength="100" placeholder="Ej. Abanicos" value="'+esc(p.cat||"General")+'"></label>')+'<div id="options-editor"></div>'+field("Costo unitario ($)" ,"cost","number",(p.cost||0)/100,'min="0" step=".01"')+field("Costo adicional ($)","extra","number",(p.extra||0)/100,'min="0" step=".01"')+field("Precio de venta ($)","price","number",(p.price||0)/100,'min="0" step=".01"')+field(p.stallStock?"Stock total, incluidos los puestos":"Stock disponible","stock","number",p.stock||0,'min="0" step="1"')+'<div class="drive-tools"><button type="button" id="pick-photo">Elegir / subir foto desde Drive</button><button type="button" id="remove-photo">Quitar foto</button></div><div id="photo-preview" class="drive-preview"></div><small id="photo-status" class="drive-status"></small><label>Ganancia deseada sobre costo (%)<input id="markup" type="number" step="any" min="-100" placeholder="Ej. 300"></label><p id="calc"></p>',async()=>{const owner=user;let row={id:edit||uid(),name:$("form").dataset.template||$("name").value.trim(),cat:$("cat").value.trim(),cost:num("cost"),extra:num("extra"),price:num("price"),stock:Number($("stock").value)};if(!row.name||!row.cat){aviso("Ingresá nombre y categoría");return}row.cat=categoryList().find(c=>c.toLocaleLowerCase("es")===row.cat.toLocaleLowerCase("es"))||row.cat;if(draftPhoto){row.photo=draftPhoto;if(p.publicPhotoId===draftPhoto.id)row.publicPhotoId=p.publicPhotoId;if(p.cloudPhotoId===draftPhoto.id)row.cloudPhotoId=p.cloudPhotoId;}let n=structuredClone(db);try{if(!await applyOptions(row,n))return}catch(e){aviso(e.message);return}if($("form").dataset.template){await save(n);return}n.products=n.products.filter(x=>x.id!==row.id).concat(row);
+if(tab==="Productos"){const base=defaultLimit();let p=activeProducts().find(x=>x.id===edit)||{},draftPhoto=p.photo||null,localBlob=null,choosing=0;form('<h2>'+(edit?"Editar":"Nuevo")+' producto</h2>'+field("Nombre","name","text",p.name)+('<label>Categoría<select id="cat-select">'+categoryList().map(c=>'<option value="'+esc(c)+'" '+(c===(p.cat||"General")?"selected":"")+'>'+esc(c)+'</option>').join("")+'<option value="">＋ Agregar nueva categoría</option></select></label><label id="cat-new-label" hidden>Nueva categoría<input id="cat" maxlength="100" placeholder="Ej. Abanicos" value="'+esc(p.cat||"General")+'"></label>')+'<div id="options-editor"></div>'+field("Costo unitario ($)" ,"cost","number",(p.cost||0)/100,'min="0" step=".01"')+field("Costo adicional ($)","extra","number",(p.extra||0)/100,'min="0" step=".01"')+field("Precio de venta ($)","price","number",(p.price||0)/100,'min="0" step=".01"')+field(p.stallStock?"Stock total, incluidos los puestos":"Stock disponible","stock","number",p.stock||0,'min="0" step="1"')+photoFields+'<label>Ganancia deseada sobre costo (%)<input id="markup" type="number" step="any" min="-100" placeholder="Ej. 300"></label><p id="calc"></p>',async()=>{if(busy||loading||$("photo-fields").disabled||$("pick-photo").disabled)return;const owner=user;let row={id:edit||uid(),name:$("form").dataset.template||$("name").value.trim(),cat:$("cat").value.trim(),cost:num("cost"),extra:num("extra"),price:num("price"),stock:Number($("stock").value)};if(!row.name||!row.cat){aviso("Ingresá nombre y categoría");return}row.cat=categoryList().find(c=>c.toLocaleLowerCase("es")===row.cat.toLocaleLowerCase("es"))||row.cat;if(localBlob)row.photoUpload=nextPhoto(p.photo?.id);
+ if(draftPhoto){row.photo=draftPhoto;if(p.publicPhotoId===draftPhoto.id)row.publicPhotoId=p.publicPhotoId;if(p.cloudPhotoId===draftPhoto.id)row.cloudPhotoId=p.cloudPhotoId;}let n=structuredClone(db);try{if(!await applyOptions(row,n))return}catch(e){aviso(e.message);return}if($("form").dataset.template){await save(n);return}n.products=n.products.filter(x=>x.id!==row.id).concat(row);
  const editing=edit
  edit=null
  if(await save(n)){
-  if(owner&&row.photo?.id&&!hasCopy(row))await storeProductPhoto(owner,row)
-  if(owner===user&&tab==="Productos"&&!edit&&row.photo?.id&&row.photo.id!==p.photo?.id&&shop?.published){
-   const area=$("product-catalog")
-   if(area){
-    area.insertAdjacentHTML("afterbegin",`<p role="status">Foto guardada. ${shop.selected.includes(row.id)?"Publicala para que aparezca en la tienda.":"Seleccioná este producto en la tienda para poder publicar su foto."}
-     <button type="button" id="shop-open-photos">Ir a Mi tienda online</button></p>`)
-    $("shop-open-photos").onclick=()=>change("Mi tienda online")
+  retries.delete(p.photoUpload)
+  if(localBlob&&owner===user){
+   retries.set(row.photoUpload,localBlob)
+   await finishDirect(owner,row)
+  }else{
+   if(owner&&row.photo?.id&&!direct(row.photo.id)&&!hasCopy(row))await storeProductPhoto(owner,row)
+   if(owner===user&&tab==="Productos"&&!edit&&row.photo?.id&&row.photo.id!==p.photo?.id&&shop?.published){
+    photoResult(row,"Foto vinculada.")
    }
   }
   if(owner===user&&tab==="Productos"&&!edit&&$("form")?.parentElement.hidden){
    $("product-catalog")?.scrollIntoView({block:"start"})
   }
  }else if(photoForm.isConnected)edit=editing},"Guardar producto");$("cat-select").onchange=()=>{const c=$("cat-select").value;$("cat-new-label").hidden=!!c;$("cat").value=c;$("cat").required=!c;if(!c)$("cat").focus()};function calc(source){const c=num("cost")+num("extra");if(source==="markup"&&c>0&&$("markup").value!==""&&$("markup").validity.valid){const target=Math.round(c*(1+Number($("markup").value)/100));if(Number.isSafeInteger(target)&&target>=0)$("price").value=target/100}const p=num("price"),g=p-c;if(source!=="markup")$("markup").value=c>0?String(Number((g/c*100).toFixed(6))):"";$("calc").textContent="Costo total: "+m(c)+" · Ganancia unitaria: "+m(g)+" · Ganancia sobre costo: "+pct(g,c)+" · Margen sobre venta: "+pct(g,p)}$("form").oninput=e=>calc(e.target.id);calc();
- const applyOptions=optionsEditor(p);const photoForm=$("form");function showDraft(){if(!photoForm.isConnected)return;$("photo-preview").innerHTML=draftPhoto?photoMarkup({...p,photo:draftPhoto}):"";$("photo-status").textContent=draftPhoto?draftPhoto.name:"Sin fotografía (opcional)";hydratePhotos($("photo-preview"))}
- Drive.prepare().catch(()=>{});showDraft();$("pick-photo").onclick=async()=>{const btn=$("pick-photo"),u=user?.uid;btn.disabled=true;const submit=photoForm.querySelector('button.primary');if(submit)submit.disabled=true;try{const photo=await Drive.selectPhoto();if(photo&&photoForm.isConnected&&user?.uid===u&&!locked()){await Drive.imageURL(photo.id);if(!photoForm.isConnected||user?.uid!==u)return;draftPhoto=photo;photoForm.dataset.dirty="true";showDraft();hydratePhotos(v)}}catch(e){if(photoForm.isConnected)$("photo-status").textContent=e.message}finally{btn.disabled=false;if(photoForm.isConnected)refreshQuota()}};$("remove-photo").onclick=()=>{draftPhoto=null;photoForm.dataset.dirty="true";showDraft()};
- catalogPanel(v,base);mountQuota(v);return}
+ const applyOptions=optionsEditor(p),photoForm=$("form")
+ function showDraft(){
+  if(!photoForm.isConnected)return
+  $("photo-preview").innerHTML=draftPhoto?photoMarkup({...p,photo:draftPhoto}):""
+  $("remove-photo").hidden=!draftPhoto
+  $("photo-status").textContent=draftPhoto?draftPhoto.name:"Sin foto"
+  hydratePhotos($("photo-preview"))
+ }
+ function cancelDrive(){
+  choosing++
+  if($("pick-photo").disabled){Drive.clearDrive();$("pick-photo").disabled=false}
+  refreshQuota()
+ }
+ showDraft()
+ if(p.photoUpload)$("photo-status").textContent="La última subida quedó pendiente. Volvé a elegir la foto."
+ localPicker(photoForm,blob=>{
+  cancelDrive()
+  draftPhoto=p.photo||null
+  localBlob=blob
+ },refreshQuota)
+ Drive.prepare().catch(()=>{})
+ $("pick-photo").onclick=async()=>{
+  const btn=$("pick-photo"),owner=user,selection=++choosing
+  const same=()=>selection===choosing&&photoForm.isConnected&&user===owner&&!locked()
+  btn.disabled=true
+  refreshQuota()
+  $("photo-status").textContent="Esperando a Google Drive… También podés elegir una foto del dispositivo."
+  try{
+   const photo=await Drive.selectPhoto()
+   if(!same())return
+   if(!photo){$("photo-status").textContent="Se conservó la selección anterior.";return}
+   await Drive.imageURL(photo.id)
+   if(!same())return
+   draftPhoto=photo
+   localBlob=null
+   photoForm.dataset.dirty="true"
+   showDraft()
+   hydratePhotos(v)
+  }catch(e){if(same())$("photo-status").textContent=e.message}
+  finally{if(same()){btn.disabled=false;refreshQuota()}}
+ }
+ $("remove-photo").onclick=()=>{
+  cancelDrive()
+  localBlob=null
+  draftPhoto=null
+  photoForm.dataset.dirty="true"
+  showDraft()
+ }
+ catalogPanel(v,base);mountQuota(v)
+ const waiting=!edit&&activeProducts().find(x=>x.photoUpload&&retries.has(x.photoUpload))
+ if(waiting)photoResult(waiting,"Foto pendiente para "+waiting.name+".",true)
+ return}
 if(tab==="Vender"){showSales(v);return}
 if(tab==="Historial"){
  historyFilter ??= historySelection(currentDay());
@@ -1714,6 +1829,7 @@ onAuthStateChanged(auth, u => {
   $("stock-notice")?.remove();
   Drive.clearDrive();
   clearPrivatePhotos();
+  retries.clear();
   shop = null;
   shopReady = false;
   if (stopSub) stopSub();

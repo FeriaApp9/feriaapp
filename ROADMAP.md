@@ -1,5 +1,11 @@
 # FeriaApp — hoja de ruta
 
+## Fotos desde el dispositivo en 1.15.0 beta
+
+- Al crear o editar un producto, **Elegir foto** abre la galería o los archivos. **Sacar foto** permite usar la cámara del celular. Se conserva el selector de Google Drive. El dispositivo prepara una copia de hasta 800 px de lado mayor y 150 KB en WebP o JPEG.
+- El servicio de imágenes 2.4 debe estar activo antes de publicar la web. La carga directa guarda una reserva en el producto, sube la copia a R2 y confirma la versión privada al guardar el vínculo. Se alternan dos objetos por producto para conservar la imagen vigente si falla la carga. Las copias anteriores de Drive mantienen su ruta.
+- **Reintentar subida** usa la copia en memoria mientras la sesión y la página sigan abiertas. Si se cierra la página, hay que volver a elegir la foto. La tienda muestra únicamente la versión autorizada por el titular. Las miniaturas privadas de un puesto se vuelven a compartir desde **Puestos**.
+
 ## Invitaciones a puestos en 1.14.0 beta
 
 - Al crear un puesto o reemplazar el correo del vendedor, el titular solicita una invitación con el enlace directo del puesto. Si cambia el correo en pausa, se solicita al reactivar. Editar el catálogo, los precios, las fotos, el horario o el stock conserva la fecha del último pedido. Los puestos anteriores siguen funcionando con **Copiar enlace**.

@@ -37,6 +37,7 @@ const server = http.createServer((req, res) => {
   let s = fs
     .readFileSync(path, "utf8")
     .replaceAll("https://www.gstatic.com/firebasejs/10.12.5/", origin + "/");
+  if (process.env.DIRECT_TESTS) s=s.replaceAll("https://feriaapp-imagenes.feriaapp9.workers.dev","http://127.0.0.1:8913");
   if (["cloud.js", "tienda.html", "admin.html", "puesto.js"].includes(name)) {
     s = s.replace(
       /initializeApp\(\{[^}]+\}\)/g,
@@ -97,7 +98,7 @@ const tab = async (p, name) => {
   await btn(p, name).click();
 };
 async function page() {
-  let ctx = await browser.newContext({ viewport: { width: 390, height: 844 } });
+  let ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: process.env.PHOTO_SCREEN ? 2 : 1 });
   let p = await ctx.newPage();
   p.setDefaultTimeout(8000);
   current = p;
@@ -260,7 +261,7 @@ async function setup() {
     projectId: "demo-feria",
     firestore: { host: "127.0.0.1", port: 8790, rules },
   });
-  browser = await require("playwright-core").chromium.launch({
+  browser = process.env.WK_PATH ? await require(process.env.WK_PATH).webkit.launch() : await require("playwright-core").chromium.launch({
     executablePath: process.env.CHROMIUM_PATH || undefined,
   });
 }
@@ -555,6 +556,7 @@ async function adminShopTests() {
 
 async function run() {
   await setup();
+  if (process.env.DIRECT_TESTS) return require("./foto-directa-ui.cjs")({env,page,open,state,loaded,tab,origin,errors});
   if (process.env.SALE_TESTS) return require('./ventas-ui.cjs')({env,page,open,state,loaded,tab,errors});
   if (process.env.NIGHT_TESTS && !process.env.STALL_TESTS) return require("./nocturnas-ui.cjs").fair({page,open,state,loaded,tab,sell,trust,errors});
   if (process.env.FAIR_TESTS) return require('./ferias-ui.cjs')({page,open,state,loaded,tab,btn,sell,trust,errors});
