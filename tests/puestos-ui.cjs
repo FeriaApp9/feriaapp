@@ -107,6 +107,7 @@ module.exports = async function({env,page,open,state,loaded,ready,tab,origin,ema
     await loaded(owner);
     return (await state(owner)).db;
   };
+  if (process.env.PRINT_TESTS) return require("./imprimibles-ui.cjs").stalls({owner,root,a,b,tab,waitSales,reload,loaded,state,errors});
   if (process.env.SELLER_PHOTOS) return require("./fotos-puesto-ui.cjs")({owner,root,a,b,first,second,tab,waitSales,loaded,state,errors});
   if (process.env.NIGHT_TESTS) return require("./nocturnas-ui.cjs").stall({owner,root,a,b,tab,waitSales,errors});
   if (process.env.CASH_TESTS) return require("./caja-puesto-ui.cjs")({owner,root,a,b,first,page,pass,env,tab,waitSales,reload,errors});

@@ -1,5 +1,11 @@
 # FeriaApp — hoja de ruta
 
+## Imprimibles en 1.16.0 beta
+
+- El titular puede elegir productos, de a uno o por filtro. Un aviso en Inicio resume los pendientes de todas las ferias. Cada unidad vendida desde la activación cuenta una vez, con o sin control de stock. Los packs se cuentan por unidades y las variantes se agrupan en el producto.
+- Sumar incorpora reposiciones manuales. Ya imprimí descuenta una parte, todo un producto o el conjunto visible tras confirmar. Al pausar se conserva el saldo. Los ajustes requieren conexión y no cambian inventario, costos ni ventas.
+- La ficha privada guarda el saldo y la posición del historial al hacer el ajuste. El conteo incorpora las ventas que ingresan después de esa posición, incluidas las que se reciben de puestos y otros dispositivos. Se reutilizan las reglas y la sincronización existentes.
+
 ## Fotos desde el dispositivo en 1.15.0 beta
 
 - Al crear o editar un producto, **Elegir foto** abre la galería o los archivos. **Sacar foto** permite usar la cámara del celular. Se conserva el selector de Google Drive. El dispositivo prepara una copia de hasta 800 px de lado mayor y 150 KB en WebP o JPEG.

@@ -1,9 +1,9 @@
 // Cache the app shell, its exact SDK version and public help files.
 // Requests to Auth, Firestore, Drive, R2 and the public shop use the network.
 const prefix = "feriaapp-shell-";
-const version = prefix + "1.15.0-1";
+const version = prefix + "1.16.0-1";
 const assets = [
-  "./referidos.js", "./ferias.js", "./historial.js", "./ferias.css",
+  "./imprimibles.js", "./imprimibles.css", "./referidos.js", "./ferias.js", "./historial.js", "./ferias.css",
   "./contacto.css", "./whatsapp.svg", "./instagram.svg",
   "./stock-puestos.js", "./puestos.js", "./menu-puesto.js", "./puesto.html", "./puesto.js", "./caja-puesto.js", "./venta-rapida.css",
   "./index.html", "./local.html", "./cloud.html", "./cloud.js", "./planes.js", "./ventas.js", "./drive-photos.js", "./datos.js", "./estado.js",

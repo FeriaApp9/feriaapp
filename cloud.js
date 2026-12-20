@@ -1,3 +1,4 @@
+import {printCounts, printReminder, showPrinting, setPrinting} from "./imprimibles.js";
 import {direct, nextPhoto, photoFields, localPicker, compressPhoto, sendDirect} from "./foto-directa.js";
 import {balanceStatus, freeUnits, reservedUnits} from "./stock-puestos.js";
 import {accountContractLink, contractLink, rememberInvitation, showInvitation} from "./referidos.js";
@@ -23,6 +24,7 @@ const auth=getAuth(app), store=getFirestore(app);let user=null,revision=0,sub=nu
 const $=id=>document.getElementById(id), key="feriaapp-v1", initial=()=>({name:"Mi comercio",products:[],sales:[],expenses:[],event:"General"});let db=initial();let tab="Inicio",edit=null,shop=null,shopReady=false;
 const money=n=>Number(n).toLocaleString("es-AR",{style:"currency",currency:"ARS"}),esc=s=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c])),num=id=>Math.round(Number($(id).value)*100),uid=()=>crypto.randomUUID(),date=()=>{let d=new Date();return new Date(d-d.getTimezoneOffset()*60000).toISOString().slice(0,10)},sum=(a,f)=>a.reduce((s,x)=>s+f(x),0),m=n=>money(n/100);
 let salePrefs, historyFilter;
+const printPrefs = {category:"", search:"", pending:null};
 const catalogPrefs = {category: "", search: "", details: false};
 let split = false, trusted = false, offline = false, pending = 0, retryTimer;
 let stopBusiness = null, remoteRevision = 0;
@@ -82,7 +84,7 @@ function watchOrders(ref, current) {
       // Keep open checkouts and forms intact. Only apply a contiguous sequence
       // of confirmed transactions, otherwise ask for the latest snapshot.
       const idle = !busy && !loading && !pending && !offline && !locked() &&
-        ["Inicio","Historial","Puestos"].includes(tab) &&
+        ["Inicio","Historial","Puestos","Imprimibles"].includes(tab) &&
         !$("view").querySelector("form") && !document.querySelector("dialog[open]");
       if (!idle) {
         staffChanged = true;
@@ -322,14 +324,17 @@ async function registerTicket(next, lines) {
 }
 
 function change(t){
+ if(t==="Imprimibles")Object.assign(printPrefs,{category:"",search:"",pending:null});
  tab=t;edit=null;
  if(staffChanged && user && !busy && !loading && !offline && navigator.onLine) return load(user)
  render()
  if(t==="Vender")$("sale-mode")?.scrollIntoView({block:"start"})
+ if(t==="Imprimibles")$("print-list")?.scrollIntoView({block:"start"})
  if(t==="Productos")($("product-catalog")||$("form"))?.scrollIntoView({block:"start"})
 }
 function tile(k,v){return '<div class="tile"><small>'+k+'</small><strong>'+v+'</strong></div>'}function field(k,id,type="text",value="",attrs=""){return '<label>'+k+'<input id="'+id+'" type="'+type+'" value="'+esc(value)+'" '+attrs+' required></label>'}function table(head,rows){return '<div class="scroll"><table><thead><tr>'+head.map(x=>'<th>'+x+'</th>').join("")+'</tr></thead><tbody>'+rows.map(r=>'<tr>'+r.map(x=>'<td>'+x+'</td>').join("")+'</tr>').join("")+'</tbody></table></div>'}function form(html,fn,label){$("view").innerHTML='<section><form id="form">'+html+'<button class="primary">'+label+'</button></form></section>';$("form").onsubmit=e=>{e.preventDefault();fn()}}
 const navMeta={
+"Imprimibles":["#ffe5df","#ac4829","<path d='M6 9V3h12v6M6 17H3V9h18v8h-3M6 14h12v7H6zM17 11.5h1M9 17.5h6'/>"],
 "Puestos":["#ffe4c7","#924713","<path d='M4 20V9M20 9v11M2 20h20M2 9l3-6h14l3 6M2 9h20M9 20v-7h6v7M9 3L8 9M15 3l1 6'/>"],
 "Stock":["#e0f2ed","#087f72","<path d='M4 5h3v3H4zM4 12h3v3H4zM10 6h10M10 13h10M4 20h16'/>"],
 "Inicio":["#e0f2ed","#087f72","<path d='m3 10 9-7 9 7v11h-7v-7h-4v7H3z'/>"],
@@ -778,6 +783,8 @@ function optionsEditor(p){
  <option value="simple">Por unidad</option><option value="variants">Con variantes</option><option value="packs">Por cantidad o promociones</option></select></label>
  <label class="stock-toggle"><input id="track-stock" type="checkbox" ${tracksStock(p)?"checked":""}>Controlar stock</label>
  <small id="tracking-info"></small>
+ <div id="printing-field"><label class="stock-toggle"><input id="track-print" type="checkbox" ${p.printing?.enabled?"checked":""}>Contar imprimibles</label>
+ <small>Sumá una tarjeta o etiqueta por unidad vendida, incluso sin stock. Si lo desactivás, conservás los pendientes.</small></div>
  <div id="options-box"><label id="axis-label">¿Qué cambia?<input id="axis" list="axes" maxlength="60" placeholder="Talle, tamaño, modelo u otro"></label>
  <datalist id="axes"><option>Talle</option><option>Tamaño</option><option>Modelo</option><option>Color</option><option>Material</option></datalist>
  <p id="stock-note"></p><div id="option-list"></div><button type="button" id="add-option">+ Agregar opción</button></div>`
@@ -894,7 +901,7 @@ function optionsEditor(p){
   $("template-name").required=true
   track.closest("label").hidden=$("tracking-info").hidden=true
   $("form").querySelector("h2").textContent="Editar plantilla"
-  $("form").querySelectorAll("#template-panel button,#template,#photo-fields").forEach(x=>x.hidden=true)
+  $("form").querySelectorAll("#template-panel button,#template,#photo-fields,#printing-field").forEach(x=>x.hidden=true)
   $("name").closest("label").hidden=true;$("name").disabled=true
   $("template-name").closest("label").firstChild.textContent="Nombre de la plantilla"
   $("template-panel").querySelectorAll("small").forEach(x=>x.hidden=true)
@@ -915,6 +922,8 @@ function optionsEditor(p){
  install(p,false)
  return async (row,n)=>{
   if(!track.checked)row.trackStock=false
+  if(p.id===row.id && p.printing)row.printing=structuredClone(p.printing)
+  setPrinting(row,$("track-print").checked,db)
   if(p.id===row.id&&p.stallStock)row.stallStock=structuredClone(p.stallStock)
   if(p.defaultStockLimit!=null)row.defaultStockLimit=p.defaultStockLimit
   if(current!=="variants"&&threshold.value!=="")row.stockLimit=Number(threshold.value)
@@ -1394,7 +1403,7 @@ function catalogPanel(v,base){
  draw()
  photoConnect(v)
 }
-function render(savedStall){refreshStalls=null;syncStatus();updateEventBar(); $("brand").textContent=db.name+" · "+fairInfo(db.event).name;$("nav").innerHTML=["Inicio","Vender","Productos","Stock","Historial","Gastos","Mi tienda online","Puestos","Configuración"].map(t=>'<button class="'+(t===tab?"primary":"")+'" data-tab="'+t+'" aria-current="'+(t===tab?'page':'false')+'">'+navIcon(t)+'<span>'+t+'</span></button>').join("");$("nav").querySelectorAll("button").forEach(b=>b.onclick=()=>change(b.dataset.tab));let v=$("view"); if(!user)return; subscriptionLabel(); $("nav").insertAdjacentHTML("beforeend",'<button id="refresh">Actualizar</button><button id="logout">Cerrar sesión</button>'); $("refresh").onclick=()=>{if(!busy)load(user)}; $("logout").onclick=logout;
+function render(savedStall){refreshStalls=null;syncStatus();updateEventBar(); $("brand").textContent=db.name+" · "+fairInfo(db.event).name;$("nav").innerHTML=["Inicio","Vender","Productos","Stock","Imprimibles","Historial","Gastos","Mi tienda online","Puestos","Configuración"].map(t=>'<button class="'+(t===tab?"primary":"")+'" data-tab="'+t+'" aria-current="'+(t===tab?'page':'false')+'">'+navIcon(t)+'<span>'+t+'</span></button>').join("");$("nav").querySelectorAll("button").forEach(b=>b.onclick=()=>change(b.dataset.tab));let v=$("view"); if(!user)return; subscriptionLabel(); $("nav").insertAdjacentHTML("beforeend",'<button id="refresh">Actualizar</button><button id="logout">Cerrar sesión</button>'); $("refresh").onclick=()=>{if(!busy)load(user)}; $("logout").onclick=logout;
 if(locked()){const notice=document.createElement("section");notice.setAttribute("role","alert");notice.innerHTML="<h2>Suscripción no activa</h2><p>Tu cuenta está suspendida o vencida. Contactá al administrador para renovarla. Tus datos siguen guardados y podés consultar o exportar el historial.</p><button id='locked-backup'>Descargar respaldo</button>";if(!["Inicio","Historial"].includes(tab)){v.replaceChildren(notice);$("locked-backup").onclick=()=>download("feriaapp-respaldo.json",JSON.stringify(db,null,2),"application/json");return}if(tab==="Inicio"){v.replaceChildren(notice);$("locked-backup").onclick=()=>download("feriaapp-respaldo.json",JSON.stringify(db,null,2),"application/json");return}}
 if(!locked()&&(!db.name.trim()||db.name==="Mi comercio")){
  $("nav").querySelectorAll("[data-tab]").forEach(b=>{b.disabled=true;b.hidden=true});
@@ -1406,6 +1415,23 @@ if(!locked()&&(!db.name.trim()||db.name==="Mi comercio")){
  tab="Inicio";saveProfile(setFair({...db,name},event,welcomeCalendar.cutoff()),phone)},"Guardar y comenzar");
  const welcomeCalendar=calendar($("fair-dates"),date());
  return}
+if(tab==="Imprimibles"){
+  const owner=user, snapshot=db;
+  const ready=(warn=true)=>{
+    if(user!==owner || db!==snapshot || tab!=="Imprimibles" || locked())return false;
+    if(offline || pending || !navigator.onLine){
+      if(warn)aviso("Conectate y sincronizá las ventas antes de modificar los imprimibles.");
+      return false;
+    }
+    if(staffChanged || remoteRevision>revision){
+      if(warn)aviso("Hay ventas o cambios nuevos. Tocá Actualizar antes de modificar la lista.");
+      return false;
+    }
+    return !warn || (!busy && !loading);
+  };
+  showPrinting(v,db,printPrefs,{esc,save,ready,download,csv,date,photo:photoMarkup,hydrate:hydratePhotos});
+  return
+}
 if(tab==="Stock"){stockEditor(v);return}
 if(tab==="Mi tienda online"){shopScreen();return}
 if(tab==="Puestos"){
@@ -1424,7 +1450,7 @@ if(tab==="Puestos"){
     readPhoto, photoConnect, shop:shopReady ? shop : undefined, savedStall, saveAssignment:(next,assignment)=>save(next,null,assignment), cancelAssignment:()=>change("Puestos")});
   return
 }
-if(tab==="Inicio"){const today=currentDay();let sales=db.sales.filter(s=>s.date===today),ex=db.expenses.flatMap(portions).filter(s=>s.date===today),rev=sum(sales,s=>s.price*s.qty),cost=sum(sales,s=>saleCost(s)),expenses=sum(ex,s=>s.amount);let groups={};db.sales.forEach(s=>{let g=groups[JSON.stringify([s.pid,s.optionLabel||""])]||(groups[JSON.stringify([s.pid,s.optionLabel||""])]={name:titleOf(s),qty:0,profit:0,cost:0});g.qty+=unitsSold(s);g.cost+=saleCost(s);g.profit+=(s.price*s.qty-saleCost(s))});v.innerHTML='<h2>'+ (fairCutoff(db) ? 'Jornada del '+shortDate(today) : 'Hoy · '+today) +'</h2><div class="grid">'+tile("Ingresos",m(rev))+tile("Costo vendido",m(cost))+tile("Ganancia bruta",m(rev-cost))+tile("Ganancia sobre costo",pct(rev-cost,cost))+tile("Gastos",m(expenses))+tile("Resultado",m(rev-cost-expenses))+tile("Resultado sobre costos y gastos",pct(rev-cost-expenses,cost+expenses))+tile("Unidades",sum(sales,unitsSold))+'</div><section id="inventory"></section><section><h2>Cobros de la jornada</h2>'+table(["Medio","Total"],payments.map(p=>[p,m(sum(sales.filter(s=>s.pay===p),s=>s.price*s.qty))]))+'</section><section><h2>Ventas por categoría · Jornada</h2>'+categoryReport(sales)+'</section><section><h2>Ventas por categoría · Histórico</h2>'+categoryReport(db.sales)+'</section><section><h2>Productos más vendidos · Histórico</h2>'+table(["Artículo","Unidades","Ganancia bruta","% sobre costo"],Object.values(groups).sort((a,b)=>b.qty-a.qty).map(g=>[esc(g.name),g.qty,m(g.profit),pct(g.profit,g.cost)]))+'</section>';inventoryPanel();return}
+if(tab==="Inicio"){const today=currentDay();let sales=db.sales.filter(s=>s.date===today),ex=db.expenses.flatMap(portions).filter(s=>s.date===today),rev=sum(sales,s=>s.price*s.qty),cost=sum(sales,s=>saleCost(s)),expenses=sum(ex,s=>s.amount);let groups={};db.sales.forEach(s=>{let g=groups[JSON.stringify([s.pid,s.optionLabel||""])]||(groups[JSON.stringify([s.pid,s.optionLabel||""])]={name:titleOf(s),qty:0,profit:0,cost:0});g.qty+=unitsSold(s);g.cost+=saleCost(s);g.profit+=(s.price*s.qty-saleCost(s))});v.innerHTML='<h2>'+ (fairCutoff(db) ? 'Jornada del '+shortDate(today) : 'Hoy · '+today) +'</h2><div class="grid">'+tile("Ingresos",m(rev))+tile("Costo vendido",m(cost))+tile("Ganancia bruta",m(rev-cost))+tile("Ganancia sobre costo",pct(rev-cost,cost))+tile("Gastos",m(expenses))+tile("Resultado",m(rev-cost-expenses))+tile("Resultado sobre costos y gastos",pct(rev-cost-expenses,cost+expenses))+tile("Unidades",sum(sales,unitsSold))+'</div><section id="inventory"></section><section><h2>Cobros de la jornada</h2>'+table(["Medio","Total"],payments.map(p=>[p,m(sum(sales.filter(s=>s.pay===p),s=>s.price*s.qty))]))+'</section><section><h2>Ventas por categoría · Jornada</h2>'+categoryReport(sales)+'</section><section><h2>Ventas por categoría · Histórico</h2>'+categoryReport(db.sales)+'</section><section><h2>Productos más vendidos · Histórico</h2>'+table(["Artículo","Unidades","Ganancia bruta","% sobre costo"],Object.values(groups).sort((a,b)=>b.qty-a.qty).map(g=>[esc(g.name),g.qty,m(g.profit),pct(g.profit,g.cost)]))+'</section>';inventoryPanel();printReminder($("inventory"),printCounts(db),()=>change("Imprimibles"));return}
 if(tab==="Productos"){const base=defaultLimit();let p=activeProducts().find(x=>x.id===edit)||{},draftPhoto=p.photo||null,localBlob=null,choosing=0;form('<h2>'+(edit?"Editar":"Nuevo")+' producto</h2>'+field("Nombre","name","text",p.name)+('<label>Categoría<select id="cat-select">'+categoryList().map(c=>'<option value="'+esc(c)+'" '+(c===(p.cat||"General")?"selected":"")+'>'+esc(c)+'</option>').join("")+'<option value="">＋ Agregar nueva categoría</option></select></label><label id="cat-new-label" hidden>Nueva categoría<input id="cat" maxlength="100" placeholder="Ej. Abanicos" value="'+esc(p.cat||"General")+'"></label>')+'<div id="options-editor"></div>'+field("Costo unitario ($)" ,"cost","number",(p.cost||0)/100,'min="0" step=".01"')+field("Costo adicional ($)","extra","number",(p.extra||0)/100,'min="0" step=".01"')+field("Precio de venta ($)","price","number",(p.price||0)/100,'min="0" step=".01"')+field(p.stallStock?"Stock total, incluidos los puestos":"Stock disponible","stock","number",p.stock||0,'min="0" step="1"')+photoFields+'<label>Ganancia deseada sobre costo (%)<input id="markup" type="number" step="any" min="-100" placeholder="Ej. 300"></label><p id="calc"></p>',async()=>{if(busy||loading||$("photo-fields").disabled||$("pick-photo").disabled)return;const owner=user;let row={id:edit||uid(),name:$("form").dataset.template||$("name").value.trim(),cat:$("cat").value.trim(),cost:num("cost"),extra:num("extra"),price:num("price"),stock:Number($("stock").value)};if(!row.name||!row.cat){aviso("Ingresá nombre y categoría");return}row.cat=categoryList().find(c=>c.toLocaleLowerCase("es")===row.cat.toLocaleLowerCase("es"))||row.cat;if(localBlob)row.photoUpload=nextPhoto(p.photo?.id);
  if(draftPhoto){row.photo=draftPhoto;if(p.publicPhotoId===draftPhoto.id)row.publicPhotoId=p.publicPhotoId;if(p.cloudPhotoId===draftPhoto.id)row.cloudPhotoId=p.cloudPhotoId;}let n=structuredClone(db);try{if(!await applyOptions(row,n))return}catch(e){aviso(e.message);return}if($("form").dataset.template){await save(n);return}n.products=n.products.filter(x=>x.id!==row.id).concat(row);
  const editing=edit
@@ -1827,6 +1853,8 @@ $("view").addEventListener("input", e => {
 $("header-logout").onclick = logout;
 onAuthStateChanged(auth, u => {
   $("stock-notice")?.remove();
+  $("print-dialog")?.close();
+  Object.assign(printPrefs,{category:"",search:"",pending:null});
   Drive.clearDrive();
   clearPrivatePhotos();
   retries.clear();

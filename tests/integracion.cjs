@@ -300,8 +300,14 @@ async function helpTests(app) {
   await app.click("a.help-link");
   const help = await popup;
   await help.waitForSelector("#inicio h2");
-  assert.equal(await help.locator("#topics a").count(), 16);
-  assert.equal(await help.locator("article img").count(), 30);
+  assert.equal(await help.locator("#topics a").count(), 17);
+  assert.equal(await help.locator("article img").count(), 31);
+  await help.fill("#query", "cartoncitos");
+  await help.locator('#matches a[href="#imprimibles"]').click();
+  await help.waitForSelector("#imprimibles h2");
+  await help.locator("#imprimibles img").evaluate(img=>{img.loading="eager";return img.decode();});
+  await help.goBack();
+  await help.waitForSelector("#inicio h2");
   await help.fill("#query", "empleado");
   await help.locator('#matches a[href="#puestos"]').click();
   await help.waitForSelector("#puestos h2");
@@ -556,6 +562,7 @@ async function adminShopTests() {
 
 async function run() {
   await setup();
+  if (process.env.PRINT_TESTS && !process.env.STALL_TESTS) return require("./imprimibles-ui.cjs").shop({env,page,open,state,loaded,tab,origin,errors,sell,trust});
   if (process.env.DIRECT_TESTS) return require("./foto-directa-ui.cjs")({env,page,open,state,loaded,tab,origin,errors});
   if (process.env.SALE_TESTS) return require('./ventas-ui.cjs')({env,page,open,state,loaded,tab,errors});
   if (process.env.NIGHT_TESTS && !process.env.STALL_TESTS) return require("./nocturnas-ui.cjs").fair({page,open,state,loaded,tab,sell,trust,errors});

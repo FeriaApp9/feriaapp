@@ -1,0 +1,69 @@
+/* El panel mantiene dos filas de cinco accesos en pantallas anchas. */
+@media(min-width:681px){
+  #nav{grid-template-columns:repeat(10,minmax(0,1fr))}
+  #nav [data-tab]{grid-column:span 2}
+  #nav #refresh,#nav #logout{grid-column:span 5}
+}
+#nav [data-tab="Imprimibles"]{overflow-wrap:anywhere}
+#view #track-print,.print-check input[type=checkbox]{width:21px;height:21px;min-height:0;flex:none;margin:6px 0;accent-color:#087f72}
+#printing-field{margin-bottom:16px}
+#printing-field small,#print-list small,#print-dialog small{line-height:1.45;display:block}
+#print-list,#print-dialog,#print-reminder{
+  --print-bg:#fff;--print-tint:#e4f5ef;--print-accent:#096655;--print-edge:#b6d9ce;
+  --print-warm:#fff0e6;--print-count:#983d19;
+  overflow-wrap:anywhere
+}
+html[data-theme=dark] :is(#print-list,#print-dialog,#print-reminder){
+  --print-bg:#19272e;--print-tint:#20433d;--print-accent:#9ae6cd;--print-edge:#3b635d;
+  --print-warm:#4e352a;--print-count:#ffc5a3
+}
+#print-reminder,.print-head,.print-actions,.print-summary,.print-row,.print-check{display:flex;align-items:center;gap:10px}
+#print-reminder,.print-head{justify-content:space-between;flex-wrap:wrap}
+#view #print-reminder{width:100%;padding:14px;margin:0 0 14px;background:var(--print-warm);color:var(--print-count);border:0;text-align:left}
+#print-reminder span{font-weight:600;font-size:14px}
+#print-list{scroll-margin-top:10px}
+#print-list h2{margin:0;letter-spacing:-.45px}
+#print-list button,#print-dialog button{font-size:14px;line-height:1.25;padding:10px 13px;min-height:42px}
+#print-list button:disabled{opacity:.5;cursor:default}
+#print-list .print-head{margin:0 0 10px}
+#print-status:empty{display:none}
+#print-list #print-config,#print-list button[aria-pressed=true],#print-list [data-done],#print-list #print-complete,#print-status{
+  color:var(--print-accent);background:var(--print-tint);border:1px solid var(--print-edge)
+}
+#print-status{font-size:14px;padding:10px;border-radius:10px}
+.print-summary{border-radius:14px;padding:15px 18px;background:var(--print-warm);color:var(--print-count);gap:16px;margin:14px 0}
+.print-summary strong{font-size:36px;letter-spacing:-1px;line-height:1.1;font-variant-numeric:tabular-nums}
+.print-summary small{color:inherit;margin-top:3px}
+.print-switch{display:grid;grid-template-columns:1fr 1fr;gap:6px}
+#print-list .quick-tools input{width:100%}
+#print-list .quick-cats{margin-bottom:8px}
+#print-list .print-row,.print-check{padding:13px 0;border-top:1px solid var(--line)}
+.print-name,.print-check span{flex:1;min-width:0}
+.print-check{cursor:pointer;margin:0}
+.print-count{font-size:21px;min-width:42px;max-width:45%;padding:5px 9px;text-align:center;color:var(--print-count);background:var(--print-warm);border-radius:10px;font-variant-numeric:tabular-nums}
+.print-count[data-zero=true]{background:var(--line);color:var(--muted)}
+.print-actions{gap:7px}
+.print-actions button{flex:1;min-width:0}
+.print-row .print-actions{min-width:220px}
+.print-thumb{flex:none;width:46px}
+.print-thumb img{display:block;width:46px;height:46px;object-fit:cover;border-radius:9px}
+.print-thumb small{font-size:11px}
+#print-list #print-complete{width:100%;margin-top:10px}
+#print-list #print-csv{font-size:12px;padding:7px 10px;min-height:36px}
+.print-save{position:sticky;bottom:0;border-top:1px solid var(--line);padding:10px 0;background:var(--print-bg)}
+.print-save small{margin-bottom:7px;font-weight:650}
+.print-note,#print-connection,.print-empty{margin:14px 0 0}
+#print-connection{color:var(--print-count)}
+#print-list .print-empty h3{margin:18px 0 6px}
+#print-dialog{background:var(--print-bg);border:1px solid var(--line);color:var(--ink);width:min(92vw,390px);border-radius:18px;padding:20px}
+#print-dialog::backdrop{background:#10282ac0}
+#print-dialog small{margin:6px 0 14px}
+#print-dialog input{width:100%;font-size:19px}
+#print-dialog p{font-variant-numeric:tabular-nums;color:var(--print-accent)}
+@media(max-width:620px){
+  .print-row{flex-wrap:wrap}
+  .print-row .print-actions{flex-basis:100%;min-width:0}
+  #print-list button{padding:9px 8px}
+  #print-list .print-head{gap:6px}
+  .print-summary{padding:12px 14px}
+}
