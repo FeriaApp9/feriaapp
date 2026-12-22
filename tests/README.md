@@ -1,4 +1,4 @@
-# Cómo probar FeriaApp 1.18.0 beta
+# Cómo probar FeriaApp 1.19.0 beta
 
 La web se sigue publicando sin compilación. Estas dependencias se usan solamente para las pruebas locales. Usá una copia de trabajo con el historial de Git, Node 22 y Java 17 o posterior.
 
@@ -9,6 +9,7 @@ npm install --no-save --package-lock=false --prefix . firebase@10.12.5 @firebase
 npx playwright-core install chromium
 node ferias.mjs
 node horas.mjs
+npx firebase emulators:exec --project demo-feria --only auth,firestore "PRINT_TESTS=1 node integracion.cjs && PRINT_TESTS=1 STALL_TESTS=1 node integracion.cjs"
 npx firebase emulators:exec --project demo-feria --only auth,firestore "node cobros.cjs && PAY_TESTS=1 node integracion.cjs && CASH_TESTS=1 STALL_TESTS=1 node integracion.cjs"
 # Para los PDF del cartel se necesitan pdfinfo y pdftoppm (Poppler).
 npx firebase emulators:exec --project demo-feria --only auth,firestore "POSTER_TESTS=1 node integracion.cjs"
@@ -34,7 +35,7 @@ También se puede indicar la ruta de un Chromium ya instalado mediante `CHROMIUM
 - `SELLER_PHOTOS=1 STALL_TESTS=1 node integracion.cjs` verifica los botones de categoría con una y varias secciones, el aviso sin fotos, la actualización del puesto abierto al publicar la tienda, las miniaturas privadas de cada vendedor, la ampliación sin cobro, los filtros, el retiro y el acceso sin señal. El servicio de imágenes se simula con un archivo local.
 - `ALLOCATION_TESTS=1 STALL_TESTS=1 node integracion.cjs` prueba el reparto por producto y variante entre dos puestos, los packs, los límites, el saldo libre para venta directa y tienda, la privacidad, la devolución y los faltantes sin conexión.
 - `STALL_TESTS=1 node integracion.cjs` abre el comercio y dos puestos en perfiles independientes. Verifica el registro con correo simulado, la selección de productos, packs, variantes, productos sin stock, la doble venta de la última unidad sin conexión, el regreso del dueño, un cambio de precio y la pausa de un puesto. Comprueba que solo el dueño vea el stock general por puesto, con filtros, variantes, reposición y faltantes compartidos al sincronizar. Con `GUIDE_SHOTS=1` también captura las pantallas de ayuda en `/tmp`.
-- `PRINT_TESTS=1 node integracion.cjs` verifica selección, ajustes, reposición por filtro, pausa, otro dispositivo y venta sin conexión. `PRINT_TESTS=1 STALL_TESTS=1 node integracion.cjs` comprueba la suma con dos puestos, packs y variantes.
+- `PRINT_TESTS=1 node integracion.cjs` verifica costos por filtro y por producto, reposición con y sin gasto, historial y CSV, pausa, otro dispositivo y venta sin conexión. `PRINT_TESTS=1 STALL_TESTS=1 node integracion.cjs` comprueba el conteo y el costo privado con dos puestos, packs y variantes.
 - `DIRECT_TESTS=1 node integracion.cjs` comprueba galería, cámara, compresión, acceso desde otro equipo, publicación, corte de señal y reemplazo sin Drive. Ejecuta el Worker local con R2 en memoria en el puerto 8913 y los emuladores de Firebase. Se probó con Playwright 1.56.1 en Chromium y WebKit. Para WebKit instalá su navegador con `npx playwright-core install webkit` y usá `WK_PATH=playwright-core DIRECT_TESTS=1 node integracion.cjs`.
 - `PHOTO_TESTS=1 node integracion.cjs` comprueba las categorías de la tienda, la selección filtrada, el permiso para publicar fotos, el reintento de carga y el carrito. Las imágenes se simulan sin acceder a Drive ni al servicio de fotos.
 - `SHOP_TESTS=1 node integracion.cjs` comprueba que Administración abra la tienda pública del cliente en otra pestaña y conserve la búsqueda. También verifica las cuentas sin tienda, los borradores, el bloqueo, el vencimiento y la despublicación al actualizar.

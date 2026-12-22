@@ -2,7 +2,7 @@ import {assignedAt, freeUnits, validateDistribution} from "./stock-puestos.js";
 import {
   collection, doc, getDocFromServer, getDocsFromServer, increment, query, runTransaction, serverTimestamp, where
 } from "https://www.gstatic.com/firebasejs/10.12.5/firebase-firestore.js";
-import {payments, tracksStock, validLine} from "./ventas.js";
+import {payments, tracksStock, validLine, saleCosts} from "./ventas.js";
 import {estimatedBytes} from "./estado.js";
 
 import {allowsStalls, sameMenu, stallMenu} from "./menu-puesto.js";
@@ -346,9 +346,9 @@ function staffLine(id, order, product) {
   const {pid, name, cat, mode, qty, option, choice, pay, date, employee, seller, stall, stallName} = order;
   const variant = mode === "variants" && product?.options?.find(o => o.id === option);
   const basis = mode === "variants" ? variant : product;
-  const cost = basis ? ((basis.cost || 0) + (basis.extra || 0)) * choice.size : 0;
   const line = {
-    id, ticket:id, pid, name, cat, qty, price:choice.price, cost, pay, date, event:stallName,
+    id, ticket:id, pid, name, cat, qty, price:choice.price, pay, date, event:stallName,
+    ...saleCosts(product, basis, choice.size),
     stallId:stall, employee, seller,
     // La hora del servidor viene del comprobante original, no del momento
     // en que el titular volvió a abrir la aplicación.

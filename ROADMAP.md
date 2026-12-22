@@ -1,5 +1,11 @@
 # FeriaApp — hoja de ruta
 
+## Costo de imprimibles en 1.19.0 beta
+
+- En **Imprimibles → Productos y costos** se puede definir un valor por producto o aplicarlo a los marcados visibles. La ficha del producto permite editar el mismo importe. Arranca en cero y se pausa junto al conteo.
+- En las ventas nuevas, `cost` incluye el costo por unidad física multiplicado por las unidades de la presentación. `printUnitCost` conserva el desglose en centavos para el historial. El titular valora los puestos al recibir las ventas, sin enviar costos al vendedor ni al catálogo público.
+- **+ Sumar** permite registrar un gasto opcional en la misma operación. **Ya imprimí** solo descuenta pendientes. La lista y el CSV estiman la reposición a precios actuales. El historial mantiene los importes registrados.
+
 ## Corrección de cobros en 1.18.0 beta
 
 - Desde **Historial → Ventas registradas**, el titular puede filtrar por medio de pago, corregir una venta sincronizada y revisar el medio original y cada corrección con la hora del servidor. El cambio afecta al comprobante completo. Los filtros del detalle y del CSV conservan los totales generales.

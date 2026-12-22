@@ -1,4 +1,4 @@
-import {printCounts, printReminder, showPrinting, setPrinting} from "./imprimibles.js";
+import {printCounts, printReminder, showPrinting, setPrinting, printCents, printValue, costHint} from "./imprimibles.js";
 import {direct, nextPhoto, photoFields, localPicker, compressPhoto, sendDirect} from "./foto-directa.js";
 import {balanceStatus, freeUnits, reservedUnits} from "./stock-puestos.js";
 import {accountContractLink, contractLink, rememberInvitation, showInvitation} from "./referidos.js";
@@ -6,7 +6,7 @@ import {calendar, editFair, eventForSale, eventLabel, fairCutoff, fairInfo, fair
 import {historySelection, showHistory} from "./historial.js";
 import {stallsScreen} from "./puestos.js";
 import {allowsStalls} from "./menu-puesto.js";
-import {payments, tracksStock, stockOf, saleLine, saleMoment, validLine, salePreferences, salePicker, quickSale, productFilters, bindProductFilters} from "./ventas.js";
+import {payments, tracksStock, stockOf, saleLine, saleMoment, validLine, validCosts, salePreferences, salePicker, quickSale, productFilters, bindProductFilters} from "./ventas.js";
 import {openBusiness, saveBusiness, commitTicket, applyTicket, publishShop, pendingOrders, settleOrders, correctPayment} from "./datos.js";
 import {readDevice, saveDevice, removeDevice, queueTicket, setDeviceAccess} from "./sin-conexion.js";
 import {publicShop, updateCatalog, shopDraft} from "./tienda.js";
@@ -761,17 +761,23 @@ function inventoryPanel(){
 function productInfo(p,base){
  if(!tracksStock(p)){
   const details=(p.options?.length?p.options:[null]).map(o=>{
-   const cost=p.mode==="variants"?o.cost+o.extra:(p.cost+p.extra)*(o?.size||1)
+   const {cost}=saleLine(p,o,1)
    const price=o?.price??p.price
    return '<small>'+(o?esc(o.label)+' · ':'')+m(price)+' · Costo '+m(cost)+' · Ganancia '+m(price-cost)+'</small>'
   }).join("")
   return '<strong>Sin control de stock</strong>'+details
  }
- if(!p.options?.length)return badge(p,base)+'<span class="price">'+m(p.price)+'</span><small>Stock: '+p.stock+' · Costo: '+m(p.cost+p.extra)+'</small><small>Ganancia: '+m(p.price-p.cost-p.extra)+' · '+pct(p.price-p.cost-p.extra,p.cost+p.extra)+' sobre costo</small>'
+ if(!p.options?.length){
+  const {cost}=saleLine(p,null,1)
+  return badge(p,base)+'<span class="price">'+m(p.price)+'</span><small>Stock: '+p.stock+' · Costo: '+m(cost)+'</small><small>Ganancia: '+m(p.price-cost)+' · '+pct(p.price-cost,cost)+' sobre costo</small>'
+ }
  return (p.mode==="packs"?badge(p,base):"")+'<strong>'+esc(p.axis)+' · Stock total '+p.stock+'</strong>'+p.options.map(o=>{
-  const cost=p.mode==="packs"?(p.cost+p.extra)*o.size:o.cost+o.extra
+  const {cost}=saleLine(p,o,1)
   return '<small>'+(p.mode==="variants"?badge(o,base)+' ':'')+esc(o.label)+' · '+m(o.price)+' · '+stockOf(p,o)+' disponibles<br>Costo '+m(cost)+' · Ganancia '+m(o.price-cost)+'</small>'
  }).join("")
+}
+function draftPrintCost(){
+ return $("track-print")?.checked ? printCents($("print-cost").value) : 0
 }
 function optionsEditor(p){
  const templates=db.products.flatMap(x=>x.templates||[])
@@ -789,11 +795,16 @@ function optionsEditor(p){
  <label class="stock-toggle"><input id="track-stock" type="checkbox" ${tracksStock(p)?"checked":""}>Controlar stock</label>
  <small id="tracking-info"></small>
  <div id="printing-field"><label class="stock-toggle"><input id="track-print" type="checkbox" ${p.printing?.enabled?"checked":""}>Contar imprimibles</label>
- <small>Sumá una tarjeta o etiqueta por unidad vendida, incluso sin stock. Si lo desactivás, conservás los pendientes.</small></div>
+ <small>Sumá una tarjeta o etiqueta por unidad vendida, incluso sin stock. Si lo desactivás, pausás el conteo y el costo, y conservás los pendientes.</small>
+ <div id="print-price"><label>Costo por imprimible ($)<input id="print-cost" type="text" inputmode="decimal" value="${printValue(p.printing?.unitCost)}"></label>
+ <small>Se suma una vez por unidad. Dejalo en $0 si ya lo incluís en otro costo.</small></div></div>
  <div id="options-box"><label id="axis-label">¿Qué cambia?<input id="axis" list="axes" maxlength="60" placeholder="Talle, tamaño, modelo u otro"></label>
  <datalist id="axes"><option>Talle</option><option>Tamaño</option><option>Modelo</option><option>Color</option><option>Material</option></datalist>
  <p id="stock-note"></p><div id="option-list"></div><button type="button" id="add-option">+ Agregar opción</button></div>`
  const list=$("option-list"),mode=$("mode"),track=$("track-stock")
+ const togglePrint=()=>{$("print-price").hidden=!$("track-print").checked}
+ $("track-print").onchange=togglePrint
+ togglePrint()
  const minimum=document.createElement("div")
  minimum.innerHTML=stockInput(p.stockLimit)
  const threshold=minimum.querySelector("input")
@@ -843,8 +854,8 @@ function optionsEditor(p){
   if(current==="simple")return
   $("stock-note").textContent=current==="variants"?"Stock distribuido: "+stock()+" unidades. Cada opción tiene su propio stock.":"Usá el costo y el stock por unidad. Todas las promociones descuentan del mismo stock."
   rows().forEach(r=>{
-   const o=read(r),cost=current==="packs"?(num("cost")+num("extra"))*o.size:o.cost+o.extra
-   r.querySelector("p").textContent="Ganancia bruta: "+m(o.price-cost)+" · "+pct(o.price-cost,cost)+" sobre costo"
+   const o=read(r),cost=((current==="packs"?num("cost")+num("extra"):o.cost+o.extra)+draftPrintCost())*o.size
+   r.querySelector("p").textContent=Number.isFinite(cost)?"Costo total: "+m(cost)+" · Ganancia bruta: "+m(o.price-cost)+" · "+pct(o.price-cost,cost)+" sobre costo":costHint
   })
  }
  function display(kind,items,axis){
@@ -928,7 +939,9 @@ function optionsEditor(p){
  return async (row,n)=>{
   if(!track.checked)row.trackStock=false
   if(p.id===row.id && p.printing)row.printing=structuredClone(p.printing)
-  setPrinting(row,$("track-print").checked,db)
+  const unitCost=draftPrintCost()
+  if(!Number.isSafeInteger(unitCost))throw Error(costHint)
+  setPrinting(row,$("track-print").checked,db,null,$("track-print").checked?unitCost:undefined)
   if(p.id===row.id&&p.stallStock)row.stallStock=structuredClone(p.stallStock)
   if(p.defaultStockLimit!=null)row.defaultStockLimit=p.defaultStockLimit
   if(current!=="variants"&&threshold.value!=="")row.stockLimit=Number(threshold.value)
@@ -941,6 +954,7 @@ function optionsEditor(p){
    if(current==="variants"){row.cost=options[0].cost;row.extra=options[0].extra}
   }
   for(const x of [row,...(row.options||[])])for(const k of ["cost","extra","price","stock","size"])if(k in x&&(!Number.isSafeInteger(x[k])||x[k]<0))throw Error("Revisá los importes y cantidades.")
+  if(!validCosts(row))throw Error("Revisá el costo total del producto.")
   if(p.id&&row.stock!==p.stock&&(p.mode||row.mode)&&!await confirmar("¿Cambiar el stock total de "+p.stock+" a "+row.stock+"?"))return false
   const name=$("template-name").value.trim()
   if($("form").dataset.template&&!name)throw Error("Ingresá el nombre de la plantilla.")
@@ -1471,7 +1485,7 @@ if(tab==="Imprimibles"){
     }
     return !warn || (!busy && !loading);
   };
-  showPrinting(v,db,printPrefs,{esc,save,ready,download,csv,date,photo:photoMarkup,hydrate:hydratePhotos});
+  showPrinting(v,db,printPrefs,{esc,save,ready,download,csv,date,m,uid,currentDay,photo:photoMarkup,hydrate:hydratePhotos});
   return
 }
 if(tab==="Stock"){stockEditor(v);return}
@@ -1511,8 +1525,9 @@ if(tab==="Productos"){const base=defaultLimit();let p=activeProducts().find(x=>x
   if(owner===user&&tab==="Productos"&&!edit&&$("form")?.parentElement.hidden){
    $("product-catalog")?.scrollIntoView({block:"start"})
   }
- }else if(photoForm.isConnected)edit=editing},"Guardar producto");$("cat-select").onchange=()=>{const c=$("cat-select").value;$("cat-new-label").hidden=!!c;$("cat").value=c;$("cat").required=!c;if(!c)$("cat").focus()};function calc(source){const c=num("cost")+num("extra");if(source==="markup"&&c>0&&$("markup").value!==""&&$("markup").validity.valid){const target=Math.round(c*(1+Number($("markup").value)/100));if(Number.isSafeInteger(target)&&target>=0)$("price").value=target/100}const p=num("price"),g=p-c;if(source!=="markup")$("markup").value=c>0?String(Number((g/c*100).toFixed(6))):"";$("calc").textContent="Costo total: "+m(c)+" · Ganancia unitaria: "+m(g)+" · Ganancia sobre costo: "+pct(g,c)+" · Margen sobre venta: "+pct(g,p)}$("form").oninput=e=>calc(e.target.id);calc();
+ }else if(photoForm.isConnected)edit=editing},"Guardar producto");$("cat-select").onchange=()=>{const c=$("cat-select").value;$("cat-new-label").hidden=!!c;$("cat").value=c;$("cat").required=!c;if(!c)$("cat").focus()};function calc(source){const c=num("cost")+num("extra")+draftPrintCost();if(!Number.isFinite(c)){$("calc").textContent=costHint;return}if(source==="markup"&&c>0&&$("markup").value!==""&&$("markup").validity.valid){const target=Math.round(c*(1+Number($("markup").value)/100));if(Number.isSafeInteger(target)&&target>=0)$("price").value=target/100}const p=num("price"),g=p-c;if(source!=="markup")$("markup").value=c>0?String(Number((g/c*100).toFixed(6))):"";$("calc").textContent="Costo total: "+m(c)+" · Ganancia unitaria: "+m(g)+" · Ganancia sobre costo: "+pct(g,c)+" · Margen sobre venta: "+pct(g,p)}$("form").oninput=e=>calc(e.target.id);
  const applyOptions=optionsEditor(p),photoForm=$("form")
+ calc()
  function showDraft(){
   if(!photoForm.isConnected)return
   $("photo-preview").innerHTML=draftPhoto?photoMarkup({...p,photo:draftPhoto}):""

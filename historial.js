@@ -206,6 +206,8 @@ export function showHistory(view, db, filter, ui) {
     for (const item of expenses) forDay(item.date).expense += item.amount;
     const sum = totals();
     for (const row of daily.values()) for (const key in sum) sum[key] += row[key];
+    const printSales = sales.reduce((n,s)=>n+(s.printUnitCost||0)*unitsSold(s),0);
+    const printExpenses = expenses.reduce((n,e)=>e.category==="Imprimibles"?n+e.amount:n,0);
     const net = row => row.income - row.cost - row.expense;
     const fair = row => esc(names.get(row.event || "General"));
     const dateText = date => esc(date ? shortDate(date) : "Sin fecha");
@@ -244,6 +246,7 @@ export function showHistory(view, db, filter, ui) {
           (pack ? esc(unitsSold(s))+' unidades · ' : '')+esc(s.qty)+' × '+m(s.price)+'</small>',
         receivedText ? '<span class="sale-received">'+receivedText+'</span>' : '<span class="no-receipt">—</span>',
         m(amount-saleCost(s)) + '<small>' + pct(amount-saleCost(s),saleCost(s)) + ' sobre costo</small>' +
+          (s.printUnitCost ? '<small>Imprimibles incluidos · ' + m(s.printUnitCost*unitsSold(s)) + '</small>' : "") +
           '<small>Embalaje · ' + m(s.packaging?.total || 0) + '</small>'
       ];
     }
@@ -256,6 +259,8 @@ export function showHistory(view, db, filter, ui) {
         ${tile("Ganancia bruta",m(sum.income-sum.cost))}${tile("Gastos",m(sum.expense))}
         ${tile("Resultado",m(net(sum)))}${tile("Unidades",sum.units)}
       </div>
+      ${printSales || printExpenses ? `<p id="history-prints"><strong>Imprimibles · ${m(printSales+printExpenses)}</strong><br>
+        <small>Ya incluidos en el costo vendido (${m(printSales)}) y en gastos (${m(printExpenses)}).</small></p>` : ""}
       ${!entries.length && !expenseRows.length ? '<p class="empty">No hay movimientos para esta selección.</p>' : ""}
       ${dayRows.length > 1 ? '<section><details id="daily-report" '+(filter.event ? "open" : "")+'><summary>Resultado por día</summary>' +
         table(["Fecha","Unidades","Ingresos","Costo vendido","Gastos","Resultado"],dayRows)+'</details></section>' : ""}
@@ -303,11 +308,11 @@ export function showHistory(view, db, filter, ui) {
       const downloadSales = view.querySelector("#csv");
       downloadSales.disabled = !visible.length;
       downloadSales.onclick = () => exportRows("ventas.csv",
-        "Fecha;Evento;Categoría;Artículo;Cantidad;Unidades;Cobro;Total;Costo;Embalaje;Ganancia bruta;Ganancia sobre costo (%);Puesto;Vendedor;Hora de carga;Recepción del puesto (hora argentina);Precio por presentación;Unidades por presentación;Ventas en el mismo minuto;Comprobante;Jornada",
+        "Fecha;Evento;Categoría;Artículo;Cantidad;Unidades;Cobro;Total;Costo;Embalaje;Ganancia bruta;Ganancia sobre costo (%);Puesto;Vendedor;Hora de carga;Recepción del puesto (hora argentina);Precio por presentación;Unidades por presentación;Ventas en el mismo minuto;Comprobante;Imprimibles incluidos en costo;Jornada",
         visible.map(({s,time,arrival,minute}) => [actualDate(s),names.get(s.event || "General"),saleCategory(s),titleOf(s),s.qty,unitsSold(s),s.pay,
           s.price*s.qty/100,saleCost(s)/100,(s.packaging?.total||0)/100,(s.price*s.qty-saleCost(s))/100,
           saleCost(s)>0 ? ((s.price*s.qty-saleCost(s))/saleCost(s)*100).toFixed(2) : "",s.stallId?s.event:"",s.employee||"Titular",
-          time,arrival,s.price/100,s.packSize||1,minute?.size || "",s.ticket || s.id || "",s.date]));
+          time,arrival,s.price/100,s.packSize||1,minute?.size || "",s.ticket || s.id || "",(s.printUnitCost||0)*unitsSold(s)/100,s.date]));
     }
     if (chooser) chooser.onclick = e => {
       const key = e.target.closest("button")?.dataset.review;

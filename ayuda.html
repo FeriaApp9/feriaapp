@@ -191,7 +191,7 @@
             <div>
               <h3>Costo, precio y existencias</h3>
               <ol>
-                <li>En <b>Costo unitario</b> ingresá lo que te cuesta una unidad. Sumá en <b>Costo adicional</b> solo lo que corresponda a esa unidad, como una tarjeta de presentación.</li>
+                <li>En <b>Costo unitario</b> ingresá lo que te cuesta una unidad. Para un cartón o una etiqueta, activá <a href="#imprimibles">Contar imprimibles</a> y cargá el costo por imprimible. Dejá <b>Costo adicional</b> para otros materiales.</li>
                 <li>Escribí el <b>Precio de venta</b>. Si tenés un costo cargado, también podés indicar la ganancia deseada sobre el costo para calcular el precio.</li>
                 <li>Si controlás el stock, ingresá las unidades disponibles. Podés fijar un aviso mínimo y <a href="#fotos">elegir una foto</a>.</li>
                 <li>Revisá el cálculo y tocá <b>Guardar producto</b>. Lo vas a encontrar en <b>Catálogo</b>.</li>
@@ -441,32 +441,32 @@
           </div>
         </article>
 
-        <article id="imprimibles" data-group="En la feria" data-title="Imprimibles" data-terms="imprimir reposicion cartones cartoncitos tarjetas etiquetas suciedad rotura perdida reponer pendientes">
-          <h2 tabindex="-1">Saber cuántas tarjetas o etiquetas reponer</h2>
+        <article id="imprimibles" data-group="En la feria" data-title="Imprimibles" data-terms="imprimir reposicion cartones cartoncitos tarjetas etiquetas suciedad rotura perdida reponer pendientes costo costos gastos impresion">
+          <h2 tabindex="-1">Cuántas tarjetas reponer y cuánto cuestan</h2>
           <p class="lead">Cada unidad vendida suma un imprimible. La lista se acumula entre ferias, incluso si vendés sin controlar stock.</p>
           <div class="lesson">
             <div>
-              <h3>Elegir qué productos contar</h3>
+              <h3>Elegir productos y cargar costos</h3>
               <ol>
-                <li>Entrá en <b>Imprimibles → Elegir productos</b>. Marcá los artículos uno por uno o usá la búsqueda y las categorías para <b>Marcar visibles</b>.</li>
-                <li>Tocá <b>Guardar selección</b>. También podés activar <b>Contar imprimibles</b> cuando creás o editás un producto.</li>
-                <li>Desde ese momento, cada venta suma sus unidades. Un pack de tres suma tres. Las variantes se agrupan en el producto y las ventas de los puestos se suman cuando se sincronizan.</li>
+                <li>En <b>Imprimibles → Productos y costos</b>, marcá los artículos uno a uno o elegí una categoría y tocá <b>Marcar visibles</b>.</li>
+                <li>Escribí lo que cuesta un cartón. Si varios cuestan lo mismo, abrí <b>Usar el mismo costo en varios productos</b>, ingresá el valor y aplicalo a los marcados visibles. Revisá los importes y tocá <b>Guardar selección</b>.</li>
+                <li>También podés activar <b>Contar imprimibles</b> y cargar el importe al crear o editar un producto. Dejá $0 para contar sin sumar costo o si ya lo incluís en otro importe.</li>
               </ol>
-              <p class="tip">Si ya tenías cartones pendientes, agregalos con <b>+ Sumar</b>. Las ventas anteriores a la activación quedan fuera del conteo. Desmarcar un producto pausa las ventas nuevas y conserva lo pendiente.</p>
+              <p class="tip">Si cada tarjeta cuesta $120, una promo de tres suma tres pendientes e incluye $360 en el costo vendido. Las variantes usan el mismo costo por tarjeta. Para los puestos se usa el valor vigente cuando el titular recibe la venta. Desmarcar un producto pausa el conteo y el costo. Se conservan los pendientes y las ventas ya registradas.</p>
               <h3>Actualizar la lista</h3>
               <ol>
                 <li>En <b>Inicio</b>, tocá el aviso de imprimibles pendientes. Para ver artículos que están en cero, elegí <b>Todos</b>.</li>
-                <li>Si cambiaste cartones sucios, rotos o perdidos, tocá <b>+ Sumar</b> en el producto e ingresá la cantidad.</li>
-                <li>Cuando repongas, tocá <b>Ya imprimí</b>. Si debías ocho e imprimiste tres, descontá tres y quedarán cinco.</li>
+                <li>Para cartones sucios, rotos o perdidos, tocá <b>+ Sumar</b>. Si cargaste un costo, podés marcar <b>Registrar también el gasto</b>. Revisá el total, la fecha y la feria. Dejá la casilla vacía si solo querés sumar pendientes.</li>
+                <li>La lista estima la reposición al costo actual. <b>Ya imprimí</b> solo descuenta pendientes. Si debías ocho e imprimiste tres, descontá tres y quedarán cinco.</li>
                 <li>Para reponer varios productos juntos, filtrá y revisá la lista. Podés descargarla con <b>CSV para Excel</b>. <b>Ya imprimí la lista visible</b> descuenta todos los pendientes que ves después de confirmar.</li>
               </ol>
-              <p class="tip">Para guardar ajustes necesitás conexión y haber sincronizado las ventas. Las reposiciones solo cambian el contador privado del titular. El stock, el dinero y los comprobantes se conservan.</p>
+              <p class="tip">En <b>Historial</b> podés ver cuánto se incluyó en ventas y cuánto en gastos. Si preferís registrar una tanda completa en <b>Gastos → Imprimibles</b>, dejá su costo unitario en $0 para evitar duplicados. Para guardar ajustes conectate y sincronizá las ventas.</p>
             </div>
             <figure>
               <a href="./ayuda/imprimibles.webp" aria-label="Ampliar imagen. Imprimibles por producto">
-                <img src="./ayuda/imprimibles.webp" width="716" height="1602" alt="Lista de 25 imprimibles pendientes para tres productos" loading="lazy">
+                <img src="./ayuda/imprimibles.webp" width="716" height="1722" alt="Lista de 25 imprimibles con costo por unidad y estimación de la reposición" loading="lazy">
               </a>
-              <figcaption>Reposiciones por producto y total de todas las ferias</figcaption>
+              <figcaption>Importe por cartón y estimación para los productos visibles</figcaption>
             </figure>
           </div>
         </article>

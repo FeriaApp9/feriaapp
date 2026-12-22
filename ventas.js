@@ -12,6 +12,14 @@ export const tracksStock = (p) => p.trackStock !== false;
 export const stockOf = (p, o) =>
   !tracksStock(p) ? Infinity : Math.max(0, Math.floor(freeUnits(p, o) / (o?.size || 1)));
 
+// Costo por presentación. El desglose por unidad física ya está incluido en cost.
+// También se usa al recibir ventas de puestos, solo desde la cuenta titular.
+export function saleCosts(product, basis, size = 1) {
+  const printUnitCost = product?.printing?.enabled ? product.printing.unitCost || 0 : 0;
+  const cost = ((basis?.cost || 0) + (basis?.extra || 0) + printUnitCost) * size;
+  return printUnitCost ? {cost, printUnitCost} : {cost};
+}
+
 export function saleLine(p, o, qty) {
   const size = o?.size || 1;
   return {
@@ -20,12 +28,15 @@ export function saleLine(p, o, qty) {
     cat: p.cat || "General",
     qty,
     price: o?.price ?? p.price,
-    cost: p.mode === "variants" ? o.cost + o.extra : (p.cost + p.extra) * size,
+    ...saleCosts(p, p.mode === "variants" ? o : p, size),
     ...(p.mode ? { modeAtSale: p.mode } : {}),
     ...(!tracksStock(p) ? { trackStock: false } : {}),
     ...(o ? { optionId: o.id, optionLabel: o.label, packSize: size } : {}),
   };
 }
+
+export const validCosts = p => (p.options?.length ? p.options : [null])
+  .every(o=>Number.isSafeInteger(saleLine(p,o,1).cost));
 
 export function validLine(line) {
   return (

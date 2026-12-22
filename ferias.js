@@ -284,7 +284,7 @@ export function editFair(db, today, {form, field, save, aviso, cancel}) {
 
 export function showExpenses(view, db, now, {form, field, esc, table, m, num, uid, save, aviso}) {
   const types = ["Puesto / stand / alquiler de feria","Alquiler del local","Transporte / combustible",
-    "Comida y bebida","Publicidad","Servicios","Embalaje e insumos generales","Comisiones","Otros"];
+    "Comida y bebida","Publicidad","Servicios","Embalaje e insumos generales","Imprimibles","Comisiones","Otros"];
   form(`<h2>Gastos del negocio o feria</h2>
     <label>Feria o lugar<select id="expense-event"></select></label>
     <label>Tipo de gasto<select id="expense-type" required><option value="">Elegí una categoría</option>
@@ -293,7 +293,7 @@ export function showExpenses(view, db, now, {form, field, esc, table, m, num, ui
     ${field("Importe total ($)", "amount", "number", "", 'min=".01" step=".01" placeholder="0"')}
     <label id="expense-allocation">Aplicar el gasto a<select id="expense-day"></select></label>
     <div id="expense-preview" role="status"></div>
-    <p><small>Evitá repetir costos que ya cargaste en tus productos.</small></p>`, () => {
+    <p><small id="expense-note"></small></p>`, () => {
       const category = type.value, detail = view.querySelector("#concept").value.trim(), amount = num("amount");
       if (!types.includes(category) || !Number.isSafeInteger(amount) || amount <= 0) return aviso("Revisá el importe del gasto.");
       if (category === "Otros" && !detail) return aviso("Ingresá un detalle del gasto.");
@@ -325,6 +325,9 @@ export function showExpenses(view, db, now, {form, field, esc, table, m, num, ui
     }
   }
   function options() {
+    view.querySelector("#expense-note").textContent = type.value === "Imprimibles"
+      ? "Cargá solo impresiones que no hayas incluido en el costo por unidad ni en una reposición manual."
+      : "Evitá repetir costos que ya cargaste en tus productos.";
     const today = fairMoment(db, now(), place.value).date;
     days = fairInfo(place.value).days;
     day.replaceChildren();
