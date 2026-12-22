@@ -1,0 +1,64 @@
+#income {
+  --line:#d7e5e3; --ink:#075f56; --pale:#e5f4ef; --paper:white; --muted:#50686f;
+  margin-bottom:16px; background:var(--paper); border:1px solid var(--line); border-radius:16px;
+}
+html[data-dark] #income {--line:#385058;--ink:#8ce5cf;--pale:#203f40;--paper:#19272e;--muted:#bbcecf}
+#income>summary {
+  display:flex; gap:6px 14px; flex-wrap:wrap; align-items:center; padding:16px;
+  list-style:none; font-weight:750; font-size:18px; color:var(--ink);
+}
+#income>summary::-webkit-details-marker{display:none}
+#income summary{cursor:pointer}
+#income>summary:after {content:"";width:8px;height:8px;border:solid currentColor;border-width:0 2px 2px 0;transform:rotate(45deg);margin:-4px 4px 0 0}
+#income[open]>summary:after {transform:rotate(225deg);margin-top:4px}
+#income small{color:var(--muted);font-size:14px;font-weight:450}
+#income-hint {margin-left:auto}
+#income[open] #income-hint{visibility:hidden}
+#income>div{padding:0 16px 16px}
+#income button{padding:9px 12px;font-size:15px}
+#income button:focus-visible,#income summary:focus-visible{outline:3px solid #d4771a;outline-offset:2px}
+#income .in-nav{display:flex;align-items:center;flex-wrap:wrap;gap:8px;margin-bottom:14px}
+#income-month{font-weight:700;min-width:148px;text-align:center;flex:1}
+#income .in-nav button:not(#income-today){font-size:22px;min-width:42px;line-height:1}
+#income .in-cards,#income .in-split{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(245px,100%),1fr));gap:14px}
+#income .in-cards>div{padding:16px 18px;border-radius:13px;display:grid;gap:3px;align-content:start;overflow-wrap:anywhere}
+#income .in-collected{color:#fff;background:#086c62}
+#income .in-collected small{color:#dbfff6}
+#income .in-estimate{color:var(--ink);background:var(--pale)}
+#income .in-cards strong{font-size:clamp(23px,4vw,32px);line-height:1.25;letter-spacing:-.6px}
+#income .in-cards span{font-size:15px;font-weight:600}
+#income .in-next{margin-top:10px;font-size:14px;color:var(--muted)}
+#income .in-next p{margin:6px 0 0}
+#income .in-split{padding:20px 0;margin-bottom:16px;border-bottom:1px solid var(--line);gap:20px 30px}
+#income h3{font-size:16px;margin:0}
+#income ul{list-style:none;padding:0;margin:4px 0}
+#income li{display:flex;justify-content:space-between;align-items:center;gap:6px 12px;flex-wrap:wrap;padding:10px 0;overflow-wrap:anywhere}
+#income li+li{border-top:1px solid var(--line)}
+#income li>div{min-width:0;flex:1 0 min(165px,100%)}
+#income li strong{color:var(--ink)}
+#income li>div small,#income .in-note{margin-top:4px;display:block;line-height:1.45}
+#income .in-note{padding-top:12px;border-top:1px solid var(--line)}
+#income .in-chart{display:grid;grid-template-columns:repeat(6,1fr);gap:4px;margin-top:8px}
+#income .in-chart button{display:grid;gap:4px;min-width:0;padding:4px;background:transparent;border:0;font-size:13px;color:var(--muted)}
+#income .in-chart button:hover,#income .in-chart button[aria-pressed=true]{background:var(--pale);color:var(--ink)}
+#income .in-chart span{height:86px;display:flex;align-items:flex-end;justify-content:center;border-bottom:1px solid var(--line)}
+#income .in-chart i{background:#6cae9e;display:block;width:75%;max-width:42px;border-radius:5px 5px 0 0}
+#income .in-chart [aria-pressed=true] i{background:var(--ink)}
+#income .in-empty{padding:14px 0;color:var(--muted)}
+#income .in-list{max-height:400px;overflow:auto;padding-right:4px}
+#payment-dialog #payment-amount{font-variant-numeric:tabular-nums;font-size:18px;font-weight:700}
+#payment-dialog #payment-amount:invalid:not(:placeholder-shown){border-color:#cd414c}
+#payment-dialog #payment-confirmation{display:block;font-weight:650;margin-top:8px}
+@media(max-width:540px){
+  #income>summary{font-size:17px}
+  #income-hint{width:100%;order:1}
+  #income[open] #income-hint{display:none}
+  #income>summary:after{margin-left:auto}
+  #income .in-nav{gap:6px}
+  #income .in-nav #income-today{width:100%}
+  #income .in-nav #income-today:disabled{display:none}
+  #income-month{min-width:110px}
+  #income .in-cards{gap:8px}
+  #income .in-split{grid-template-columns:1fr}
+  #income .in-chart button{padding:3px 1px}
+}

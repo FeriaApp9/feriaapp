@@ -1,5 +1,11 @@
 # FeriaApp — hoja de ruta
 
+## Ingresos mensuales en Administración
+
+- Al registrar un pago o una renovación, revisá el importe sugerido y corregilo si cobraste otro valor. El cobro y el vencimiento se guardan juntos. El historial privado conserva el identificador del comercio, el plan, los días, el concepto, el importe en centavos y las fechas. Cada cobro es definitivo.
+- El panel agrupa los pagos por mes de registro en Argentina y permite descargar el detalle en CSV. El total excluye las ventas de los comercios, las bonificaciones, el plan Gratis y los pagos antiguos que carecen de importe. Las renovaciones posibles del mes se estiman al precio actual y se muestran aparte.
+- Publicar las reglas de Firestore junto con la actualización de Administración. Las pestañas abiertas con una versión anterior deben recargarse antes de registrar un pago.
+
 ## Plan Gratis en 1.20.0 beta
 
 - Las altas de comercios empiezan en Gratis, sin vencimiento. Incluye el catálogo y la tienda con hasta 10 productos. La papelera ocupa cupo y las variantes se agrupan en una sola ficha. Los comercios migrados de una prueba sin plan conservan su cupo anterior hasta la fecha original mediante un campo protegido `trialUntil`. Luego pueden editar y vender el catálogo existente. El cupo de 10 rige para las altas. Se mantienen las condiciones de los tres planes pagos.

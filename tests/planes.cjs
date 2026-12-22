@@ -1,6 +1,6 @@
 // Only synthetic accounts on a local emulator. Never connect to the live store.
 const { initializeTestEnvironment, assertFails, assertSucceeds } = require("@firebase/rules-unit-testing");
-const { doc, getDoc, updateDoc, setDoc, deleteField, serverTimestamp, Timestamp, runTransaction } = require("firebase/firestore");
+const { doc, collection, getDoc, updateDoc, setDoc, deleteField, serverTimestamp, Timestamp, runTransaction } = require("firebase/firestore");
 const fs = require("node:fs");
 const assert = require("node:assert/strict");
 const path = require("node:path");
@@ -100,7 +100,14 @@ async function run() {
           tx.set(doc(root, "sales", "demo"), {item:{id:"demo"}, position:0});
           tx.update(root, {saleCount:1, revision:4});
         }));
-        await assertSucceeds(updateDoc(adminSub, {paidUntil: Timestamp.fromMillis(Date.now()+86400000),lastPaymentAt:serverTimestamp(),blocked:false}));
+        const until=Timestamp.fromMillis(Date.now()+60*86400000);
+        const receipt=doc(collection(admin,"adminPayments"));
+        const changes={paidUntil:until,lastPaymentAt:serverTimestamp(),blocked:false};
+        await assertFails(updateDoc(adminSub,changes));
+        await assertSucceeds(runTransaction(admin,async tx=>{
+          tx.update(adminSub,{...changes,lastReceiptId:receipt.id});
+          tx.set(receipt,{uid,plan:"basico",first:true,days:60,amountCents:3000000,paidAt:serverTimestamp(),until});
+        }));
         assert.equal((await getDoc(ownerSub)).data().plan, "basico");
         await assertSucceeds(updateDoc(adminSub, {blocked:true}));
         const before = (await getDoc(ownerSub)).data();

@@ -38,7 +38,39 @@ service cloud.firestore {
           ? request.time < sub(uid).paidUntil
           : request.time < sub(uid).createdAt + duration.value(30, 'd')));
     }
+    // El cobro y el nuevo vencimiento se confirman en una misma transacción.
+    // Las bonificaciones y los cambios de plan por sí solos no generan ingresos.
+    match /adminPayments/{receipt} {
+      function confirmed(p) {
+        let next = getAfter(/databases/$(database)/documents/subscriptions/$(p.uid)).data;
+        return next.lastReceiptId == receipt && next.lastPaymentAt == request.time
+          && sub(p.uid).get('lastReceiptId','') != receipt
+          && next.paidUntil == p.until && next.get('plan','none') == p.plan
+          && (!p.first || !('lastPaymentAt' in sub(p.uid)));
+      }
+      function validPayment(p) {
+        return p.keys().hasOnly(['uid','plan','first','days','amountCents','paidAt','until'])
+          && p.uid is string && p.uid.matches('^[A-Za-z0-9_-]{1,128}$')
+          && p.plan in ['basico','emprendedor','profesional','none']
+          && p.first is bool && p.days is int && p.days == (p.first && p.plan == 'basico' ? 60 : 30)
+          && p.amountCents is int && p.amountCents > 0 && p.amountCents <= 99999999999
+          && p.paidAt == request.time && p.until is timestamp && p.until > request.time
+          && confirmed(p);
+      }
+      allow read: if admin();
+      allow create: if admin() && validPayment(request.resource.data);
+      allow update, delete: if false;
+    }
     match /subscriptions/{uid} {
+      function paymentLinked(s) {
+        let changes = s.diff(resource.data).affectedKeys();
+        return !changes.hasAny(['lastPaymentAt','lastReceiptId']) ||
+          (changes.hasAll(['lastPaymentAt','lastReceiptId','paidUntil'])
+            && s.lastPaymentAt == request.time && s.lastReceiptId is string
+            && s.lastReceiptId.matches('^[A-Za-z0-9]{20}$')
+            && !exists(/databases/$(database)/documents/adminPayments/$(s.lastReceiptId))
+            && getAfter(/databases/$(database)/documents/adminPayments/$(s.lastReceiptId)).data.uid == uid);
+      }
       allow get: if own(uid) || admin();
       allow list: if admin();
       allow create: if own(uid) && !closing(uid)
@@ -49,7 +81,7 @@ service cloud.firestore {
         && (!('name' in request.resource.data) || request.resource.data.name is string)
         && request.resource.data.createdAt == request.time;
       allow update: if !closing(uid) && ((admin()
-        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['paidUntil','blocked','lastPaymentAt','plan','bonusDays'])
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['paidUntil','blocked','lastPaymentAt','plan','bonusDays','lastReceiptId'])
         && (!request.resource.data.diff(resource.data).affectedKeys().hasAny(['bonusDays'])
           || (request.resource.data.bonusDays is int && request.resource.data.bonusDays >= 0))
         && (!request.resource.data.diff(resource.data).affectedKeys().hasAny(['plan'])
@@ -61,7 +93,7 @@ service cloud.firestore {
           || !request.resource.data.diff(resource.data).affectedKeys().hasAny(['paidUntil','lastPaymentAt']))
         && (!('paidUntil' in request.resource.data) || request.resource.data.paidUntil is timestamp)
         && (!('blocked' in request.resource.data) || request.resource.data.blocked is bool)
-        && (!request.resource.data.diff(resource.data).affectedKeys().hasAny(['lastPaymentAt']) || request.resource.data.lastPaymentAt == request.time))
+        && paymentLinked(request.resource.data))
         || (own(uid)
         && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['email','name','lastSeenAt'])
         && request.resource.data.email == request.auth.token.email

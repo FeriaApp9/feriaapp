@@ -9,6 +9,7 @@ npm install --no-save --package-lock=false --prefix . firebase@10.12.5 @firebase
 npx playwright-core install chromium
 node ferias.mjs
 node horas.mjs
+npx firebase emulators:exec --project demo-feria --only auth,firestore "INCOME_TESTS=1 node integracion.cjs"
 npx firebase emulators:exec --project demo-feria --only auth,firestore "FREE_TESTS=1 node integracion.cjs"
 npx firebase emulators:exec --project demo-feria --only auth,firestore "PRINT_TESTS=1 node integracion.cjs && PRINT_TESTS=1 STALL_TESTS=1 node integracion.cjs"
 npx firebase emulators:exec --project demo-feria --only auth,firestore "node cobros.cjs && PAY_TESTS=1 node integracion.cjs && CASH_TESTS=1 STALL_TESTS=1 node integracion.cjs"
