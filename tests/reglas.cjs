@@ -35,7 +35,7 @@ const assert = require("node:assert/strict");
       guest = env.unauthenticatedContext().firestore();
     const ref = doc(a, "businesses", uid),
       sub = doc(a, "subscriptions", uid);
-    await assertSucceeds(setDoc(sub, { createdAt: serverTimestamp() }));
+    await assertSucceeds(setDoc(sub, { plan:"gratis", createdAt: serverTimestamp() }));
     await assertFails(updateDoc(sub, { paidUntil: Timestamp.now() }));
     const old = {
       state: {

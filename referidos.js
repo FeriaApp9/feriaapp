@@ -45,7 +45,7 @@ export async function showInvitation(view, uid) {
   section.className = "invitation";
   section.innerHTML = `
     <h2>Recomendá FeriaApp</h2>
-    <p>Ganás <strong>${bonusDays} días gratis</strong> por cada comercio nuevo que use tu código y pague su primer contrato, con cualquiera de los planes.</p>
+    <p>Ganás <strong>${bonusDays} días gratis</strong> por cada comercio nuevo que use tu código y pague su primer contrato, con cualquiera de los planes pagos. Si usás Gratis, los días quedan a favor para cuando contrates.</p>
     <div class="invite-actions"><strong id="invite-code">Preparando tu código…</strong></div>
     <small role="status"></small>`;
   view.querySelector("#catalog-quota").after(section);
@@ -82,6 +82,6 @@ export async function showInvitation(view, uid) {
   share.rel = "noopener noreferrer";
   share.textContent = "Compartir por WhatsApp";
   share.href = "https://wa.me/?text=" + encodeURIComponent(
-    "Te recomiendo FeriaApp para gestionar tus ventas y tu tienda. Tenés 30 días de prueba. Si contratás, usá mi código " + code + ". " + link);
+    "Te recomiendo FeriaApp para gestionar tus ventas y tu tienda. Podés usarlo gratis con hasta 10 productos sin vencimiento. Si contratás, usá mi código " + code + ". " + link);
   actions.append(share);
 }

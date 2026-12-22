@@ -12,7 +12,7 @@ const fs=require("node:fs");
     const sub=db=>doc(db,"subscriptions",id);
     const data={by:adminId,at:serverTimestamp()};
     await env.withSecurityRulesDisabled(async c=>setDoc(doc(c.firestore(),"admins",adminId),{enabled:true}));
-    await setDoc(sub(owner),{createdAt:serverTimestamp()});
+    await setDoc(sub(owner),{plan:"gratis",createdAt:serverTimestamp()});
     await assertFails(setDoc(archive(owner),data));
     await assertFails(getDoc(archive(owner)));
     await assertFails(getDocs(collection(owner,"adminArchives")));
@@ -32,7 +32,7 @@ const fs=require("node:fs");
     await assertFails(setDoc(archive(admin),data));
     await assertFails(setDoc(doc(owner,"businesses",id),{state:{name:"Demo",products:[],expenses:[],sales:[],event:"Lugar"},revision:1}));
     await env.withSecurityRulesDisabled(c=>deleteDoc(sub(c.firestore())));
-    await assertFails(setDoc(sub(owner),{createdAt:serverTimestamp()}));
+    await assertFails(setDoc(sub(owner),{plan:"gratis",createdAt:serverTimestamp()}));
     console.log("PASS archivo reversible solo para administración y protección del borrado");
   }finally{await env.cleanup()}
 })().catch(e=>{console.error(e);process.exitCode=1});

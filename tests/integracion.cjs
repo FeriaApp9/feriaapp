@@ -6,7 +6,8 @@ const { doc, getDoc, setDoc, updateDoc, collection, getDocs } = require("firebas
 const dir = require("node:path").resolve(__dirname, "..") + "/";
 const sdk = require("node:path").dirname(require.resolve("firebase/package.json")) + "/";
 const rules = process.env.LEGACY
-  ? require("node:child_process").execFileSync("git", ["show", "7d315e3:firestore.rules"], {
+  ? process.env.LEGACY_RULES ? fs.readFileSync(process.env.LEGACY_RULES,"utf8") :
+    require("node:child_process").execFileSync("git", ["show", "7d315e3:firestore.rules"], {
       cwd: dir,
       encoding: "utf8",
     })
@@ -114,6 +115,19 @@ async function page() {
   return p;
 }
 async function open(p, register = false, account = email) {
+  // La versión previa a 1.7 solo conoce cuentas sin plan. Crear el caso histórico
+  // en los emuladores y abrirlo con el mismo cliente que una cuenta existente.
+  if (register && process.env.LEGACY) {
+    const result=await fetch("http://127.0.0.1:9099/identitytoolkit.googleapis.com/v1/accounts:signUp?key=demo-test-key",{
+      method:"POST",headers:{"Content-Type":"application/json"},
+      body:JSON.stringify({email:account,password:pass,returnSecureToken:true})
+    });
+    const {localId}=await result.json();
+    assert(localId && result.ok);
+    const db=env.authenticatedContext(localId,{email:account}).firestore();
+    await setDoc(doc(db,"subscriptions",localId),{email:account,createdAt:require("firebase/firestore").serverTimestamp()});
+    register=false;
+  }
   await p.goto(origin + "/cloud.html");
   await p.fill("#email", account);
   await p.fill("#password", pass);
@@ -354,6 +368,94 @@ async function helpTests(app) {
   console.log("PASS help link, search, enlarged image, return and offline guide");
 }
 
+async function freePlanTests() {
+  const p=await page(), panel=await page();
+  await p.setViewportSize({width:390,height:844});
+  async function capture(name,selector) {
+    if (!process.env.FREE_SHOTS) return;
+    const session=await p.context().newCDPSession(p);
+    const clip=await p.locator(selector).evaluate(el=>{
+      const {x,y,width,height}=el.getBoundingClientRect();
+      return {x:x+scrollX,y:y+scrollY,width,height,scale:2};
+    });
+    const {data}=await session.send("Page.captureScreenshot",{format:"webp",quality:92,clip,captureBeyondViewport:true});
+    fs.writeFileSync("/tmp/"+name+".webp",Buffer.from(data,"base64"));
+    await session.detach();
+  }
+  async function closeChannels(page) {
+    if (!process.env.WK_PATH) return;
+    await page.evaluate(async()=>{
+      const sdk=await import("./firebase-firestore.js");
+      await sdk.terminate(sdk.getFirestore());
+    });
+  }
+  await p.goto(origin+"/presentacion.html#contratar");
+  for (const width of [320,390,760,1024,390]) {
+    await p.setViewportSize({width,height:844});
+    assert(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1));
+  }
+  await capture("gratis","[data-plan=gratis]");
+  await p.click("[data-plan=gratis] a");
+  await p.waitForSelector("#register");
+  await capture("acceso","#view section");
+  await closeChannels(p);await open(p,true);
+  const {uid}=await state(p);
+  await open(panel,true,"admin-"+email);
+  const admin=(await state(panel)).uid;
+  const products=Array.from({length:9},(_,i)=>({id:"p"+i,name:"Pin "+i,cat:"Pines",stock:5,price:30000,cost:0,extra:0}));
+  products[1].trashed=true;
+  await env.withSecurityRulesDisabled(async c=>{
+    const db=c.firestore();
+    const sub=doc(db,"subscriptions",uid);
+    assert.equal((await getDoc(sub)).data().plan,"gratis");
+    await updateDoc(sub,{createdAt:new Date(Date.now()-400*86400000)});
+    await setDoc(doc(db,"admins",admin),{enabled:true});
+    await setDoc(doc(db,"businesses",uid),{revision:1,state:{name:"Artesanías",event:"Plaza",products,sales:[],expenses:[]}});
+  });
+  await closeChannels(p);await p.reload();await loaded(p);
+  await tab(p,"Productos");
+  assert.match(await p.innerText("#brand"),/Gratis.*Sin vencimiento/);
+  await capture("contratar","header");
+  assert.match(await p.innerText("#catalog-quota"),/9 de 10 productos/);
+  await p.click("#new-product");await p.fill("#name","Última ficha");
+  await p.fill("#price","500");await p.fill("#stock","4");
+  await p.click("#form > button.primary");await loaded(p);
+  await p.locator("#catalog-quota").filter({hasText:"10 de 10 productos"}).waitFor();
+  await p.click("#new-product");
+  assert(await p.locator("#form button.primary").isDisabled());
+  await p.click("[data-edit=p0]");
+  assert(await p.locator("#form button.primary").isEnabled());
+  await sell(p,"p0");
+  assert.equal((await state(p)).db.sales.length,1);
+  await trust(p);
+  await p.context().setOffline(true);
+  await p.waitForFunction(()=>!navigator.onLine);
+  await sell(p,"p0");
+  await p.waitForFunction(()=>getAppState().pending===1);
+  // Chromium permite recargar la página desde la caché con la red cortada.
+  // En WebKit comprobamos la venta y la sincronización con la pestaña abierta.
+  if (!process.env.WK_PATH) {await p.reload();await loaded(p);}
+  assert.match(await p.innerText("#brand"),/Gratis.*Sin vencimiento/);
+  await p.context().setOffline(false);
+  await p.waitForFunction(()=>!getAppState().offline && !getAppState().loading && !getAppState().pending);
+  await tab(p,"Productos");
+  await closeChannels(panel);await panel.goto(origin+"/admin.html");
+  await panel.fill("#search",uid);
+  await panel.selectOption("#filter","gratis");
+  await panel.locator("#list article").waitFor();
+  assert.match(await panel.innerText("#list"),/Sin vencimiento/);
+  await panel.selectOption("#filter","trial");
+  assert.equal(await panel.locator("#list article").count(),0);
+  await panel.selectOption("#filter","gratis");
+  await panel.click('[data-action="renew"]');
+  assert.equal(await panel.locator('[name="paymentPlan"] option[value="gratis"]').count(),0);
+  await panel.selectOption('[name="paymentPlan"]',"basico");
+  await btn(panel,"Aceptar").click();
+  await p.locator("#catalog-quota").filter({hasText:"10 de 100 productos"}).waitFor();
+  assert.equal((await state(p)).db.sales.length,2);
+  assert(!errors.length);
+  console.log("PASS Gratis tras 400 días, cupo de 10 con papelera, venta, sin señal, filtro y pase a Básico");
+}
 async function planTests() {
   const client = await page();
   const panel = await page();
@@ -372,6 +474,10 @@ async function planTests() {
   await env.withSecurityRulesDisabled(async c => {
     const store = c.firestore();
     await setDoc(doc(store, "admins", admin), {enabled:true});
+    // Caso anterior al lanzamiento de Gratis, con prueba de 30 días.
+    const legacySub = doc(store,"subscriptions",uid);
+    const {plan,...prior} = (await getDoc(legacySub)).data();
+    await setDoc(legacySub,prior);
     await setDoc(doc(store, "businesses", uid), {
       state: {name:"Artesanías del Sol", event:"Feria", products, sales:[], expenses:[]}, revision:1
     });
@@ -395,7 +501,7 @@ async function planTests() {
   assert.equal((await getDoc(sub)).data().plan, undefined);
   await panel.selectOption("#plan-filter", "all");
   const original = (await getDoc(sub)).data();
-  // The updated client ships before operators publish the new Firestore rules.
+  // Older installations may still lack plan management.
   // Check the 1.7 rules directly in the emulator, then restore the proposed set.
   const rulesURL = "http://127.0.0.1:8790/emulator/v1/projects/demo-feria:securityRules";
   async function installRules(content) {
@@ -405,7 +511,8 @@ async function planTests() {
     });
     assert(response.ok, await response.text());
   }
-  const previous = require("node:child_process").execFileSync("git", ["show", "690ca58:firestore.rules"], {
+  const previous = process.env.PRE_PLAN_RULES ? fs.readFileSync(process.env.PRE_PLAN_RULES,"utf8") :
+    require("node:child_process").execFileSync("git", ["show", "690ca58:firestore.rules"], {
     cwd: dir, encoding: "utf8"
   });
   await installRules(previous);
@@ -587,6 +694,7 @@ async function run() {
   if (process.env.SHOP_TESTS) return adminShopTests();
   if (process.env.PROMO_TESTS) return require('./promos-ui.cjs')({env,page,open,state,loaded,tab,btn,origin,email,pass,errors});
   if (process.env.PLAN_TESTS) return planTests();
+  if (process.env.FREE_TESTS) return freePlanTests();
   const a = await page();
   await open(a, true);
   await contactTests(a);
@@ -677,7 +785,7 @@ async function run() {
     assert.equal((await state(a)).db.sales.at(-1).qty, 2);
     console.log("PASS quick sale of last units in catalog");
     console.log(
-      "PASS previous rules, full registration, sale, shop, cart, expense, trash restore, reload",
+      "PASS previous rules, existing trial, sale, shop, cart, expense, trash restore, reload",
     );
     return;
   }

@@ -135,7 +135,9 @@ try {
     assert.equal((await getDoc(sub)).data().blocked,undefined);
     await updateDoc(sub,{blocked:true});
     assert.equal((await run()).allowed,false);
-    await updateDoc(sub,{paidUntil:old,lastPaymentAt:old});
+    await updateDoc(sub,{plan:"gratis",paidUntil:old,lastPaymentAt:old});
+    assert.equal((await run()).allowed,false);
+    await updateDoc(sub,{plan:"basico"});
     await setDoc(product,{item:{name:"ejemplo"}});
     await setDoc(ref("shops",uid),{published:true});
     await setDoc(ref("adminArchives",uid),{by:admin});
@@ -222,7 +224,7 @@ try {
     await access();
     // Misma identidad, nueva alta voluntaria y borrador inicial de tienda sin publicar.
     const {serverTimestamp}=require("firebase/firestore");
-    await setDoc(doc(seller,"subscriptions",uid),{createdAt:serverTimestamp(),email});
+    await setDoc(doc(seller,"subscriptions",uid),{plan:"gratis",createdAt:serverTimestamp(),email});
     await setDoc(business,{revision:1,state:{name:"Ejemplo",event:"General",products:[],sales:[],expenses:[]}});
     await setDoc(shop,{name:"Ejemplo",phone:"555",published:false,products:[],selected:[]});
     await updateDoc(staff,{enabled:false});

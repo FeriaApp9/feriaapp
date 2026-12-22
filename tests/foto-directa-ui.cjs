@@ -1,6 +1,6 @@
 const assert=require("node:assert/strict");
 const fs=require("node:fs");
-const {doc,setDoc}=require("firebase/firestore");
+const {doc,setDoc,updateDoc}=require("firebase/firestore");
 const service="https://feriaapp-imagenes.feriaapp9.workers.dev";
 const emulator="http://127.0.0.1:8790/v1/projects/demo-feria/databases/(default)/documents/";
 
@@ -66,7 +66,9 @@ module.exports=async function({page,open,loaded,tab,state,env,origin,errors}){
 
   const {uid}=await state(p);
   await env.withSecurityRulesDisabled(async c=>{
-    await setDoc(doc(c.firestore(),"businesses",uid),{revision:1,state:{name:"Prueba fotos",event:"Plaza",products:[],sales:[],expenses:[]}});
+    const db=c.firestore();
+    await updateDoc(doc(db,"subscriptions",uid),{createdAt:new Date(Date.now()-365*86400000)});
+    await setDoc(doc(db,"businesses",uid),{revision:1,state:{name:"Prueba fotos",event:"Plaza",products:[],sales:[],expenses:[]}});
   });
   await reload();
   await tab(p,"Productos");

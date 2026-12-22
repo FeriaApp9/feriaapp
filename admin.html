@@ -60,12 +60,12 @@ html[data-dark] dialog{background:#19272e;color:#eff8f7}
 .usage-grid strong,.usage-grid small{display:block}.usage-grid strong{font-size:22px;color:#087f72}
 html[data-dark] .usage-grid div{background:#263c3c}html[data-dark] .usage-grid strong{color:#73e0bc}
 .usage-note{display:block;margin-top:6px;line-height:1.45}
-</style><header><div class="row"><div><h1>FeriaApp ADMIN</h1><small style="color:#c3dfda">Suscripciones y actividad</small></div><div class="spacer"></div><button id="theme">Claro / oscuro</button></div></header><main><p id="notice" role="status">Conectando…</p><section id="login" hidden><h2>Acceso exclusivo</h2><form id="form"><label>Correo<input id="email" type="email" required autocomplete="email"></label><label>Contraseña<input id="pass" type="password" required autocomplete="current-password"></label><button class="primary">Ingresar</button></form></section><section id="session" hidden><div class="row"><strong id="account"></strong><div class="spacer"></div><button id="logout">Cerrar sesión</button></div></section><div id="panel" hidden><div id="stats" class="grid"></div><section class="row"><input id="search" type="search" placeholder="Buscar comercio, correo o UID"><select id="filter" aria-label="Estado de suscripción"><option value="all">Sin archivar</option><option value="active">Activos</option><option value="trial">En prueba</option><option value="soon">Por vencer</option><option value="expired">Vencidos</option><option value="blocked">Bloqueados</option><option value="old">Vencidos hace 6 meses o más</option><option value="setup">Sin configurar</option><option value="archived">Archivados</option><option value="closing">Bajas en curso</option></select><select id="plan-filter" aria-label="Filtrar por plan"><option value="all">Todos los planes</option><option value="none">Sin plan asignado</option></select><select id="activity-filter" aria-label="Filtrar por último acceso"><option value="all">Toda la actividad</option><option value="recent">Acceso últimos 7 días</option><option value="inactive">Sin acceso en 7 días</option><option value="unknown">Sin acceso registrado</option></select><select id="sort" aria-label="Ordenar usuarios"><option value="lastSeen">Último acceso más reciente</option><option value="created">Registro más reciente</option></select><button id="refresh">Actualizar</button><small id="filter-help"></small></section><section id="deletions" hidden></section><div id="plan-feedback" role="status"></div><div id="list"></div></div></main>
+</style><header><div class="row"><div><h1>FeriaApp ADMIN</h1><small style="color:#c3dfda">Suscripciones y actividad</small></div><div class="spacer"></div><button id="theme">Claro / oscuro</button></div></header><main><p id="notice" role="status">Conectando…</p><section id="login" hidden><h2>Acceso exclusivo</h2><form id="form"><label>Correo<input id="email" type="email" required autocomplete="email"></label><label>Contraseña<input id="pass" type="password" required autocomplete="current-password"></label><button class="primary">Ingresar</button></form></section><section id="session" hidden><div class="row"><strong id="account"></strong><div class="spacer"></div><button id="logout">Cerrar sesión</button></div></section><div id="panel" hidden><div id="stats" class="grid"></div><section class="row"><input id="search" type="search" placeholder="Buscar comercio, correo o UID"><select id="filter" aria-label="Estado de suscripción"><option value="all">Sin archivar</option><option value="active">Activos</option><option value="gratis">Gratis</option><option value="trial">En prueba</option><option value="soon">Por vencer</option><option value="expired">Vencidos</option><option value="blocked">Bloqueados</option><option value="old">Vencidos hace 6 meses o más</option><option value="setup">Sin configurar</option><option value="archived">Archivados</option><option value="closing">Bajas en curso</option></select><select id="plan-filter" aria-label="Filtrar por plan"><option value="all">Todos los planes</option><option value="none">Sin plan asignado</option></select><select id="activity-filter" aria-label="Filtrar por último acceso"><option value="all">Toda la actividad</option><option value="recent">Acceso últimos 7 días</option><option value="inactive">Sin acceso en 7 días</option><option value="unknown">Sin acceso registrado</option></select><select id="sort" aria-label="Ordenar usuarios"><option value="lastSeen">Último acceso más reciente</option><option value="created">Registro más reciente</option></select><button id="refresh">Actualizar</button><small id="filter-help"></small></section><section id="deletions" hidden></section><div id="plan-feedback" role="status"></div><div id="list"></div></div></main>
 <dialog id="plan-dialog" aria-labelledby="plan-title">
   <form id="plan-form" method="dialog">
     <h2 id="plan-title">Asignar plan</h2>
     <div id="plan-client"></div>
-    <fieldset id="plan-choices"><legend>Plan mensual</legend></fieldset>
+    <fieldset id="plan-choices"><legend>Plan del comercio</legend></fieldset>
     <p id="plan-summary" aria-live="polite"></p>
     <div class="row">
       <button type="button" id="cancel-plan">Cancelar</button>
@@ -94,7 +94,7 @@ html[data-dark] .usage-grid div{background:#263c3c}html[data-dark] .usage-grid s
 <script type="module">
 import {firstPayment} from "./primer-pago.js";
 import {bonusDays} from "./referidos.js";
-import {plans, findPlan, monthly, numberAR} from "./planes.js";
+import {plans, findPlan, monthly, numberAR, expiry, isFree, trialEnd} from "./planes.js";
 import {aviso, confirmar, solicitar} from "./dialogos.js";
 
 import {initializeApp} from "https://www.gstatic.com/firebasejs/10.12.5/firebase-app.js";
@@ -103,9 +103,8 @@ import {getFirestore,doc,collection,getDocFromServer,getDocsFromServer,runTransa
 const app=initializeApp({apiKey:"AIzaSyByODhVj4S3qApKK1CwubCBcWHY3zoD4w4",authDomain:"feriapp-35fc3.firebaseapp.com",projectId:"feriapp-35fc3",storageBucket:"feriapp-35fc3.firebasestorage.app",messagingSenderId:"347087703924",appId:"1:347087703924:web:1bc1e5c40433334b77a621"}),auth=getAuth(app),db=getFirestore(app),$=id=>document.getElementById(id),day=86400000;let rows=[],generation=0,busy=false;
 const notice=s=>$("notice").textContent=s;
 const esc=s=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
-const expiry=s=>s.paidUntil?.toMillis()??((s.createdAt?.toMillis()??0)+30*day);
-const status=s=>s.blocked?"blocked":expiry(s)<=Date.now()?"expired":expiry(s)-Date.now()<=5*day?"soon":!s.paidUntil?"trial":"active";
-const labels={blocked:"Bloqueado",expired:"Vencido",soon:"Por vencer",trial:"En prueba",active:"Activo"};
+const status=s=>s.blocked?"blocked":isFree(s)?"gratis":expiry(s)<=Date.now()?"expired":expiry(s)-Date.now()<=5*day?"soon":!s.paidUntil?"trial":"active";
+const labels={blocked:"Bloqueado",expired:"Vencido",soon:"Por vencer",trial:"En prueba",active:"Activo",gratis:"Gratis"};
 const fmt=t=>t?new Date(t).toLocaleString("es-AR",{dateStyle:"short",timeStyle:"short",timeZone:"America/Argentina/Buenos_Aires"}):"—";
 // Use the same public read as tienda.html. Keep only the availability result
 // across searches, never a second copy of each catalog in the panel.
@@ -154,7 +153,7 @@ function resetShops() {
 }
 const archives = new Set(), closing = new Set();
 function reviewAt(s) {
-  if (!s.paidUntil && !s.createdAt) return null;
+  if (isFree(s) || (!s.paidUntil && !s.createdAt)) return null;
   // Seis meses calendario desde el vencimiento en Argentina, con ajuste a fin de mes.
   const offset = 3 * 3600000, date = new Date(expiry(s) - offset), d = date.getUTCDate();
   date.setUTCMonth(date.getUTCMonth() + 7, 0);
@@ -224,7 +223,8 @@ function render(){
   $("stats").innerHTML = [
     ["Registrados", rows.length], ["Suscripción vigente",valid.length],
     ["Acceso últimos 7 días",count(recentAccess)], ["Sin acceso registrado",count(s=>!lastAccess(s))],
-    ["En prueba",valid.filter(s => !s.paidUntil).length],
+    ["Gratis",valid.filter(isFree).length],
+    ["En prueba",valid.filter(s => !isFree(s) && !s.paidUntil).length],
     ["Por vencer",valid.filter(s => expiry(s)-Date.now() <= 5*day).length],
     ["Vencidos",count(s=>status(s)==="expired")], ["Bloqueados",count(s=>s.blocked)],
     ["Archivados", rows.length - visible.length]
@@ -247,7 +247,7 @@ function render(){
     else if (archives.has(s.id)) return false;
     else if (filter === "setup") matches = unconfigured(s);
     else if (filter === "active") matches = activeIds.has(s.id);
-    else if (filter === "trial") matches = activeIds.has(s.id) && !s.paidUntil;
+    else if (filter === "trial") matches = activeIds.has(s.id) && !isFree(s) && !s.paidUntil;
     else matches = filter === "all" || status(s) === filter;
     const activityMatch=activityFilter==="all" || (activityFilter==="recent" && recentAccess(s)) ||
       (activityFilter==="inactive" && lastAccess(s)>0 && !recentAccess(s)) || (activityFilter==="unknown" && !lastAccess(s));
@@ -261,7 +261,8 @@ function render(){
     const welcome = plan?.id === "basico" && !s.lastPaymentAt;
     const id = esc(s.id);
     const archived = archives.has(s.id), locked = closing.has(s.id);
-    const review = oldEnough(s) ? "Ya pasaron seis meses desde el vencimiento." :
+    const review = isFree(s) ? "Sin vencimiento. Solo se pueden dar de baja comercios sin actividad." :
+      oldEnough(s) ? "Ya pasaron seis meses desde el vencimiento." :
       reviewAt(s) ? "Si tuvo actividad, se podrá eliminar desde el " + fmt(reviewAt(s)) + "." :
       "Vencimiento sin verificar.";
     return `<article>
@@ -271,7 +272,7 @@ function render(){
       </div>
       <div class="client-details">
         <p><small>${esc(s.email || "Correo aún no registrado")}<br>UID: ${id}
-          <br>Registro: ${fmt(s.createdAt?.toMillis())} · Vence: ${fmt(expiry(s))}
+          <br>Registro: ${fmt(s.createdAt?.toMillis())} · ${isFree(s) ? "Sin vencimiento" : "Vence: "+fmt(expiry(s))}
           <br>Último pago: ${fmt(s.lastPaymentAt?.toMillis())} · Último acceso registrado: ${fmt(s.lastSeenAt?.toMillis())}
         </small></p>
         ${!["blocked","expired"].includes(st) && /^[A-Za-z0-9_-]{1,128}$/.test(s.id)
@@ -282,12 +283,14 @@ function render(){
         <div><strong>${plan ? "Plan " + plan.name : "Sin plan asignado"}</strong>
           <small>${plan ? (welcome ? "Primer pago · 60 días por $" + numberAR(plan.price) : monthly(plan)) + " · Hasta " + numberAR(plan.limit) + " productos" :
             "Conserva el cupo actual hasta que le asignes un plan."}</small>
+          ${trialEnd(s) > Date.now() ? '<small>Conserva el cupo de prueba hasta el '+fmt(trialEnd(s))+'.</small>' : ""}
         </div>
-        <button class="plan-button" data-id="${id}" data-action="plan">${plan ? "Cambiar" : "Asignar"} plan</button>
+        ${isFree(s) ? (s.bonusDays ? '<small>'+numberAR(s.bonusDays)+' días a favor para el próximo pago</small>' : "") :
+          `<button class="plan-button" data-id="${id}" data-action="plan">${plan ? "Cambiar" : "Asignar"} plan</button>`}
       </div>
       <div class="row billing-actions">
-        <button class="primary" data-id="${id}" data-action="renew">${s.lastPaymentAt ? "Renovar 30 días" : s.plan === "basico" ? "Registrar pago · Promo bienvenida" : "Registrar primer pago"}</button>
-        <button data-id="${id}" data-action="gift">Bonificar días</button>
+        <button class="primary" data-id="${id}" data-action="renew">${isFree(s) ? "Pasar a plan pago" : s.lastPaymentAt ? "Renovar 30 días" : s.plan === "basico" ? "Registrar pago · Promo bienvenida" : "Registrar primer pago"}</button>
+        ${isFree(s) ? "" : `<button data-id="${id}" data-action="gift">Bonificar días</button>`}
         <button class="danger" data-id="${id}" data-action="${s.blocked ? "unblock" : "block"}">${s.blocked ? "Desbloquear" : "Bloquear"}</button>
       </div>
       ${s.id === auth.currentUser?.uid ? "" : `
@@ -342,7 +345,13 @@ function openPlan(row) {
   if (current) form.elements.plan.value = current.id;
   const summarize = () => {
     const selected = findPlan(form.elements.plan.value);
-    $("save-plan").disabled = !selected || selected.id === row.plan;
+    const paidTime = row.paidUntil?.toMillis() > Date.now();
+    $("save-plan").disabled = !selected || selected.id === row.plan || (selected.id === "gratis" && paidTime);
+    if (selected?.id === "gratis") {
+      $("plan-summary").textContent = paidTime ? "Conservá el abono vigente hasta el vencimiento." :
+        "Admite hasta 10 productos, incluida la papelera. Termina la prueba y se suspende el acceso de vendedores. Pediles que sincronicen antes de guardar. Se conserva el estado de bloqueo.";
+      return;
+    }
     $("plan-summary").textContent = (selected && (!current || selected.limit < current.limit)
       ? "Si supera el cupo, podrá seguir vendiendo y editando sus productos, pero no agregar más. " : "") +
       (selected?.id === "basico" && current && current.id !== "basico"
@@ -366,7 +375,7 @@ function openPlan(row) {
       await runTransaction(db, async tx => {
         const ref = doc(db, "subscriptions", row.id);
         const snap = await tx.get(ref);
-        if (!snap.exists() || snap.data().plan !== row.plan || auth.currentUser?.uid !== adminId) {
+        if (!snap.exists() || snap.data().plan !== row.plan || expiry(snap.data()) !== expiry(row) || auth.currentUser?.uid !== adminId) {
           throw Error("La cuenta cambió. Actualizá el panel y revisá el plan antes de continuar.");
         }
         tx.update(ref, {plan: selected.id});
@@ -374,12 +383,13 @@ function openPlan(row) {
       if (auth.currentUser?.uid !== adminId) return;
       row.plan = selected.id;
       render();
-      feedback.textContent = "Plan " + selected.name + " guardado para " + name + ". Se mantuvo el vencimiento.";
+      feedback.textContent = "Plan " + selected.name + " guardado para " + name + (isFree(row)?". Sin vencimiento.":". Se mantuvo el vencimiento.");
       if (!$("list").querySelector("article")) feedback.textContent += " Revisá los filtros de la lista.";
     } catch (error) {
       if (auth.currentUser?.uid !== adminId) return;
       feedback.classList.add("error");
-      feedback.textContent = error.code === "permission-denied"
+      feedback.textContent = error.code === "permission-denied" && selected.id === "gratis"
+        ? "No se guardó el plan Gratis. Verificá el máximo de 10 productos, incluida la papelera, y los permisos de administración." : error.code === "permission-denied"
         ? "No se guardó el plan. Verificá los permisos de administrador y que estén publicadas las reglas de planes en Firestore."
         : "No se guardó el plan. " + (error.code ? "Revisá tu conexión y actualizá el panel." : error.message);
     } finally { busy = false; }
@@ -602,7 +612,7 @@ async function modify(id, action) {
     unblock: "¿Desbloquear este comercio? El vencimiento seguirá vigente."
   };
   let first = null;
-  if (action === "renew" && !row.lastPaymentAt) {
+  if (action === "renew" && (!row.lastPaymentAt || isFree(row))) {
     first = await firstPayment(row, rows);
     if (!first) return;
     n = first.days;
@@ -618,14 +628,17 @@ async function modify(id, action) {
       const snap = await tx.get(ref);
       if (!snap.exists()) throw Error("Cliente inexistente");
       const s = snap.data();
-      if (s.plan !== row.plan || expiry(s) !== expiry(row) || !!s.blocked !== !!row.blocked ||
+      if (s.plan !== row.plan || s.bonusDays !== row.bonusDays || expiry(s) !== expiry(row) || !!s.blocked !== !!row.blocked ||
           s.lastPaymentAt?.toMillis() !== row.lastPaymentAt?.toMillis() || auth.currentUser?.uid !== adminId) {
         throw Error("La suscripción cambió. Actualizá el panel antes de continuar.");
       }
       if (action === "renew" || action === "gift") {
-        const changes = {paidUntil:Timestamp.fromMillis(Math.max(Date.now(), expiry(s)) + n * day), blocked:false};
+        const start = isFree(s) ? Math.max(Date.now(), trialEnd(s)) : Math.max(Date.now(), expiry(s));
+        const credit = isFree(s) ? s.bonusDays || 0 : 0;
+        const changes = {paidUntil:Timestamp.fromMillis(start + (n+credit) * day), blocked:false};
+        if (credit) changes.bonusDays = 0;
         if (action === "renew") changes.lastPaymentAt = serverTimestamp();
-        if (first?.plan && !s.plan) changes.plan = first.plan;
+        if (first?.plan && (!s.plan || isFree(s))) changes.plan = first.plan;
         // lastPaymentAt consumes the first payment in the same transaction as
         // the bonus. Retrying a stale confirmation cannot credit a second time.
         if (referrer) {
@@ -633,8 +646,10 @@ async function modify(id, action) {
           const source = doc(db, "subscriptions", referrer.id);
           const other = await tx.get(source);
           if (!other.exists() || auth.currentUser?.uid !== adminId) throw Error("Actualizá el panel y revisá el código.");
-          const base = Math.max(Date.now(), expiry(other.data()));
-          tx.update(source, {paidUntil:Timestamp.fromMillis(base + bonusDays * day)});
+          const recipient = other.data();
+          tx.update(source, isFree(recipient)
+            ? {bonusDays:(recipient.bonusDays || 0)+bonusDays}
+            : {paidUntil:Timestamp.fromMillis(Math.max(Date.now(), expiry(recipient)) + bonusDays * day)});
         }
         tx.update(ref, changes);
       } else tx.update(ref, {blocked:action === "block"});
@@ -643,6 +658,7 @@ async function modify(id, action) {
     await load();
     if (action === "renew" && auth.currentUser?.uid === adminId) {
       feedback.textContent = "Pago registrado. Se sumaron " + n + " días a " + name + "." +
+        (isFree(row) && row.bonusDays ? " Se aplicaron "+row.bonusDays+" días a favor." : "") +
         (referrer ? " Se acreditaron " + bonusDays + " días gratis a " + (referrer.name || referrer.email || referrer.id) + "." : "");
     }
   } catch (e) {

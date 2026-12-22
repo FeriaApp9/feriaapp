@@ -26,7 +26,7 @@ async function run() {
     const data = {employee:"Ana", name:"Playa", email, selected:["p"], enabled:true, version:randomUUID(), menu:{p:entry}};
     const order = {seller:"seller",stall,employee:"Ana",stallName:data.name,pid:"p",name:entry.name,cat:entry.cat,
       mode:entry.mode,option:"par",choice,qty:1,pay:"QR",date:"2026-12-13",pending:true,received:serverTimestamp()};
-    await setDoc(doc(owner,"subscriptions",uid),{createdAt:serverTimestamp()});
+    await setDoc(doc(owner,"subscriptions",uid),{plan:"gratis",createdAt:serverTimestamp()});
     await setDoc(root(owner),{schemaVersion:2,state:{name:"Demo",event:"Playa",products:[{id:"p"}]},revision:1,saleCount:0,expenseCount:0});
     await assertFails(setDoc(stand(owner),data));
     await edit({plan:"emprendedor"});

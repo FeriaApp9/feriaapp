@@ -1,4 +1,4 @@
-// FeriaApp Imagenes 2.4 — Fotos de Drive y cargas directas con versión privada.
+// FeriaApp Imagenes 2.5 — Fotos de Drive y cargas directas con versión privada.
 const BASE =
   "https://firestore.googleapis.com/v1/projects/feriapp-35fc3/databases/(default)/documents/";
 
@@ -81,7 +81,7 @@ export default {
 
         return json({
           servicio: "FeriaApp Imagenes",
-          version: "2.4",
+          version: "2.5",
           estado: "activo",
           almacenamiento: "conectado"
         });
@@ -162,8 +162,8 @@ export default {
 
       if (
         subscription.blocked?.booleanValue ||
-        !Number.isFinite(expiry) ||
-        expiry <= Date.now()
+        !Number.isFinite(created) ||
+        (subscription.plan?.stringValue !== "gratis" && (!Number.isFinite(expiry) || expiry <= Date.now()))
       ) {
         console.log("PUT rechazado: suscripcion no activa (createdAt/paidUntil/blocked)");
         return json({ error: "Suscripcion no activa" }, 403);

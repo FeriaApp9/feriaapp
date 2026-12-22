@@ -1,4 +1,4 @@
-import {plans, findPlan, numberAR} from "./planes.js";
+import {paidPlans, findPlan, isFree, numberAR} from "./planes.js";
 import {bonusDays, contractDays, normalizeCode, referralCode} from "./referidos.js";
 
 // Only the authenticated administrator has the list used to resolve a code.
@@ -11,26 +11,26 @@ export function firstPayment(row, rows) {
   const submit = form.querySelector(".primary");
   const summary = dialog.querySelector("#payment-summary");
   const result = dialog.querySelector("#referral-result");
-  const current = findPlan(row.plan);
+  const current = isFree(row) ? null : findPlan(row.plan);
   const identity = s => [s.name, s.email].filter(Boolean).join(" · ") || s.id;
   form.reset();
   dialog.querySelector("#payment-client").textContent = identity(row);
   select.replaceChildren(new Option("Elegí el plan cobrado", ""));
-  for (const plan of plans) select.add(new Option(plan.name, plan.id));
-  if (!current) select.add(new Option("Conservar sin plan · 30 días", "none"));
+  for (const plan of paidPlans) select.add(new Option(plan.name, plan.id));
+  if (!current && !isFree(row)) select.add(new Option("Conservar sin plan · 30 días", "none"));
   select.value = current?.id || "";
   select.disabled = !!current;
   // A manual gift can set paidUntil without ever recording a payment.
   // Some older accounts may also predate the payment timestamp.
-  previous.closest("label").hidden = !row.paidUntil;
-  previous.checked = false;
+  previous.closest("label").hidden = !row.paidUntil || !!row.lastPaymentAt;
+  previous.checked = !!row.lastPaymentAt;
   let terms = null, revision = 0, codes;
   async function update() {
     const seq = ++revision;
     terms = null;
     submit.disabled = true;
     const plan = findPlan(select.value);
-    const first = !previous.checked && !!plan;
+    const first = !row.lastPaymentAt && !previous.checked && !!plan;
     const days = contractDays(plan?.id, first);
     const price = plan ? "$" + numberAR(plan.price) + " en total" : "Sin plan asignado";
     field.closest("label").hidden = !first;
@@ -39,6 +39,7 @@ export function firstPayment(row, rows) {
     summary.textContent = !select.value ? "Seleccioná el plan antes de registrar el pago." :
       (days === 60 ? "Promo bienvenida · " : "") + days + " días · " + price + "." +
       (plan && !current ? " Se asignará el plan " + plan.name + " con un cupo de " + numberAR(plan.limit) + " productos." : "") +
+      (isFree(row) && row.bonusDays ? " Además se acreditarán "+row.bonusDays+" días por recomendaciones." : "") +
       (row.blocked ? " Se desbloqueará esta cuenta." : "");
     result.textContent = "";
     if (!select.value) return;

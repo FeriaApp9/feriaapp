@@ -1,5 +1,11 @@
 # FeriaApp — hoja de ruta
 
+## Plan Gratis en 1.20.0 beta
+
+- Las altas de comercios empiezan en Gratis, sin vencimiento. Incluye el catálogo y la tienda con hasta 10 productos. La papelera ocupa cupo y las variantes se agrupan en una sola ficha. Los comercios migrados de una prueba sin plan conservan su cupo anterior hasta la fecha original mediante un campo protegido `trialUntil`. Luego pueden editar y vender el catálogo existente. El cupo de 10 rige para las altas. Se mantienen las condiciones de los tres planes pagos.
+- En Administración, **Pasar a plan pago** suma el período desde el cobro y aplica los días pendientes de recomendaciones. Gratis acumula esos días hasta la contratación. Un alta gratuita nunca genera una comisión ni consume la promoción de bienvenida. El paso manual a Gratis requiere hasta diez productos y que no haya un abono vigente.
+- Para activar, actualizar los servicios de fotos y bajas, coordinar la publicación de las reglas y la web, y ajustar el texto privado de bienvenida. Las reglas requieren el plan Gratis al registrar comercios nuevos. Los clientes que sigan abiertos en una versión anterior deberán actualizarse para registrar un comercio.
+
 ## Costo de imprimibles en 1.19.0 beta
 
 - En **Imprimibles → Productos y costos** se puede definir un valor por producto o aplicarlo a los marcados visibles. La ficha del producto permite editar el mismo importe. Arranca en cero y se pausa junto al conteo.

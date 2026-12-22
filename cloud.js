@@ -13,7 +13,7 @@ import {publicShop, updateCatalog, shopDraft} from "./tienda.js";
 import {PHOTO_SERVICE,privateImage,clearPrivatePhotos} from "./fotos.js";
 import {aviso, confirmar, solicitar} from "./dialogos.js";
 
-import {capacity, findPlan, quotaReached, showQuota} from "./planes.js";
+import {capacity, findPlan, quotaReached, showQuota, expiry, isFree, trialEnd, quotaPlan} from "./planes.js";
 import * as Drive from "./drive-photos.js";
 import {initializeApp} from "https://www.gstatic.com/firebasejs/10.12.5/firebase-app.js";
 import {getAuth,onAuthStateChanged,createUserWithEmailAndPassword,signInWithEmailAndPassword,signOut,sendPasswordResetEmail,sendEmailVerification} from "https://www.gstatic.com/firebasejs/10.12.5/firebase-auth.js";
@@ -34,7 +34,7 @@ const makeCatalog = (settings, state) => publicShop(settings, state, split);
 function messageFor(error) {
   const messages = {
     size: "El documento está cerca del límite de 1 MiB. Este cambio no se guardó. Contactá a soporte.",
-    limit: quotaReached(sub?.plan),
+    limit: quotaReached(quotaPlan(sub)),
     batch: "Hay demasiados cambios para guardarlos juntos. Guardá en grupos más chicos.",
     conflict: "Otro dispositivo modificó los datos. Revisá la información actualizada antes de repetir la operación.",
     stock: "No quedan suficientes unidades libres. Revisá el stock y las cantidades asignadas a puestos.",
@@ -168,7 +168,7 @@ function deviceSnapshot() {
 }
 
 function deviceAccess() {
-  return {expires: subscriptionEnd(), blocked: locked(), plan: sub?.plan ?? null, trial: sub?.trial ?? !sub?.paidUntil};
+  return {expires: subscriptionEnd(), trialEndMs: trialEnd(sub), blocked: locked(), plan: sub?.plan ?? null, trial: !isFree(sub) && (sub?.trial ?? !sub?.paidUntil)};
 }
 
 async function remember(owner) {
@@ -238,7 +238,7 @@ async function save(next, unpublishId = null, assignment = null, contact = null)
   busy = true;
   $("view").inert = true;
   try {
-    const result = await saveBusiness(businessRef(owner), db, next, revision, split, unpublishId, syncShop, makeCatalog, sub?.plan, assignment, contact);
+    const result = await saveBusiness(businessRef(owner), db, next, revision, split, unpublishId, syncShop, makeCatalog, quotaPlan(sub), assignment, contact);
     if (user?.uid !== owner) return false;
     if (result.shop !== undefined) { shop = result.shop; shopReady = true; }
     db = next;
@@ -346,14 +346,16 @@ const navMeta={
 "Configuración":["#f0e5f8","#8055a1","<circle cx='12' cy='12' r='3'/><path d='M12 2v3M12 19v3M2 12h3M19 12h3M5 5l2 2M17 17l2 2M5 19l2-2M17 7l2-2'/><circle cx='12' cy='12' r='7'/>"]};
 function navIcon(t){const [bg,fg,shape]=navMeta[t];return '<span class="nav-icon" aria-hidden="true" style="--iconbg:'+bg+';--iconfg:'+fg+'"><svg viewBox="0 0 24 24">'+shape+'</svg></span>'}
 function pct(profit,cost){return cost>0?(profit/cost*100).toLocaleString("es-AR",{maximumFractionDigits:2})+"%":"—"}
-const trialDays=30
-function subscriptionEnd(){return sub?.paidUntil?.toMillis()??((sub?.createdAt?.toMillis()??0)+trialDays*86400000)}
+function subscriptionEnd(){return expiry(sub)}
 function locked(){return !sub||sub.blocked===true||subscriptionEnd()<=Date.now()}
 function scheduleExpiry(u){
- const delay=subscriptionEnd()-Date.now()
+ const until=trialEnd(sub)
+ if(isFree(sub) && until<=Date.now())return
+ const delay=(until||subscriptionEnd())-Date.now()
  expiryTimer=setTimeout(()=>{
   if(auth.currentUser?.uid!==u.uid)return
   if(locked()){tab="Inicio";render()}
+  else if(until && until<=Date.now())refreshQuota()
   else scheduleExpiry(u)
  },Math.min(2147483647,Math.max(1,delay+50)))
 }
@@ -365,7 +367,8 @@ function subscriptionLabel() {
   const plan = findPlan(sub?.plan);
   const remaining = Math.ceil((subscriptionEnd() - Date.now()) / 86400000);
   $("brand").textContent = db.name + " · " + fairInfo(db.event).name + (plan ? " · " + plan.name : "") +
-    (locked() ? " · Suscripción vencida o suspendida" : " · " + remaining + (remaining === 1 ? " día restante" : " días restantes"));
+    (locked() ? " · Suscripción vencida o suspendida" : isFree(sub) ? " · Sin vencimiento" :
+      " · " + remaining + (remaining === 1 ? " día restante" : " días restantes"));
 }
 
 // No reconstruir el formulario ni descartar borradores ante un cambio de plan.
@@ -377,7 +380,7 @@ function refreshQuota() {
   if (link) link.href = accountContractLink(user.uid, !!sub?.lastPaymentAt);
   if (tab === "Productos") {
     const form = $("form");
-    const atLimit = db.products.length >= capacity(sub?.plan);
+    const atLimit = db.products.length >= capacity(quotaPlan(sub));
     form.querySelector("button.primary").disabled =
       (!edit && !form.dataset.template && atLimit) || $("photo-fields").disabled || $("pick-photo").disabled;
   }
@@ -406,7 +409,7 @@ function watchSub(u) {
       if (!now) scheduleRetry(200);
     } else {
       subscriptionLabel();
-      if (old?.plan !== sub?.plan || !!old?.paidUntil !== !!sub?.paidUntil) refreshQuota();
+      if (trialEnd(old) !== trialEnd(sub) || old?.plan !== sub?.plan || old?.bonusDays !== sub?.bonusDays || !!old?.paidUntil !== !!sub?.paidUntil) refreshQuota();
     }
     if (!now && allowsStalls(old?.plan) !== allowsStalls(sub?.plan)) {
       closeOrders();
@@ -1673,7 +1676,8 @@ function loginScreen() {
       <label>Correo<input id="email" type="email" required autocomplete="email"></label>
       <label>Contraseña<input id="password" type="password" required minlength="6" autocomplete="current-password"></label>
       <button type="submit" class="primary">Ingresar</button>
-      <button type="button" id="register">Crear cuenta · 30 días de prueba</button>
+      <button type="button" id="register">Crear cuenta gratis · 10 productos</button>
+      <small>Sin vencimiento. Podés contratar un plan si necesitás más productos o vendedores.</small>
       <button type="button" id="reset">Recuperar contraseña</button>
     </form><p id="status" role="status"></p></section>`;
   const login = $("login"), status = $("status");
@@ -1730,10 +1734,10 @@ function offerCommerce(u, current) {
     <h2>Todavía no tenés una cuenta de comercio</h2>
     <p>Ingresaste con <strong>${esc(u.email)}</strong></p>
     <p>Si sos vendedor, abrí el enlace del puesto que te pasó el titular.</p>
-    <p>¿Querés crear tu propio comercio? Los ${trialDays} días de prueba empiezan solo si lo confirmás.</p>
+    <p>Si querés abrir tu propio comercio, el plan Gratis incluye hasta 10 productos sin vencimiento.</p>
     <div class="invite-actions">
-      <button type="button" id="start-trial" class="primary">Crear comercio y empezar la prueba</button>
-      <button type="button" id="leave-trial">Salir sin iniciar la prueba</button>
+      <button type="button" id="start-trial" class="primary">Crear comercio gratis</button>
+      <button type="button" id="leave-trial">Salir sin crear comercio</button>
     </div>
   </section>`;
   $("leave-trial").onclick = logout;
@@ -1802,7 +1806,7 @@ async function load(u, trialFor = null) {
         if (!current()) throw Error("session");
         // El alta y el correo para la bienvenida quedan juntos, incluso si
         // se cierra la pantalla antes de completar el nombre del comercio.
-        if (!previous.exists()) tx.set(subscriptionRef, {createdAt: serverTimestamp(), email:u.email});
+        if (!previous.exists()) tx.set(subscriptionRef, {createdAt: serverTimestamp(), email:u.email, plan:"gratis"});
       });
       snapshot = await getDocFromServer(subscriptionRef);
     }
@@ -1862,7 +1866,7 @@ async function load(u, trialFor = null) {
     if (copy && disconnected(error)) {
       split = true;
       offline = true;
-      sub = subscription || {blocked: copy.blocked, plan: copy.plan, trial: copy.trial, paidUntil: {toMillis: () => copy.expires}};
+      sub = subscription || {blocked: copy.blocked, plan: copy.plan, trialUntil: {toMillis: () => copy.trialEndMs}, trial: copy.trial, paidUntil: {toMillis: () => copy.expires}};
       db = copy.state;
       revision = copy.revision;
       overlayPending(db, copy.pending);

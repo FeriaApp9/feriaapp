@@ -22,6 +22,8 @@ module.exports = async function({env, page, open, state, loaded, tab, btn, origi
   assert.equal(invite, origin + "/presentacion.html?ref=" + code + "#contratar");
   await buyer.goto(invite);
   assert.equal(await buyer.inputValue("#codigo"), code);
+  assert.equal(await buyer.locator("[data-plan=gratis] a").getAttribute("href"), origin+"/cloud.html?ref="+code);
+  assert.match(await buyer.innerText("[data-plan=gratis]"),/10 productos.*Sin vencimiento/);
   const drafts = async () => buyer.locator(".plan a").evaluateAll(links => links.map(link => {
     const url = new URL(link.href);
     return url.searchParams.get("body") || url.searchParams.get("text");
@@ -57,6 +59,8 @@ module.exports = async function({env, page, open, state, loaded, tab, btn, origi
   await env.withSecurityRulesDisabled(async c => {
     await setDoc(doc(c.firestore(),"admins",uid),{enabled:true});
   });
+  assert.equal((await read(source)).plan,"gratis");
+  assert.equal((await read(target)).plan,"gratis");
   const before = await read(source), trial = await read(target);
   assert(!before.paidUntil && !trial.lastPaymentAt);
   const stale = await panel.context().newPage();
@@ -89,9 +93,10 @@ module.exports = async function({env, page, open, state, loaded, tab, btn, origi
   const paid = await read(target);
   assert.equal(paid.plan,"basico");
   assert(paid.lastPaymentAt);
-  assert.equal(paid.paidUntil.toMillis()-trial.createdAt.toMillis(),90*day);
+  assert(Math.abs(paid.paidUntil.toMillis()-paid.lastPaymentAt.toMillis()-60*day)<10000);
   const credited = await read(source);
-  assert.equal(credited.paidUntil.toMillis()-before.createdAt.toMillis(),45*day);
+  assert.equal(credited.paidUntil,undefined);
+  assert.equal(credited.bonusDays,15);
   assert.equal(credited.lastPaymentAt,undefined);
   await btn(stale,"Aceptar").click();
   await stale.locator("#plan-feedback.error").waitFor();
@@ -103,7 +108,7 @@ module.exports = async function({env, page, open, state, loaded, tab, btn, origi
   await panel.locator("#plan-feedback").filter({hasText:"30 días"}).waitFor();
   assert.equal((await read(target)).paidUntil.toMillis()-paid.paidUntil.toMillis(),30*day);
   assert.deepEqual(await read(source),credited);
-  console.log("PASS first Basic payment, preserved trial, self/unknown code rejected, cancel, stale tab, no repeat on renewal");
+  console.log("PASS first Basic payment, free to paid, self/unknown code rejected, cancel, stale tab, no repeat on renewal");
 
   // A second contract can credit the same customer, without lifting a block.
   await updateDoc(account(source),{blocked:true});
@@ -114,23 +119,23 @@ module.exports = async function({env, page, open, state, loaded, tab, btn, origi
   await btn(panel,"Aceptar").click();
   await panel.locator("#plan-feedback").filter({hasText:"15 días gratis"}).waitFor();
   const second = await read(uid);
-  assert.equal(second.paidUntil.toMillis()-second.createdAt.toMillis(),60*day);
-  assert.equal((await read(source)).paidUntil.toMillis()-credited.paidUntil.toMillis(),15*day);
+  assert(Math.abs(second.paidUntil.toMillis()-second.lastPaymentAt.toMillis()-30*day)<10000);
+  assert.equal((await read(source)).bonusDays,30);
   assert.equal((await read(source)).blocked,true);
   console.log("PASS second buyer, regular Emprendedor period, additive referral credit, block preserved");
   await panel.fill("#search",source);
   await panel.click('[data-action="renew"]');
   await panel.selectOption('[name="paymentPlan"]',"basico");
   const previous = panel.locator('[name="previous"]');
-  await previous.check();
-  assert(await panel.locator('[name="referral"]').isHidden());
-  assert.match(await panel.innerText("#payment-summary"),/30 días/);
-  await previous.uncheck();
+  assert(await previous.isHidden());
+  assert.match(await panel.innerText("#payment-summary"),/30 días por recomendaciones/);
   assert.match(await panel.innerText("#payment-summary"),/60 días/);
-  const balance = await read(source);
+
   await btn(panel,"Aceptar").click();
   await panel.locator("#plan-feedback").filter({hasText:"60 días"}).waitFor();
-  assert.equal((await read(source)).paidUntil.toMillis()-balance.paidUntil.toMillis(),60*day);
+  const upgraded=await read(source);
+  assert.equal(upgraded.bonusDays,0);
+  assert(Math.abs(upgraded.paidUntil.toMillis()-upgraded.lastPaymentAt.toMillis()-90*day)<10000);
   assert(!errors.length);
-  console.log("PASS a referral credit does not consume the first contract, legacy option, no code required");
+  console.log("PASS a referral credit does not consume the first contract, banked days applied at upgrade");
 };

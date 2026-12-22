@@ -256,7 +256,7 @@ export async function accountActivity(input,store,actor) {
 
 function hasActivity(sub,business,shop,collections,photos) {
   const state = business.state?.mapValue?.fields;
-  return !!(sub.paidUntil || sub.lastPaymentAt || collections.length || photos.length ||
+  return !!(sub.paidUntil || sub.lastPaymentAt || Number(sub.bonusDays?.integerValue)>0 || collections.length || photos.length ||
     Number(business.revision?.integerValue)>1 ||
     Number(business.saleCount?.integerValue)>0 || Number(business.expenseCount?.integerValue)>0 ||
     (state && (count(state.products) || count(state.sales) || count(state.expenses) ||
@@ -265,6 +265,7 @@ function hasActivity(sub,business,shop,collections,photos) {
     shop.description?.stringValue || shop.delivery?.stringValue);
 }
 function elapsed(sub) {
+  if (sub.plan?.stringValue === "gratis") return false;
   const ms = sub.paidUntil ? Date.parse(sub.paidUntil.timestampValue)
     : Date.parse(sub.createdAt?.timestampValue)+30*86400000;
   return sixMonths(ms)<=Date.now();
@@ -412,7 +413,7 @@ export default {
     if (request.method==="OPTIONS") return new Response(null,{status:204,headers});
     const path = new URL(request.url).pathname;
     if (!env.FOTOS || !env.FIREBASE_SERVICE_ACCOUNT) return reply({error:"Falta configurar el servicio de bajas."},503);
-    if (request.method==="GET" && path==="/estado") return reply({servicio:"feriaapp-cuentas",version:"1.2.0"});
+    if (request.method==="GET" && path==="/estado") return reply({servicio:"feriaapp-cuentas",version:"1.3.0"});
     if (request.method!=="POST" || !["/baja","/actividad"].includes(path) ||
       !request.headers.get("Content-Type")?.startsWith("application/json")) return reply({},400);
     let failure = "No se pudo consultar el permiso en Firebase. Probá de nuevo en unos minutos.";

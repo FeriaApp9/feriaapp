@@ -1,4 +1,4 @@
-import {plans, numberAR} from "./planes.js";
+import {paidPlans, numberAR} from "./planes.js";
 import {normalizeCode, contractDays} from "./referidos.js";
 
 const params = new URLSearchParams(location.search);
@@ -21,7 +21,8 @@ function refresh() {
   root.querySelectorAll("[data-first]").forEach(el => el.hidden = !first);
   root.querySelectorAll("[data-renew]").forEach(el => el.hidden = first);
   root.classList.toggle("renewal", !first);
-  for (const plan of plans) {
+  root.querySelector("[data-plan=gratis] a").href = register.href;
+  for (const plan of paidPlans) {
     const card = root.querySelector('[data-plan="' + plan.id + '"]');
     const days = contractDays(plan.id, first);
     const price = "$" + numberAR(plan.price) + " ARS";

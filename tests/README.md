@@ -1,4 +1,4 @@
-# Cómo probar FeriaApp 1.19.0 beta
+# Cómo probar FeriaApp 1.20.0 beta
 
 La web se sigue publicando sin compilación. Estas dependencias se usan solamente para las pruebas locales. Usá una copia de trabajo con el historial de Git, Node 22 y Java 17 o posterior.
 
@@ -9,6 +9,7 @@ npm install --no-save --package-lock=false --prefix . firebase@10.12.5 @firebase
 npx playwright-core install chromium
 node ferias.mjs
 node horas.mjs
+npx firebase emulators:exec --project demo-feria --only auth,firestore "FREE_TESTS=1 node integracion.cjs"
 npx firebase emulators:exec --project demo-feria --only auth,firestore "PRINT_TESTS=1 node integracion.cjs && PRINT_TESTS=1 STALL_TESTS=1 node integracion.cjs"
 npx firebase emulators:exec --project demo-feria --only auth,firestore "node cobros.cjs && PAY_TESTS=1 node integracion.cjs && CASH_TESTS=1 STALL_TESTS=1 node integracion.cjs"
 # Para los PDF del cartel se necesitan pdfinfo y pdftoppm (Poppler).
@@ -46,7 +47,8 @@ También se puede indicar la ruta de un Chromium ya instalado mediante `CHROMIUM
 - `SALE_TESTS=1` comprueba que las categorías se distribuyan en filas en ambos modos, de 320 a 1152 px de ancho. Prueba filtros combinados, variantes, packs, cantidades, stock reservado en el carrito y un único cobro con tarjeta. En Productos verifica los botones por categoría, el buscador, los detalles y que la edición mantenga los filtros sin generar una venta. Con `GUIDE_SHOTS=1` genera las capturas de venta rápida y carrito en `/tmp`.
 - En venta rápida se comprueban el medio de pago, la cantidad, los filtros, el doble toque y las ventas con y sin control de stock. La venta completa incluye un carrito mixto con embalaje.
 - Con ambos equipos sin señal, cada uno vende la última unidad de un producto simple y de una variante, vuelve a abrir desde el enlace de inicio y sincroniza. Se comprueban los faltantes privados, el stock público, la repetición de un comprobante y la suspensión de la cuenta. La prueba incluye packs, varias líneas por venta y límites de tamaño.
-- `LEGACY=1` repite el recorrido inicial con las reglas anteriores a 1.7. Se conservan los datos en el formato original.
+- `LEGACY=1` abre una cuenta de prueba existente con las reglas anteriores a 1.7 y conserva el formato original. Para trabajar sin el historial de Git se pueden especificar `LEGACY_RULES` y `PRE_PLAN_RULES` con copias de las reglas de 7d315e3 y 690ca58 respectivamente.
+- `FREE_TESTS=1` verifica el alta en Gratis, la permanencia tras 400 días, el cupo de diez productos, el acceso sin conexión y el cambio a Básico desde administración. `PROMO_TESTS=1` verifica los días a favor y la primera contratación.
 
 Estas pruebas usan datos ficticios. No verifican la configuración de las claves, el envío de correo real, los permisos de Google Drive ni el Worker publicado.
 

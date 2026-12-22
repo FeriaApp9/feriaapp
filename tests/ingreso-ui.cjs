@@ -65,6 +65,7 @@ module.exports = async ({env,a,first,uid,origin,pass,state,loaded,tab,errors}) =
   assert.equal(signups,0);
   const firstSubscription = (await getDoc(subscription)).data();
   assert.equal(firstSubscription.email,first.mail);
+  assert.equal(firstSubscription.plan,"gratis");
   const start = firstSubscription.createdAt;
   assert(start);
   await checkMobile();

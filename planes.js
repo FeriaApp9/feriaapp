@@ -1,15 +1,24 @@
 // La contratación es manual. El correo de solicitud nunca asigna un plan.
 // Mantener estos cupos sincronizados con productLimit() en firestore.rules.
 export const plans = [
+  {id: "gratis", name: "Gratis", limit: 10, price: 0},
   {id: "basico", name: "Básico", limit: 100, price: 30000},
   {id: "emprendedor", name: "Emprendedor", limit: 200, price: 50000},
   {id: "profesional", name: "Profesional", limit: 1000, price: 80000}
 ];
 
 export const numberAR = n => n.toLocaleString("es-AR");
-export const monthly = plan => "$" + numberAR(plan.price) + " por mes";
+export const paidPlans = plans.filter(plan => plan.price > 0);
+export const isFree = subscription => subscription?.plan === "gratis";
+export const monthly = plan => plan.id === "gratis" ? "Sin vencimiento" : "$" + numberAR(plan.price) + " por mes";
 export const findPlan = id => plans.find(plan => plan.id === id);
+// Las pruebas previas mantienen sus 30 días. Gratis no tiene una fecha de pago ficticia.
+export const expiry = s => isFree(s) ? Infinity :
+  s?.paidUntil?.toMillis() ?? ((s?.createdAt?.toMillis() ?? 0) + 30 * 86400000);
 
+// Solo la migración privada conserva el cupo original hasta terminar la prueba.
+export const trialEnd = s => isFree(s) && !s.lastPaymentAt ? s.trialUntil?.toMillis() || 0 : 0;
+export const quotaPlan = s => trialEnd(s) > Date.now() ? null : s?.plan;
 // Las cuentas sin asignación mantienen el límite técnico anterior.
 export const capacity = id => findPlan(id)?.limit ?? 1000;
 export const quotaReached = id =>
@@ -19,7 +28,8 @@ export const quotaReached = id =>
 // Solo se cuentan las fichas del negocio. Fotos, variantes y packs no suman.
 export function showQuota(panel, subscription, products, offline) {
   const plan = findPlan(subscription?.plan);
-  const limit = capacity(subscription?.plan);
+  const limit = capacity(quotaPlan(subscription));
+  const grace = trialEnd(subscription) > Date.now();
   const used = products.length;
   const removed = products.filter(p => p.trashed).length;
   const full = used >= limit;
@@ -40,5 +50,7 @@ export function showQuota(panel, subscription, products, offline) {
       <small>${removed ? "Incluye " + numberAR(removed) + " en la papelera." : "La papelera cuenta para el cupo."} Cada producto cuenta una vez, con todas sus variantes.</small>
       ${offline ? "<small>Última información guardada</small>" : '<a href="./presentacion.html#contratar" target="_blank" rel="noopener">Ver planes</a>'}
     </div>
+    ${grace ? "<p>Conservás el cupo de prueba hasta el "+new Date(trialEnd(subscription)).toLocaleString("es-AR")+". Después, Gratis incluye hasta 10 productos. Conservás los que ya tengas.</p>" : ""}
+    ${isFree(subscription) && subscription.bonusDays ? "<p>Tenés "+numberAR(subscription.bonusDays)+" días a favor para tu próximo plan pago.</p>" : ""}
     ${note ? "<p>" + note + "</p>" : ""}`;
 }

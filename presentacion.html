@@ -1,6 +1,10 @@
 <!doctype html><html lang="es"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><link rel="icon" type="image/svg+xml" href="./feriaapp-icon.svg"><link rel="stylesheet" href="./contacto.css">
 <title>Organizá tu emprendimiento | FeriaApp</title><style>body{margin:0;font:17px/1.65 system-ui;color:#183735;background:#f1f6f4}header,main,footer{max-width:760px;margin:auto;padding:24px}header{font-weight:bold;font-size:24px}main{background:white;border-radius:16px}a{color:#086b60}h1,h2{line-height:1.25}h2{font-size:21px}footer{font-size:14px}.button{display:inline-block;background:#087f72;color:white;padding:12px 20px;border-radius:9px;text-decoration:none}.feriaapp-logo{display:block;width:min(210px,100%);height:auto;background:#fffdf6;border-radius:9px;padding:6px 9px;box-sizing:border-box}header h1:before{display:none!important}header h1{min-width:0}@media(max-width:480px){header .feriaapp-logo{width:170px}}#contratar{scroll-margin:16px;border-top:1px solid #c5d5ce;margin:24px 0;padding-top:8px}.contact-email{overflow-wrap:anywhere}
 .planes{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,205px),1fr));gap:12px}
+.free-plan{display:flex;flex-wrap:wrap;gap:16px;align-items:center;padding:18px;margin:18px 0;background:#effaf5;border:1px solid #88c4b6;border-radius:14px}
+.free-plan div{flex:1 1 285px}.free-plan h3{margin:0 0 3px;color:#0c5d51;font-size:24px}
+.free-plan strong{color:#086b60}.free-plan p{margin:6px 0 0;font-size:16px;line-height:1.45}
+.free-plan a.button{white-space:nowrap;margin:0;font-size:16px}
 .plan{display:flex;flex-direction:column;padding:16px;border:1px solid #c5d5ce;border-radius:12px}
 .plan h3,.plan p{margin:0 0 10px}
 .plan .capacity{color:#086b60;font-weight:600}
@@ -35,9 +39,16 @@ header .wa-number{font-size:15px}
 .plan a:not([href]){opacity:.65;cursor:pointer}
 #contratar :focus-visible{outline:3px solid #d37828;outline-offset:3px}
 @media(max-width:480px){main{padding:18px}.contract-switch{display:flex}.contract-switch button{flex:1 1 auto;font-size:14px;padding:9px}.ref-entry{padding:12px}.ref-entry input{box-sizing:border-box;width:100%}}
-</style><header><img src="./feriaapp-logo.svg" alt="FeriaApp" width="210" height="46" class="feriaapp-logo"><a class="wa-contact wa-number" href="https://wa.me/5491172639584?text=%C2%A1Hola%21%20Tengo%20una%20consulta%20sobre%20FeriaApp." target="_blank" rel="noopener noreferrer" aria-label="Escribir a FeriaApp por WhatsApp al 11 7263-9584">WhatsApp <span>11 7263-9584</span></a></header><main><h1>Organizá tu emprendimiento</h1><p>FeriaApp es una herramienta web para feriantes, emprendedores y pequeños comercios. Registrá ventas, calculá costos y ganancias, controlá stock y gastos, y organizá tus ferias.</p><p>Podés conectar opcionalmente tu Google Drive para elegir o subir fotografías de tus productos y visualizarlas al vender. Tus archivos originales permanecen en tu cuenta de Google.</p><p>Versión beta · prueba inicial de 30 días.</p><p><a class="button" id="ingresar" href="cloud.html">Ingresar a FeriaApp</a></p><section id="contratar" aria-labelledby="titulo-contratar">
-<h2 id="titulo-contratar">Contratar o renovar FeriaApp</h2>
-<p class="intro">Tenés 30 días de prueba gratis. Los precios están en pesos argentinos. Elegí tu plan y pedí los datos de pago por WhatsApp o correo.</p>
+</style><header><img src="./feriaapp-logo.svg" alt="FeriaApp" width="210" height="46" class="feriaapp-logo"><a class="wa-contact wa-number" href="https://wa.me/5491172639584?text=%C2%A1Hola%21%20Tengo%20una%20consulta%20sobre%20FeriaApp." target="_blank" rel="noopener noreferrer" aria-label="Escribir a FeriaApp por WhatsApp al 11 7263-9584">WhatsApp <span>11 7263-9584</span></a></header><main><h1>Organizá tu emprendimiento</h1><p>FeriaApp es una herramienta web para feriantes, emprendedores y pequeños comercios. Registrá ventas, calculá costos y ganancias, controlá stock y gastos, y organizá tus ferias.</p><p>Podés conectar opcionalmente tu Google Drive para elegir o subir fotografías de tus productos y visualizarlas al vender. Tus archivos originales permanecen en tu cuenta de Google.</p><p>Empezá gratis con hasta 10 productos, sin vencimiento.</p><p><a class="button" id="ingresar" href="cloud.html">Ingresar a FeriaApp</a></p><section id="contratar" aria-labelledby="titulo-contratar">
+<h2 id="titulo-contratar">Planes de FeriaApp</h2>
+<p class="intro">El plan Gratis se activa cuando creás tu comercio. Para contratar o renovar un plan pago, pedí los datos por WhatsApp o correo. Los precios están en pesos argentinos.</p>
+<article class="free-plan" data-plan="gratis">
+  <div><h3>Gratis</h3><strong>Hasta 10 productos · Sin vencimiento</strong>
+    <p>Incluye ventas, stock, tienda online y una foto por producto. Para vender con empleados, elegí Emprendedor o Profesional.</p>
+  </div>
+  <a class="button" href="./cloud.html">Empezar gratis</a>
+</article>
+<h3>Planes pagos</h3>
 <div class="contract-switch" role="group" aria-label="Tipo de contratación">
   <button type="button" data-contract="first" aria-pressed="true">Primera contratación</button>
   <button type="button" data-contract="renew" aria-pressed="false">Renovación</button>
