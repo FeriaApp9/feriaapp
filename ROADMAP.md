@@ -1,5 +1,11 @@
 # FeriaApp — hoja de ruta
 
+## Copias privadas en 1.21.0 beta
+
+- El titular ve hasta siete fechas de uso, una copia manual y el estado previo a restaurar. En el primer acceso con datos y conexión de cada día se toma una copia del comercio sincronizado. Se puede crear otra al cerrar la jornada. Los JSON se pueden descargar por separado.
+- La vista previa compara cada ficha por identificador y agrega solo ventas y gastos faltantes. El stock se conserva salvo elección explícita. Las reservas de puestos se validan y se respetan las ventas posteriores. El modo Todo incluye nombre, feria y horario. La publicación de la tienda, las imágenes y los accesos se gestionan aparte.
+- Publicar primero las reglas. En la colección privada de migración, el índice y el contenido comprimido se guardan juntos. Cada versión admite ocho partes de 750.000 bytes, con hasta 64 MB de datos sin comprimir. Los catálogos grandes se recuperan en lotes de hasta 300 registros, comprobando la revisión en cada paso. La baja definitiva del comercio ya incluye esta colección.
+
 ## Ingresos mensuales en Administración
 
 - Al registrar un pago o una renovación, revisá el importe sugerido y corregilo si cobraste otro valor. El cobro y el vencimiento se guardan juntos. El historial privado conserva el identificador del comercio, el plan, los días, el concepto, el importe en centavos y las fechas. Cada cobro es definitivo.

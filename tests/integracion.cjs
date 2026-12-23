@@ -681,6 +681,7 @@ async function adminShopTests() {
 
 async function run() {
   await setup();
+  if (process.env.BACKUP_TESTS) return require("./copias-ui.cjs")({env,page,open,state,loaded,sell,tab,origin,errors,btn,email,pass});
   if (process.env.INCOME_TESTS) return require("./ingresos-ui.cjs")({env,page,open,state,origin,errors,btn});
   if (process.env.PAY_TESTS) return require("./cobros-ui.cjs")({env,page,open,state,loaded,tab,origin,errors,trust});
   if (process.env.POSTER_TESTS) return require("./cartel-ui.cjs")({env,page,open,state,loaded,tab,origin,errors});

@@ -1,3 +1,6 @@
+import {showBackups} from "./copias.js";
+import {recoverySteps} from "./recuperar.js";
+import {today as todayAR,listCopies,storeCopy,readCopy} from "./archivo-copias.js";
 import {printCounts, printReminder, showPrinting, setPrinting, printCents, printValue, costHint} from "./imprimibles.js";
 import {direct, nextPhoto, photoFields, localPicker, compressPhoto, sendDirect} from "./foto-directa.js";
 import {balanceStatus, freeUnits, reservedUnits} from "./stock-puestos.js";
@@ -172,6 +175,7 @@ function deviceAccess() {
 }
 
 async function remember(owner) {
+  if(owner===user?.uid) dailyBackup();
   if (!trusted || !split || owner !== user?.uid) return;
   try {
     const copy = await saveDevice(owner, deviceSnapshot());
@@ -182,6 +186,101 @@ async function remember(owner) {
     trusted = false;
     aviso("Los cambios se guardaron en la nube. Revisá el espacio del dispositivo para actualizar la copia sin conexión.");
   }
+}
+
+let automatic=null;
+function canStoreCopy(){
+  return user && user.uid===auth.currentUser?.uid && revision>0 && split && !locked() &&
+    !offline && !pending && navigator.onLine && !staffChanged && remoteRevision<=revision;
+}
+
+// No esperar la copia para mostrar el comercio ni para registrar una venta.
+// Se reintenta con la siguiente revisión si hubo un cambio concurrente.
+function dailyBackup() {
+  if(!canStoreCopy() || !(db.products.length || db.sales.length || db.expenses.length)) return;
+  const owner=user.uid, key=owner+"-"+todayAR(), start=revision, snapshot=db;
+  if(automatic?.key===key) return automatic.job;
+  const current=()=>canStoreCopy() && owner===user?.uid && db===snapshot && start===revision;
+  const item=automatic={key};
+  item.job=storeCopy(businessRef(owner),snapshot,start,"daily",null,current).catch(error=>{
+    if(automatic!==item) return;
+    automatic=null;
+    if(owner===user?.uid && revision!==start && error.message==="conflict") return dailyBackup();
+    if(error.message!=="conflict") console.warn("Copia automática pendiente",error.code||error.message);
+  });
+  return item.job;
+}
+
+function showCopyPanel(view) {
+  const owner=user.uid,ref=businessRef(owner),state=db,start=revision,seq=epoch;
+  const current=()=>seq===epoch && owner===user?.uid && owner===auth.currentUser?.uid &&
+    state===db && start===revision && !locked();
+  function check() {
+    if(!current() || busy || loading || staffChanged || remoteRevision>start) throw Error("conflict");
+    if(!canStoreCopy()) throw Error("offline");
+  }
+  showBackups(view,{
+    current,state,download,today:todayAR,
+    list:async()=>{
+      if(!navigator.onLine || !split || pending || offline) throw Error("offline");
+      await dailyBackup();
+      if(!current()) throw Error("conflict");
+      return listCopies(ref);
+    },
+    read:entry=>readCopy(ref,entry),
+    create:async token=>{
+      check();
+      await storeCopy(ref,state,start,"manual",token,()=>current() && canStoreCopy());
+      return listCopies(ref);
+    },
+    restore:async(entry,copy,plan)=>{
+      check();
+      if(view.querySelector("form[data-dirty]")) throw Error("dirty");
+      const quota=quotaPlan(sub);
+      if(state.products.length+plan.changes.filter(x=>!x.live).length>Math.max(state.products.length,capacity(quota)))
+        throw Error("limit");
+      const stillHere=()=>owner===auth.currentUser?.uid && owner===user?.uid && seq===epoch;
+      const valid=()=>current() && canStoreCopy();
+      busy=true;
+      view.inert=true;
+      let latest=state,version=start,started=false;
+      try {
+        if((await readDevice(owner))?.pending?.length) throw Error("pending");
+        if(!valid()) throw Error("conflict");
+        await storeCopy(ref,state,start,"before",entry.token,valid);
+        for(const next of recoverySteps(state,copy,plan)){
+          if(!stillHere() || !navigator.onLine || locked() || pending || staffChanged || remoteRevision>version)
+            throw Error("conflict");
+          started=true;
+          await saveBusiness(ref,latest,next,version,true,null,
+            latest.name!==next.name || latest.products!==next.products,makeCatalog,quota,null,null,true);
+          latest=next;
+          version++;
+        }
+        if(!stillHere()) return;
+        db=latest;
+        revision=version;
+        await remember(owner);
+        if(!stillHere()) return;
+        await load(user);
+        if(owner===user?.uid) aviso("Restauración guardada. Se conservaron los movimientos posteriores. Podés consultar la copia previa en Configuración.");
+      } catch(error) {
+        if(!stillHere()) return;
+        if(started || error.message==="conflict") {
+          await load(user);
+          if(owner===user?.uid) aviso("La restauración se interrumpió. Revisá los datos sincronizados antes de reintentar. "+
+            (started?"La copia previa está disponible. ":"")+messageFor(error));
+        } else {
+          if(error.message==="pending") throw Error("offline");
+          throw error;
+        }
+      } finally {
+        busy=false;
+        view.inert=false;
+        updateEventBar();
+      }
+    }
+  });
 }
 
 function offlineSettings(view) {
@@ -1622,7 +1721,7 @@ form('<h2>Configuración</h2>'+field("Nombre de la tienda","business","text",db.
 },"Guardar cambios");
 const settingsCalendar=calendar($("fair-dates"),date(),activeFair.days,activeFair.days.length>0,fairCutoff(db));
 if(activeFair.days.length)$("fair-dates").insertAdjacentHTML("beforeend", "<small>Si cambiás el nombre del lugar o las fechas, se crea otra edición. Los movimientos anteriores se conservan.</small>");
-$("business").oninput=e=>e.target.setCustomValidity("");v.insertAdjacentHTML("beforeend",'<p id="settings-status" role="status"></p>');v.insertAdjacentHTML("beforeend",'<section><h2>Copia de seguridad</h2><p>Los datos se guardan en tu cuenta de Firebase. Descargá una copia de seguridad periódicamente.</p><button id="backup">Descargar respaldo JSON</button></section>');$("backup").onclick=()=>download("feriaapp-respaldo.json",JSON.stringify(db,null,2),"application/json");offlineSettings(v);mountQuota(v);showInvitation(v,user.uid);deletionSection(v)}
+$("business").oninput=e=>e.target.setCustomValidity("");v.insertAdjacentHTML("beforeend",'<p id="settings-status" role="status"></p>');showCopyPanel(v);offlineSettings(v);mountQuota(v);showInvitation(v,user.uid);deletionSection(v)}
 async function deletionSection(v){
  const owner=user?.uid;if(!owner)return;
  v.insertAdjacentHTML("beforeend",'<section id="account-delete"><h2>Eliminar mi cuenta</h2><p id="delete-info" role="status">Consultando…</p><button type="button" id="delete-account" style="background:#fff;color:#a12626;border:1.5px solid #a12626" disabled>Solicitar eliminación de cuenta</button></section>');
@@ -1853,6 +1952,7 @@ async function load(u, trialFor = null) {
     } catch (error) { console.warn("Tienda pendiente", error.code); }
     if (!current()) return;
     render();
+    dailyBackup();
     watchSub(u);
     watchBusiness(ref, current);
     watchOrders(ref, current);
@@ -1914,6 +2014,7 @@ $("view").addEventListener("input", e => {
 });
 $("header-logout").onclick = logout;
 onAuthStateChanged(auth, u => {
+  automatic=null;
   $("stock-notice")?.remove();
   $("print-dialog")?.close();
   Object.assign(printPrefs,{category:"",search:"",pending:null});

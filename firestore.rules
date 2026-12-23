@@ -182,6 +182,27 @@ service cloud.firestore {
       allow list, delete: if false;
 
       match /migration/{key} {
+        // Copias privadas del titular. Siete fechas, una manual y dos espacios
+        // para alternar la copia previa sin sobrescribir la que se está leyendo.
+        function backupPart() {
+          return key.matches('^backup-[0-9]-[0-7]$');
+        }
+        function writingBackup() {
+          return own(uid) && active(uid)
+            && getAfter(/databases/$(database)/documents/businesses/$(uid)/migration/backup-index).data.updated == request.time;
+        }
+        allow get: if own(uid) && (key == 'backup-index' || backupPart());
+        allow create, update: if key == 'backup-index' && own(uid) && active(uid)
+          && request.resource.data.keys().hasOnly(['slots','updated','revision'])
+          && request.resource.data.updated == request.time
+          && request.resource.data.revision == business(uid).revision
+          && request.resource.data.slots is map
+          && request.resource.data.slots.keys().hasOnly(['0','1','2','3','4','5','6','7','8','9']);
+        allow create, update: if backupPart() && writingBackup()
+          && request.resource.data.keys().hasOnly(['token','data'])
+          && request.resource.data.token is string && request.resource.data.token.size() == 36
+          && request.resource.data.data is bytes && request.resource.data.data.size() <= 750000;
+        allow delete: if backupPart() && writingBackup();
         allow get: if own(uid) && key in ['access','v1'];
         allow create: if key == 'v1' && own(uid) && active(uid)
           && business(uid).get('schemaVersion', 1) == 1

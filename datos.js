@@ -105,7 +105,8 @@ async function migrate(ref, original) {
 function journalItem(row) {
   if (!row.payment) return row.item;
   const edits = [...row.pastPayments, row.payment].map(({pay,at}) => ({pay,at:at.toMillis()}));
-  return {...row.item, pay:row.payment.pay, originalPay:row.item.pay, paymentEdits:edits};
+  return {...row.item, pay:row.payment.pay, originalPay:row.item.originalPay ?? row.item.pay,
+    paymentEdits:[...(row.item.paymentEdits || []),...edits]};
 }
 
 function history(snapshot, count, saved) {
@@ -225,7 +226,7 @@ export async function openBusiness(ref, snapshot, active, initial, copy) {
   }
 }
 
-export async function saveBusiness(ref, before, next, revision, split, unpublishId, syncShop, catalog, plan, assignment = null, contact = null) {
+export async function saveBusiness(ref, before, next, revision, split, unpublishId, syncShop, catalog, plan, assignment = null, contact = null, recovery = false) {
   if (next.products.length > Math.max(capacity(plan), before.products.length)) throw Error("limit");
   const data = split ? header(next, revision + 1) : {state: next, revision: revision + 1};
   let large = checkSize(data);
@@ -244,12 +245,28 @@ export async function saveBusiness(ref, before, next, revision, split, unpublish
       const item = next.expenses[position];
       changes.push([doc(ref, "expenses", item.id), {item, position}]);
     }
-    if (before.sales.length !== next.sales.length) throw Error("conflict");
+    if (before.sales.length !== next.sales.length) {
+      // Los importes existentes nunca se vuelven a guardar. Los movimientos
+      // faltantes ya estaban contabilizados en la copia de stock del titular.
+      if (!recovery || next.sales.length < before.sales.length ||
+          before.sales.some((line,i)=>line!==next.sales[i])) throw Error("conflict");
+      for (let position=before.sales.length; position<next.sales.length; position++){
+        const item=next.sales[position];
+        changes.push([doc(ref,"sales",item.id),{item,position}]);
+      }
+    }
     if (changes.length > 498) throw Error("batch");
   }
   const stalls = split ? await changedStalls(ref, before, next, plan, changedPhotos.size) : [];
   return runTransaction(ref.firestore, async tx => {
     checkRevision(await tx.get(ref), revision, split);
+    if (recovery) {
+      const entries=changes.filter(([target])=>target.parent.id!=="products");
+      // Una venta que llegó entre la vista previa y el guardado debe provocar
+      // una nueva lectura, nunca un segundo descuento o un reemplazo.
+      if ((await Promise.all(entries.map(([target])=>tx.get(target)))).some(d=>d.exists()))
+        throw Error("conflict");
+    }
     if (assignment) {
       const stall = await tx.get(doc(ref, "stalls", assignment.id));
       if (!split || !stall.exists() || stall.data().version !== assignment.version) throw Error("conflict");
