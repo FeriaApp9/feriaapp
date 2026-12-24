@@ -6,22 +6,38 @@ header h1{color:#241532}header h1:before{background-color:#ff6a45}header small{c
 button{border-color:#e0d9ea;border-radius:14px}
 button.primary{background:#ff6a45;border-color:#ff6a45;color:#241532;font-weight:800}
 section,.tile{border:0;border-radius:24px;box-shadow:0 2px 12px #24153210}
-nav:not(:empty){position:fixed;z-index:20;left:0;right:0;bottom:0;margin:0;display:flex;overflow-x:auto;gap:4px;background:#241532;padding:8px 8px calc(8px + env(safe-area-inset-bottom));border-radius:22px 22px 0 0}
-nav:not(:empty) button{flex:0 0 auto;min-height:58px!important;min-width:76px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;background:transparent;border:0;color:#fff;font-size:12px;padding:6px}
+nav:not(:empty){position:fixed;z-index:20;left:0;right:0;bottom:0;margin:0;display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:4px;background:#241532;padding:8px 8px calc(8px + env(safe-area-inset-bottom));max-height:70vh;overflow-y:auto}
+nav:not(:empty) button{grid-column:auto!important;min-width:0;min-height:60px!important;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;background:transparent;border:0;color:#fff;font-size:13px;padding:6px 2px}
 nav:not(:empty) button[data-tab].primary{background:#ff6a45;color:#241532;border:0}
 nav .nav-icon{width:28px;height:28px;background:transparent;color:inherit}
 body:has(nav:not(:empty)) main{padding-bottom:110px}
+#mas{display:none}
+@media(max-width:899px){
+ nav:not(:empty) button:not([data-tab="Inicio"],[data-tab="Vender"],[data-tab="Productos"],[data-tab="Stock"]){display:none}
+ nav.abierto:not(:empty){grid-template-columns:repeat(3,minmax(0,1fr));bottom:76px;border-radius:22px 22px 0 0}
+ nav.abierto:not(:empty) button{display:flex}
+ nav:not(:empty):not(.abierto){padding-right:calc(20% + 4px)}
+ nav:not(:empty):not(.abierto){grid-template-columns:repeat(4,minmax(0,1fr))}
+ body:has(nav:not(:empty)) #mas{display:block;position:fixed;z-index:21;right:8px;bottom:calc(8px + env(safe-area-inset-bottom));width:calc(20% - 8px);min-height:60px;border:0;background:#43314f;color:#fff;font-size:13px;font-weight:700}
+ body:has(nav.abierto) #mas{width:calc(100% - 16px);background:#ff6a45;color:#241532}
+}
 .quick-grid{grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:12px}
 .quick-grid button{min-height:150px;border:0;border-radius:22px;justify-content:flex-end;background:#fff;box-shadow:0 2px 10px #24153214}
 .quick-grid img{width:100%;height:130px;object-fit:cover;border-radius:14px}
 #sale-mode,#quick-sale,#full-sale,#product-catalog,#shop-products,.quick-options{--sale-surface:#fff;--sale-tint:#f0eaf7;--sale-ink:#241532;--sale-selected:#241532;--sale-on:#fff}
 .quick-head{background:#f7f4fa}
 @media(min-width:900px){
- nav:not(:empty){top:0;right:auto;width:200px;flex-direction:column;overflow-y:auto;border-radius:0;padding:16px 12px}
- nav:not(:empty) button{flex-direction:row;justify-content:flex-start;gap:10px;min-height:46px!important;font-size:14px}
- body:has(nav:not(:empty)){padding-left:200px}
+ nav:not(:empty){top:0;right:auto;width:210px;display:flex;flex-direction:column;flex-wrap:nowrap;max-height:none;overflow:hidden auto;padding:16px 12px}
+ nav:not(:empty) button{flex:0 0 auto;flex-direction:row;justify-content:flex-start;gap:10px;min-height:46px!important;font-size:15px;padding:6px 12px}
+ body:has(nav:not(:empty)){padding-left:210px}
  body:has(nav:not(:empty)) main{padding-bottom:40px}
  main,header{max-width:1200px}
 }
-/* siempre en claro */
-html{color-scheme:light}
+header small{font-size:14px;opacity:1}
+header{padding-block:10px}
+html[data-theme=dark]{--ink:#f6f2fa;--muted:#d3c8de;--green:#ff9a7e;--line:#4a3858}
+html[data-theme=dark] body,html[data-theme=dark] header{background:#160d20;color:#f6f2fa}
+html[data-theme=dark] header :is(h1,small){color:#d3c8de}
+html[data-theme=dark] :is(section,.tile,.quick-grid button){background:#2b1d3a;color:#f6f2fa}
+html[data-theme=dark] .quick-head{background:#160d20}
+html[data-theme=dark] :is(#sale-mode,#quick-sale,#full-sale,#product-catalog,#shop-products,.quick-options){--sale-surface:#2b1d3a;--sale-tint:#43314f;--sale-ink:#fff;--sale-selected:#ff6a45;--sale-on:#241532}
