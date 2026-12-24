@@ -1,0 +1,27 @@
+/* FeriaApp nueva: menú fijo, grilla con fotos */
+:root{--ink:#241532;--muted:#5f5270;--green:#241532;--line:#e8e2ef}
+body{background:#f7f4fa}
+header{background:#f7f4fa;color:#241532;box-shadow:none;padding-block:14px}
+header h1{color:#241532}header h1:before{background-color:#ff6a45}header small{color:#5f5270}
+button{border-color:#e0d9ea;border-radius:14px}
+button.primary{background:#ff6a45;border-color:#ff6a45;color:#241532;font-weight:800}
+section,.tile{border:0;border-radius:24px;box-shadow:0 2px 12px #24153210}
+nav:not(:empty){position:fixed;z-index:20;left:0;right:0;bottom:0;margin:0;display:flex;overflow-x:auto;gap:4px;background:#241532;padding:8px 8px calc(8px + env(safe-area-inset-bottom));border-radius:22px 22px 0 0}
+nav:not(:empty) button{flex:0 0 auto;min-height:58px!important;min-width:76px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;background:transparent;border:0;color:#fff;font-size:12px;padding:6px}
+nav:not(:empty) button[data-tab].primary{background:#ff6a45;color:#241532;border:0}
+nav .nav-icon{width:28px;height:28px;background:transparent;color:inherit}
+body:has(nav:not(:empty)) main{padding-bottom:110px}
+.quick-grid{grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:12px}
+.quick-grid button{min-height:150px;border:0;border-radius:22px;justify-content:flex-end;background:#fff;box-shadow:0 2px 10px #24153214}
+.quick-grid img{width:100%;height:130px;object-fit:cover;border-radius:14px}
+#sale-mode,#quick-sale,#full-sale,#product-catalog,#shop-products,.quick-options{--sale-surface:#fff;--sale-tint:#f0eaf7;--sale-ink:#241532;--sale-selected:#241532;--sale-on:#fff}
+.quick-head{background:#f7f4fa}
+@media(min-width:900px){
+ nav:not(:empty){top:0;right:auto;width:200px;flex-direction:column;overflow-y:auto;border-radius:0;padding:16px 12px}
+ nav:not(:empty) button{flex-direction:row;justify-content:flex-start;gap:10px;min-height:46px!important;font-size:14px}
+ body:has(nav:not(:empty)){padding-left:200px}
+ body:has(nav:not(:empty)) main{padding-bottom:40px}
+ main,header{max-width:1200px}
+}
+/* siempre en claro */
+html{color-scheme:light}
