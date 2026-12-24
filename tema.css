@@ -1,0 +1,19 @@
+/* Tema berenjena y coral */
+:root{--ink:#241532;--muted:#5f5270;--green:#241532;--line:#e8e2ef}
+body{background:#f7f4fa}
+header{background:#241532}
+header small{color:#d9cfe6}
+header h1:before{background-color:#ff6a45}
+button{border-color:#e0d9ea}
+button.primary{background:#ff6a45;color:#241532;border-color:#ff6a45;font-weight:800}
+nav button[data-tab].primary{background:#fff0ec;border-color:#ff6a45;color:#241532}
+section,.tile{border-radius:22px}
+.tile{border-left-color:#ff6a45}
+.tile:nth-child(3),.tile:nth-child(5){background:#fff0ec;border-color:#ffc9bb}
+input:focus,select:focus,button:focus-visible{outline-color:#8b5cd6}
+#sale-mode,#quick-sale,#full-sale,#product-catalog,#shop-products,.quick-options{--sale-tint:#f0eaf7;--sale-ink:#241532;--sale-selected:#241532;--sale-on:#fff}
+.quick-grid button{border-radius:22px;border:3px solid #fff;box-shadow:0 2px 8px #24153212}
+html[data-theme=dark]{--ink:#f4f0f8;--muted:#b9adc8;--green:#ff8a6b;--line:#43314f}
+html[data-theme=dark] body{background:#160d20}
+html[data-theme=dark] :is(section,.tile,.quick-grid button){background:#241532;border-color:#43314f}
+html[data-theme=dark] :is(#sale-mode,#quick-sale,#full-sale,#product-catalog,#shop-products,.quick-options){--sale-surface:#241532;--sale-tint:#43314f;--sale-ink:#fff;--sale-selected:#ff6a45;--sale-on:#241532}
