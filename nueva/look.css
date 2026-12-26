@@ -50,3 +50,43 @@ html[data-theme=dark] :is(#sale-mode,#quick-sale,#full-sale,#product-catalog,#sh
 html[data-theme=dark] :is(#sale-mode,#quick-sale,#full-sale) button:not([aria-pressed=true]),html[data-theme=dark] :is(#quick-sale,#full-sale) input{background:#3a2a4c;border-color:#564269;color:#fff}
 html[data-theme=dark] nav:not(:empty) button[data-tab]:not(.primary){background:transparent}
 html[data-theme=dark] nav:not(:empty) button[data-tab].primary{background:#ff6a45;color:#241532}
+/* Cabecera compacta */
+@media(max-width:899px){
+ #sale-mode{margin-block:0 6px;padding:3px}
+ #sale-mode button{min-height:38px!important;padding-block:4px}
+ #quick-sale{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:6px;align-items:center;padding:8px}
+ #quick-sale>*{grid-column:1/-1;margin:0;min-width:0}
+ #quick-sale .quick-head{display:contents}
+ #quick-sale .quick-pay{grid-column:1/-1;display:grid;grid-template-columns:1fr 1.6fr .8fr 1fr;gap:4px}
+ #quick-sale .quick-pay button{min-height:40px;padding:4px 2px;font-size:13px}
+ #quick-sale .quick-row{grid-column:2;grid-row:2;margin:0;padding:0;border:0}
+ #quick-sale .quick-row label{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+ #quick-sale .quick-step{gap:3px}
+ #quick-sale .quick-step button{width:38px;min-width:38px;min-height:42px;padding:0}
+ #quick-sale .quick-step input{width:44px;min-height:42px;padding:0;text-align:center}
+ #quick-sale .quick-tools{grid-column:1;grid-row:2;gap:4px}
+ #quick-sale .quick-tools input{min-width:0;min-height:42px;padding-inline:8px}
+ #quick-sale .quick-tools button{flex:0 0 52px;min-height:42px;padding:2px;font-size:11px;line-height:1.1}
+}
+/* Encabezado en una línea */
+header{display:flex;flex-wrap:wrap;align-items:center;gap:6px;padding:8px}
+header>div:first-child,header .contact-actions,header .header-tools{display:flex;flex-wrap:nowrap;align-items:center;gap:6px;margin:0;width:auto}
+header>div:first-child{display:contents}
+header h1{margin:0;line-height:0}
+header h1:before{display:none!important}
+header .feriaapp-logo{width:104px;height:auto}
+header .contact-actions{flex:1;justify-content:flex-end;min-width:0}
+header .contact-actions>a{margin:0;min-height:40px;padding:0 9px;border-radius:12px;font-size:13px;font-weight:700;display:inline-flex;align-items:center;white-space:nowrap;text-decoration:none}
+header .subscription-link{background:#ff6a45;color:#241532}
+header .help-link{width:40px;padding:0!important;justify-content:center;font-size:0!important;background:#43314f;color:#fff}
+header .help-link svg{width:22px;height:22px;margin:0;fill:none;stroke:currentColor;stroke-width:2}
+header a.wa-contact{background:#087747;color:#fff}
+header a.wa-contact::before{display:none!important}
+header a.wa-contact span{display:inline!important;position:static!important;width:auto!important;height:auto!important;clip-path:none!important;color:#fff;font-size:13px}
+header #theme-toggle{width:40px;min-width:40px;min-height:40px;padding:0;display:inline-flex;align-items:center;justify-content:center;background:#241532!important;color:#fff!important;border:0}
+header #theme-toggle span{display:none}
+header #theme-toggle svg{width:22px;height:22px;fill:none;stroke:#fff;stroke-width:2}
+header #brand{order:5;flex-basis:100%;font-size:11px;line-height:1.2}
+header .header-tools small{display:none}
+@media(max-width:899px){header #header-logout{display:none!important}}
+html[data-theme=dark] header #theme-toggle{background:#43314f!important}
