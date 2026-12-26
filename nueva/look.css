@@ -41,3 +41,12 @@ html[data-theme=dark] header :is(h1,small){color:#d3c8de}
 html[data-theme=dark] :is(section,.tile,.quick-grid button){background:#2b1d3a;color:#f6f2fa}
 html[data-theme=dark] .quick-head{background:#160d20}
 html[data-theme=dark] :is(#sale-mode,#quick-sale,#full-sale,#product-catalog,#shop-products,.quick-options){--sale-surface:#2b1d3a;--sale-tint:#43314f;--sale-ink:#fff;--sale-selected:#ff6a45;--sale-on:#241532}
+/* Vender: productos a la vista */
+#quick-sale .quick-cats,#full-sale .quick-cats{flex-wrap:nowrap;overflow-x:auto;gap:8px;margin-top:4px;scrollbar-width:none}
+:is(#quick-sale,#full-sale) .quick-cats button{flex:0 0 auto;max-width:none;white-space:nowrap;min-height:44px}
+:is(#quick-sale,#full-sale) .quick-hint{display:none}
+:is(#quick-sale,#full-sale) .quick-grid{grid-template-columns:repeat(auto-fill,minmax(min(140px,100%),1fr));margin-top:10px}
+#sale-mode button{min-height:44px!important}
+html[data-theme=dark] :is(#sale-mode,#quick-sale,#full-sale) button:not([aria-pressed=true]),html[data-theme=dark] :is(#quick-sale,#full-sale) input{background:#3a2a4c;border-color:#564269;color:#fff}
+html[data-theme=dark] nav:not(:empty) button[data-tab]:not(.primary){background:transparent}
+html[data-theme=dark] nav:not(:empty) button[data-tab].primary{background:#ff6a45;color:#241532}
